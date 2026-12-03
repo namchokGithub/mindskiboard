@@ -39,7 +39,53 @@ unsafe extern "C" {
 
 #[derive(Default)]
 pub struct NativeInput {
-    focused: RefCell<(Option<AxElement>, u64)>,
+    focused: RefCell<FocusTracker<Focus>>,
+}
+
+/// Identity of the input target. Chromium/Electron apps often refuse
+/// `AXFocusedUIElement` unless assistive technology is detected, so an AX
+/// failure falls back to the frontmost app's PID instead of blocking input.
+enum Focus {
+    Element(AxElement),
+    App(i32),
+}
+
+impl Focus {
+    fn same(&self, other: &Self) -> bool {
+        match (self, other) {
+            // SAFETY: both are live CoreFoundation AX element objects.
+            (Self::Element(a), Self::Element(b)) => unsafe {
+                CFEqual(a.0.as_ptr(), b.0.as_ptr()) != 0
+            },
+            (Self::App(a), Self::App(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+
+/// Returns a generation number that changes whenever the observed target changes.
+struct FocusTracker<T> {
+    current: Option<T>,
+    generation: u64,
+}
+
+impl<T> Default for FocusTracker<T> {
+    fn default() -> Self {
+        Self {
+            current: None,
+            generation: 0,
+        }
+    }
+}
+
+impl<T> FocusTracker<T> {
+    fn observe(&mut self, next: T, same: impl Fn(&T, &T) -> bool) -> u64 {
+        if !self.current.as_ref().is_some_and(|old| same(old, &next)) {
+            self.generation = self.generation.wrapping_add(1).max(1);
+            self.current = Some(next);
+        }
+        self.generation
+    }
 }
 
 struct AxElement(NonNull<c_void>);
@@ -50,6 +96,28 @@ impl Drop for AxElement {
             CFRelease(self.0.as_ptr());
         }
     }
+}
+
+/// The system-wide focused AX element, or `None` when the target app does not
+/// expose it (for example Chromium without assistive technology enabled).
+fn focused_element() -> Option<AxElement> {
+    // SAFETY: public constructor returning a +1 reference owned by AxElement.
+    let system = AxElement(NonNull::new(unsafe { AXUIElementCreateSystemWide() })?);
+    let attribute = NSString::from_str("AXFocusedUIElement");
+    let mut focused = std::ptr::null_mut();
+    // SAFETY: system is live, NSString is toll-free bridged with CFString,
+    // and output points to initialized pointer storage. Copy returns +1.
+    let status = unsafe {
+        AXUIElementCopyAttributeValue(
+            system.0.as_ptr(),
+            (&*attribute as *const NSString).cast(),
+            &mut focused,
+        )
+    };
+    if status != 0 {
+        return None;
+    }
+    NonNull::new(focused).map(AxElement)
 }
 
 impl Input for NativeInput {
@@ -67,37 +135,12 @@ impl Input for NativeInput {
         }
         // Compare the focused element, not just the PID: changing documents
         // within the same app must also stop a held-key repeat. Never read text.
+        // Apps that hide the element fall back to PID: only app switches are detected.
         if !unsafe { AXIsProcessTrusted() } {
             return Err(InputError::PermissionDenied);
         }
-        let system = AxElement(
-            NonNull::new(unsafe { AXUIElementCreateSystemWide() }).ok_or(InputError::NoTarget)?,
-        );
-        let attribute = NSString::from_str("AXFocusedUIElement");
-        let mut focused = std::ptr::null_mut();
-        // SAFETY: system is live, NSString is toll-free bridged with CFString,
-        // and output points to initialized pointer storage. Copy returns +1.
-        let status = unsafe {
-            AXUIElementCopyAttributeValue(
-                system.0.as_ptr(),
-                (&*attribute as *const NSString).cast(),
-                &mut focused,
-            )
-        };
-        if status != 0 {
-            return Err(InputError::NoTarget);
-        }
-        let focused = AxElement(NonNull::new(focused).ok_or(InputError::NoTarget)?);
-        let mut previous = self.focused.borrow_mut();
-        let same = previous.0.as_ref().is_some_and(|old| {
-            // SAFETY: both are live CoreFoundation AX element objects.
-            unsafe { CFEqual(old.0.as_ptr(), focused.0.as_ptr()) != 0 }
-        });
-        if !same {
-            previous.1 = previous.1.wrapping_add(1).max(1);
-            previous.0 = Some(focused);
-        }
-        Ok(previous.1)
+        let focus = focused_element().map_or(Focus::App(pid), Focus::Element);
+        Ok(self.focused.borrow_mut().observe(focus, Focus::same))
     }
 
     fn send(&mut self, events: &[KeyEvent]) -> Result<(), InputError> {
@@ -139,5 +182,37 @@ impl Input for NativeInput {
             event.post(CGEventTapLocation::HID);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::FocusTracker;
+
+    #[test]
+    fn same_target_keeps_generation_and_change_advances_it() {
+        let mut tracker = FocusTracker::default();
+        let same = |a: &i32, b: &i32| a == b;
+        let first = tracker.observe(1, same);
+        assert_eq!(tracker.observe(1, same), first);
+        let second = tracker.observe(2, same);
+        assert_ne!(second, first);
+        assert_ne!(tracker.observe(1, same), second);
+    }
+
+    #[test]
+    fn element_and_app_fallback_are_different_targets() {
+        // Switching between AX element identity and PID fallback must stop a repeat.
+        #[derive(PartialEq)]
+        enum Focus {
+            Element,
+            App(i32),
+        }
+        let mut tracker = FocusTracker::default();
+        let same = |a: &Focus, b: &Focus| a == b;
+        let element = tracker.observe(Focus::Element, same);
+        let app = tracker.observe(Focus::App(7), same);
+        assert_ne!(app, element);
+        assert_eq!(tracker.observe(Focus::App(7), same), app);
     }
 }
