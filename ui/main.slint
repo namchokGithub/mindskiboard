@@ -13,7 +13,6 @@ export component MainWindow inherits Window {
     callback quit-requested;
     title: "MindsKiBoard — Native PoC";
     width: 680px;
-    height: 300px;
     no-frame: true;
     background: #20242b;
 
@@ -21,7 +20,7 @@ export component MainWindow inherits Window {
         padding: 16px;
         spacing: 12px;
         WindowMoveArea { enabled: root.ready; height: 24px; Text { text: "MindsKiBoard · Native input PoC"; color: #f1f3f5; font-size: 18px; } }
-        Text { text: root.status; color: #c8d3e1; wrap: word-wrap; height: 46px; }
+        Text { text: root.status; color: #c8d3e1; wrap: word-wrap; min-height: 34px; }
         Text { text: root.diagnostics; color: #aebdcc; font-size: 12px; height: 34px; }
         HorizontalLayout {
             spacing: 8px;

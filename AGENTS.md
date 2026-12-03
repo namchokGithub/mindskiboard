@@ -80,7 +80,8 @@ The approved initialization uses one Cargo package with a Slint UI compiled by `
 
 - Inspect relevant code and documentation before proposing changes.
 - Think independently, identify risks, and explain significant assumptions and trade-offs.
-- Before making changes or executing an implementation plan, present the proposed scope and wait for explicit approval, even for small or cosmetic changes.
+- Small, low-risk changes with an obvious fix (for example cosmetic UI tweaks, typo fixes, or a local change in one or two files) may be made without prior approval; report them in the completion summary.
+- For anything larger or riskier — multi-module changes, architectural or behavioral changes, native input/focus/IME logic, dependency additions, or policy changes — present the proposed scope and wait for explicit approval before making changes.
 - Read-only inspection and analysis may be performed to prepare a recommendation.
 - Once a scope is approved, proceed within that scope without requesting repeated approval.
 - Ask before expanding scope or taking consequential actions not already approved, including destructive operations, dependency additions, and changes to external services or data outside the workspace.

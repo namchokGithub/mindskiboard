@@ -14,7 +14,9 @@ use objc2_foundation::{
     MainThreadMarker, NSDate, NSDefaultRunLoopMode, NSObjectProtocol, NSPoint, NSRect, NSSize,
 };
 use slint::platform::software_renderer::{RepaintBufferType, SoftwareRenderer};
-use slint::platform::{Platform, PointerEventButton, Renderer, WindowAdapter, WindowEvent};
+use slint::platform::{
+    Platform, PointerEventButton, Renderer, WindowAdapter, WindowEvent, WindowProperties,
+};
 use slint::{LogicalPosition, LogicalSize, PhysicalSize, PlatformError, Rgb8Pixel, Window};
 
 thread_local! { static QUIT: Cell<bool> = const { Cell::new(false) }; }
@@ -253,6 +255,25 @@ impl WindowAdapter for PanelAdapter {
         let size = size.to_logical(self.panel.backingScaleFactor() as f32);
         self.panel
             .setContentSize(NSSize::new(size.width as f64, size.height as f64));
+        self.sync_geometry();
+    }
+    fn update_window_properties(&self, properties: WindowProperties<'_>) {
+        // Size the panel to the Slint layout so content is never clipped.
+        let preferred = properties.layout_constraints().preferred;
+        if preferred.width <= 0.0 || preferred.height <= 0.0 {
+            return;
+        }
+        let Some(view) = self.panel.contentView() else {
+            return;
+        };
+        let current = view.bounds().size;
+        if (current.width as f32 - preferred.width).abs() < 0.5
+            && (current.height as f32 - preferred.height).abs() < 0.5
+        {
+            return;
+        }
+        self.panel
+            .setContentSize(NSSize::new(preferred.width as f64, preferred.height as f64));
         self.sync_geometry();
     }
 }
