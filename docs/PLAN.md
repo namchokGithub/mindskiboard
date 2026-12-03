@@ -96,13 +96,20 @@ focus, IME, packaging, and resource measurements were not performed.
 No automated tests are added for this placeholder; retain the existing policy
 requiring approval before adding/updating tests. No native events are sent.
 
-### 1 — Native feasibility PoC (next approval scope)
+### 1 — Native feasibility PoC (approved; window integration decision pending)
 
 Files: `src/app.rs`, `src/keyboard.rs`, `src/platform/{mod,windows,macos}.rs`,
 `ui/keyboard.slint`, target-specific dependencies in `Cargo.toml`.
 
-- [ ] Establish OS/architecture/toolchain test matrix and request approval for the
-  exact native dependencies and focused local tests before implementation.
+- [x] Obtain approval for Slint's `unstable-winit-030` feature and target-specific
+  bindings: `windows-sys 0.61.2`, `objc2 0.6.5`, `objc2-app-kit 0.3.2`,
+  `objc2-foundation 0.3.2`, `core-graphics 0.23.2`, `raw-window-handle 0.6.2`;
+  approval also covers focused local key-state/error-handling unit tests.
+  These dependencies have not been added; window ownership must be resolved first.
+- [ ] Establish the runtime matrix: start on the available macOS ARM64 host with
+  Rust/Cargo 1.100.0; Windows x64/MSVC and other architectures require a suitable
+  machine/toolchain. Confirm installed OS versions and input sources when running
+  native checks; this is a validation matrix, not a supported-platform promise.
 - [ ] Expose a tiny UI: letter, Shift, Backspace, Enter, and hide/exit; use paired
   key-down/up actions and release held keys on cancel, errors, hide, and shutdown.
 - [ ] Windows: investigate `SendInput`, `WS_EX_NOACTIVATE`, `WM_MOUSEACTIVATE`,
@@ -122,6 +129,64 @@ Files: `src/app.rs`, `src/keyboard.rs`, `src/platform/{mod,windows,macos}.rs`,
   machine, toolchain, process metric units, renderer, warm-up and sample interval.
 - [ ] Record pass/fail evidence and approve the next scope only after feasibility
   is demonstrated on both platforms; one-platform success leaves the gate open.
+
+#### P1 investigation: macOS window ownership (2026-12-04)
+
+**Status:** Source inspection found a blocker in the proposed standard Winit
+integration. P1 is incomplete; there is no native runtime/IME/performance result.
+The application remains the original placeholder. Per the requirements gate,
+feature expansion stops here for an integration decision.
+
+Evidence checked against the downloaded sources selected by Cargo.lock:
+
+1. Winit 0.30.13, `src/platform_impl/macos/window.rs`: `WinitWindow` inherits
+   `NSWindow`; its `canBecomeKeyWindow` and `canBecomeMainWindow` methods return
+   true. It is not an `NSPanel` subclass.
+2. `src/platform_impl/macos/window_delegate.rs`: `new_window` allocates that
+   concrete class. `WindowDelegate::set_visible(true)` calls
+   `makeKeyAndOrderFront`; setting initial `WindowAttributes::with_active(false)`
+   does not establish non-activation for subsequent visibility changes or clicks.
+3. `src/platform/macos.rs`: the public window attributes expose neither an
+   NSPanel factory nor a native-window-class override. The Slint attributes hook
+   modifies these attributes; it does not replace the native window factory.
+4. Apple documents `nonactivatingPanel` for `NSPanel` or its subclasses. Applying
+   that style to Winit's ordinary NSWindow is not a supported solution established
+   by this investigation.
+
+This is a source-level finding about the selected backend, not a runtime test
+of every possible macOS technique. App activation policy, always-on-top level,
+and accepting the first mouse click do not by themselves prove the focus gate.
+No Objective-C class replacement, private API, Winit fork, or view reparenting
+has been attempted. No Accessibility permission or input injection has occurred.
+
+**Recommended next scope (requires architectural approval):** Keep Rust, Slint,
+the software renderer and the single-package layout. On macOS only, create a
+small native AppKit host owning a non-activating NSPanel and connect it through
+Slint's public `Platform`/`WindowAdapter` interfaces. Keep Winit for Windows.
+Start with just a panel and one Slint pointer target; prove launch, click,
+drag and hide/show preserve the other app's focus before adding key injection.
+Then implement the approved small key set, release/cancellation tests, native
+permission/error handling, IME matrix, and resource measurements.
+
+The trade-off is owning macOS event dispatch, redraw scheduling, sizing and
+lifecycle integration. This is additional platform code beyond the originally
+proposed Winit bridge, so it must be approved before implementation. The native
+host is a proposal, not yet validated. Its PoC must use event-driven wakeups and
+Slint's software renderer, and must not introduce a second UI framework or
+continuous polling.
+
+Alternative: wait for or contribute upstream NSPanel creation support in Winit.
+That preserves the shared backend but depends on work outside this repository.
+A local Winit fork would add maintenance and dependency-source changes and is
+not recommended for this lightweight project.
+
+Pinned source references:
+
+- [Winit 0.30.13 native window class](https://github.com/rust-windowing/winit/blob/v0.30.13/src/platform_impl/macos/window.rs)
+- [Winit 0.30.13 window creation and visibility](https://github.com/rust-windowing/winit/blob/v0.30.13/src/platform_impl/macos/window_delegate.rs)
+- [Winit 0.30.13 macOS public API](https://github.com/rust-windowing/winit/blob/v0.30.13/src/platform/macos.rs)
+- [Apple non-activating panel contract](https://developer.apple.com/documentation/appkit/nswindow/stylemask-swift.struct/nonactivatingpanel)
+- [Slint WindowAdapter responsibilities](https://docs.slint.dev/latest/docs/rust/slint/platform/trait.WindowAdapter)
 
 ### 2 — Keyboard model and JSON configuration
 

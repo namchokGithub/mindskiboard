@@ -7,7 +7,18 @@ license = "MIT"
 publish = false
 
 [dependencies]
-slint = { version = "=1.19.1", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2", "accessibility"] }
+slint = { version = "=1.19.1", default-features = false, features = ["std", "renderer-software", "compat-1-2"] }
 
 [build-dependencies]
 slint-build = "=1.19.1"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+slint = { version = "=1.19.1", default-features = false, features = ["backend-winit", "accessibility", "unstable-winit-030"] }
+raw-window-handle = "=0.6.2"
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "=0.6.5"
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "libc", "objc2-core-foundation", "NSApplication", "NSPanel", "NSWindow", "NSView", "NSResponder", "NSEvent", "NSBitmapImageRep", "NSImageRep", "NSGraphics", "NSRunningApplication", "NSWorkspace"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSObject", "NSString", "NSGeometry", "NSDate", "NSRunLoop"] }
+core-graphics = "=0.23.2"

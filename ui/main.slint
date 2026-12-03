@@ -1,14 +1,39 @@
+import { PocKey } from "keyboard.slint";
+
 export component MainWindow inherits Window {
-    title: "MindsKiBoard — Skeleton";
-    width: 640px;
-    height: 200px;
+    in property <string> status: "Focus a text field in another app, then click A.";
+    in property <bool> shift-active: false;
+    in property <bool> ready: false;
+    callback key-pressed(int);
+    callback key-released;
+    callback shift-toggled;
+    callback release-requested;
+    callback hide-requested;
+    callback quit-requested;
+    title: "MindsKiBoard — Native PoC";
+    width: 680px;
+    height: 250px;
+    no-frame: true;
     background: #20242b;
 
-    Text {
-        text: "MindsKiBoard\nProject skeleton — keyboard input is not implemented.";
-        color: #f1f3f5;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        wrap: word-wrap;
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+        WindowMoveArea { enabled: root.ready; height: 24px; Text { text: "MindsKiBoard · Native input PoC"; color: #f1f3f5; font-size: 18px; } }
+        Text { text: root.status; color: #c8d3e1; wrap: word-wrap; height: 46px; }
+        HorizontalLayout {
+            spacing: 8px;
+            PocKey { enabled: root.ready; label: "Shift"; latched: root.shift-active; press => { root.shift-toggled(); } }
+            PocKey { enabled: root.ready; label: "A"; press => { root.key-pressed(0); } release => { root.key-released(); } }
+            PocKey { enabled: root.ready; label: "Space"; press => { root.key-pressed(1); } release => { root.key-released(); } }
+            PocKey { enabled: root.ready; label: "Backspace"; press => { root.key-pressed(2); } release => { root.key-released(); } }
+            PocKey { enabled: root.ready; label: "Enter"; press => { root.key-pressed(3); } release => { root.key-released(); } }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            PocKey { height: 36px; label: "Release / Reset"; press => { root.release-requested(); } }
+            PocKey { enabled: root.ready; height: 36px; label: "Hide for 2s"; press => { root.hide-requested(); } }
+            PocKey { height: 36px; label: "Exit"; press => { root.quit-requested(); } }
+        }
     }
 }

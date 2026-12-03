@@ -1,5 +1,9 @@
+mod app;
+mod keyboard;
+mod platform;
+
 slint::include_modules!();
 
-fn main() -> Result<(), slint::PlatformError> {
-    MainWindow::new()?.run()
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    app::run()
 }

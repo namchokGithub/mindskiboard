@@ -1,0 +1,36 @@
+export component PocKey inherits Rectangle {
+    in property <string> label;
+    in property <bool> latched: false;
+    in property <bool> enabled: true;
+    callback press;
+    callback release;
+    min-width: 90px;
+    height: 64px;
+    border-radius: 8px;
+    background: touch.pressed || root.latched ? #5277b0 : #394351;
+    accessible-role: button;
+    accessible-label: root.label;
+
+    Text {
+        text: root.label;
+        color: white;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                root.press();
+            }
+            if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                root.release();
+            }
+        }
+        moved => {
+            if self.mouse-x < 0px || self.mouse-y < 0px || self.mouse-x >= self.width || self.mouse-y >= self.height {
+                root.release();
+            }
+        }
+    }
+}
