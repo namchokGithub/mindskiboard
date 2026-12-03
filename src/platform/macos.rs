@@ -1,10 +1,10 @@
 mod host;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::ptr::NonNull;
 
-use core_graphics::event::{CGEvent, CGEventFlags, CGEventTapLocation};
+use core_graphics::event::{CGEvent, CGEventFlags};
 use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
 use objc2_app_kit::NSWorkspace;
 use objc2_foundation::NSString;
@@ -40,6 +40,8 @@ unsafe extern "C" {
 #[derive(Default)]
 pub struct NativeInput {
     focused: RefCell<FocusTracker<Focus>>,
+    /// PID resolved by the last `target()` call; key events are posted to it.
+    pid: Cell<i32>,
 }
 
 /// Identity of the input target. Chromium/Electron apps often refuse
@@ -133,6 +135,7 @@ impl Input for NativeInput {
         if pid <= 0 || pid as u32 == std::process::id() {
             return Err(InputError::NoTarget);
         }
+        self.pid.set(pid);
         // Compare the focused element, not just the PID: changing documents
         // within the same app must also stop a held-key repeat. Never read text.
         // Apps that hide the element fall back to PID: only app switches are detected.
@@ -147,6 +150,10 @@ impl Input for NativeInput {
         // Public OS queries; no prompt, global key monitor, or permission bypass.
         if !unsafe { AXIsProcessTrusted() } {
             return Err(InputError::PermissionDenied);
+        }
+        let pid = self.pid.get();
+        if pid <= 0 {
+            return Err(InputError::NoTarget);
         }
         if unsafe { IsSecureEventInputEnabled() } != 0 {
             return Err(InputError::not_sent(
@@ -178,8 +185,10 @@ impl Input for NativeInput {
             .collect::<Result<Vec<_>, InputError>>()?;
         for event in native_events {
             // Posts physical key codes through the active OS input source, not Unicode.
-            // CGEventPost provides no delivery acknowledgement from the target/IME.
-            event.post(CGEventTapLocation::HID);
+            // Post to the target process, not the HID tap: a single click on this
+            // non-activating panel briefly routes WindowServer keyboard input to
+            // this app, which dropped HID-posted strokes. No delivery acknowledgement.
+            event.post_to_pid(pid);
         }
         Ok(())
     }

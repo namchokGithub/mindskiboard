@@ -21,4 +21,4 @@ windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_UI_I
 objc2 = "=0.6.5"
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "libc", "objc2-core-foundation", "NSApplication", "NSPanel", "NSWindow", "NSView", "NSResponder", "NSEvent", "NSBitmapImageRep", "NSImageRep", "NSGraphics", "NSRunningApplication", "NSWorkspace"] }
 objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSObject", "NSString", "NSGeometry", "NSDate", "NSRunLoop"] }
-core-graphics = "=0.23.2"
+core-graphics = { version = "=0.23.2", features = ["elcapitan"] }
