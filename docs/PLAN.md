@@ -1,0 +1,187 @@
+# MindsKiBoard Implementation Plan
+
+> For agentic workers: use `superpowers:executing-plans` when implementing an
+> approved phase. Follow AGENTS.md; this roadmap does not authorize later phases,
+> dependency additions, automated test changes, commits, or deployment.
+
+**Goal:** Establish a small Rust + Slint application and prove native input,
+non-activating windows, IME compatibility, and resource use before full features.
+
+**Architecture:** One Cargo package with an event-driven Slint UI. Rust coordinates
+key actions and state, while platform modules own native input and window behavior.
+JSON and sound support are added only when their phase needs them.
+
+**Tech stack:** Rust 2024, Cargo, Slint 1.19.1 with Winit/software rendering.
+**Spec:** [REQUIREMENTS.md](REQUIREMENTS.md).
+
+## Constraints and approach
+
+No WebView, Electron, application server, async runtime, or plugin framework.
+Preserve the existing MIT license and repository approval/testing/Git policies.
+Do not implement the full application during initialization.
+
+A single package is the selected starting point: it provides clear file boundaries
+without workspace/crate maintenance. A multi-crate workspace could enforce stronger
+boundaries later, but has no demonstrated benefit at this size. A custom Slint
+platform backend could control native window creation, but costs event-loop and
+rendering integration; consider it only if the standard backend fails the PoC.
+
+## Existing skeleton and planned structure
+
+Existing: `Cargo.toml`, `build.rs`, `src/main.rs`, `ui/main.slint`, and the project
+documentation. Only a normal placeholder window is implemented.
+
+Add the following as the corresponding features are approved:
+
+```text
+src/
+  app.rs                 Coordinate callbacks, key state, and lifecycle
+  keyboard.rs            Key actions and modifier/repeat state
+  platform/
+    mod.rs               Small shared API with explicit errors/capabilities
+    windows.rs           Win32 input and window integration
+    macos.rs             CoreGraphics/AppKit input and window integration
+  config.rs              Versioned JSON parsing, validation, persistence
+  audio.rs               Optional sample loading and bounded playback
+ui/
+  keyboard.slint         Shared keyboard presentation
+assets/
+  layouts/*.json         Reviewed layout definitions
+  themes/*.json          Visual tokens, not executable UI
+  sounds/                Only verified, redistributable Jamozy assets
+```
+
+Keep UI components free of FFI and filesystem access. Pass semantic key actions
+from UI to Rust; do not treat displayed labels as OS key codes. Use target-specific
+compilation and dependencies, small native wrappers, and explicit failure returns.
+Keep unsafe code at native boundaries with documented lifetime/thread requirements.
+No traits, empty platform stubs, or shared service framework until code needs them.
+
+## Dependency strategy
+
+| Dependency | Timing and rationale |
+| --- | --- |
+| `slint`, `slint-build` =1.19.1 | Skeleton runtime and build-time UI compiler, pinned together. Defaults disabled; enable std, Winit, software renderer, compatibility and accessibility. |
+| Windows bindings (`windows` or `windows-sys`) | PoC only; choose one, target-specific with only required Win32 features. |
+| macOS bindings (`objc2`/framework crates and CoreGraphics bindings) | PoC only; verify APIs, ownership, threading, and license before selecting versions. |
+| `serde`, `serde_json` | Configuration phase; derive typed models and validate after parsing. |
+| Audio backend | Audio phase; inspect Jamozy formats first, compare native playback against one small existing library. |
+
+The last four rows are proposals, not installed dependencies. Do not add them
+without approval. No network activity or dependency resolution at application
+runtime. Cargo.lock records the resolved application dependency graph; retain it and use `--locked`.
+Measure software rendering before considering an additional renderer. Review
+Slint's distribution license and all transitive notices; MIT project licensing
+does not replace dependency obligations.
+
+## Development phases
+
+### 0 — Initialization (current approved scope)
+
+- [x] Inspect repository and preserve existing user instructions and LICENSE.
+- [x] Write README, requirements, architecture, roadmap, and project context.
+- [x] Add a single-package manifest, UI compiler build script, and placeholder UI.
+- [x] Verify formatting, manifest metadata, and `cargo check` after dependency
+  resolution. Record unavailable checks rather than marking them passed.
+
+Initialization validation (2026-12-04): `cargo fmt --all -- --check`,
+`cargo metadata --no-deps --format-version 1`, and `cargo check` passed with
+Rust/Cargo 1.100.0 on the macOS host. The initial sandboxed check failed on DNS;
+the retry with network access resolved dependencies, generated Cargo.lock, and
+passed. `cargo tree --locked --offline -e normal` confirmed Winit and the software
+renderer without Qt or other renderers in the runtime graph. Local documentation
+links and whitespace were checked. UI launch, Windows compilation, native input,
+focus, IME, packaging, and resource measurements were not performed.
+
+No automated tests are added for this placeholder; retain the existing policy
+requiring approval before adding/updating tests. No native events are sent.
+
+### 1 — Native feasibility PoC (next approval scope)
+
+Files: `src/app.rs`, `src/keyboard.rs`, `src/platform/{mod,windows,macos}.rs`,
+`ui/keyboard.slint`, target-specific dependencies in `Cargo.toml`.
+
+- [ ] Establish OS/architecture/toolchain test matrix and request approval for the
+  exact native dependencies and focused local tests before implementation.
+- [ ] Expose a tiny UI: letter, Shift, Backspace, Enter, and hide/exit; use paired
+  key-down/up actions and release held keys on cancel, errors, hide, and shutdown.
+- [ ] Windows: investigate `SendInput`, `WS_EX_NOACTIVATE`, `WM_MOUSEACTIVATE`,
+  and topmost placement without activation. Check UIPI failure paths and preserve
+  existing window styles. Never solve focus loss by repeatedly stealing focus back.
+- [ ] macOS: investigate CoreGraphics event posting, Accessibility permission,
+  `NSPanel` non-activation and floating level on the UI thread. Prove Slint can
+  own/integrate the needed panel; changing an ordinary NSWindow style alone is
+  not assumed sufficient. Do not request Input Monitoring without a proven need.
+- [ ] Prove window creation/show/click/drag/repeat does not activate the keyboard.
+  Slint native-window access may need the unstable Winit bridge; validate before
+  selecting it. If unavailable, document the blocker and review alternatives.
+- [ ] Run the F3/F4 language/IME matrix with OS-provided input sources in at least
+  one native editor and one browser text field per OS. Include composition and
+  candidate interaction; Unicode insertion is not a substitute for this evidence.
+- [ ] Measure resource cases in REQUIREMENTS.md with release builds, recording
+  machine, toolchain, process metric units, renderer, warm-up and sample interval.
+- [ ] Record pass/fail evidence and approve the next scope only after feasibility
+  is demonstrated on both platforms; one-platform success leaves the gate open.
+
+### 2 — Keyboard model and JSON configuration
+
+Files: `src/keyboard.rs`, `src/config.rs`, `assets/layouts/*.json`,
+`assets/themes/*.json`, `ui/keyboard.slint`.
+
+- [ ] Agree on versioned JSON models for actions, layouts, theme tokens and settings.
+- [ ] Implement validated settings with safe defaults, bounded size/opacity/volume,
+  recoverable errors and safe replacement writes; keep unsupported files intact.
+- [ ] Add the five language layouts using the proven platform/IME path.
+- [ ] Restore window geometry safely across missing monitors and DPI changes.
+- [ ] With prior test approval, cover invalid JSON/schema versions, out-of-range
+  values, unavailable files and modifier release; manually verify native IMEs.
+
+### 3 — Themes, audio, and usability
+
+Files: `assets/themes/*.json`, `ui/keyboard.slint`, `src/audio.rs`, approved sounds.
+
+- [ ] Implement Fluent, Liquid Glass and Mechanical appearances using shared
+  tokens; measure animation/transparency costs before enabling native effects.
+- [ ] Locate and audit Jamozy assets and notices before import; pick a decoder/
+  playback approach for actual formats, preload bounded samples, support mute.
+- [ ] Verify readability, pointer targets, screen-reader names, settings focus,
+  repeated playback, device failures and zero background work while muted/idle.
+
+### 4 — Portable release validation
+
+Files: packaging configuration and release documentation, scoped after the PoC.
+
+- [ ] Establish supported Windows/macOS versions and CPU architectures from evidence.
+- [ ] Validate Windows portable folder and macOS app bundle on clean machines,
+  relocation, read-only installation and explicit writable data directories.
+- [ ] Document permission denial/revocation, limitations, and third-party notices;
+  plan signing/notarization without changing external services in this task.
+- [ ] Repeat input/IME/focus and performance acceptance on packaged release builds.
+  Provide artifacts for review; publishing remains outside agent authority.
+
+## Review focus and technical risks
+
+| Condition | Risk and required evidence |
+| --- | --- |
+| Slint window ownership | Winit integration is unstable and may overwrite managed state. Prove native non-activation early; avoid committing to custom backend work before review. |
+| Elevated/protected target or denied permission | Windows UIPI and macOS permissions can prevent delivery. Show explicit failure/limitations; no bypass or escalation. |
+| Native IME composition | Synthetic key events may behave differently across IMEs/apps. Exercise compose/candidate/commit/cancel in phase 1 for every tested input source. |
+| Target change while holding a modifier | Stuck keys or unintended target input. Validate cancellation/focus transitions and paired releases in the PoC. |
+| Mixed DPI/disconnected monitor | Offscreen or unusable keyboard. Geometry recovery belongs to phase 2. |
+| Glass effects, audio, fonts and renderer | Extra idle work, memory, package size or missing glyphs. Measure representative multilingual text and audio; native font availability must be tested on clean machines. |
+| Portable data and macOS signing | Bundle writes can invalidate signatures; permissions still apply after moving. Validate writable paths and relocation in phase 4. |
+| Licensing/assets | Slint and audio have independent terms. Confirm license selection and redistribution obligations before shipping. |
+
+## Primary technical references
+
+Checked during initialization on 2026-12-04; re-check against the selected version
+before implementing native integration.
+
+- [Slint 1.19.1 feature flags](https://docs.rs/crate/slint/1.19.1/features)
+- [Slint Winit bridge and limitations](https://docs.slint.dev/latest/docs/rust/slint/winit_030/)
+- [Slint build compiler](https://docs.slint.dev/latest/docs/rust/slint_build/)
+- [Slint licensing options](https://slint.dev/pricing)
+- [Windows SendInput and UIPI](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput)
+- [Windows extended window styles](https://learn.microsoft.com/en-us/windows/win32/winmsg/extended-window-styles)
+- [Apple non-activating panels](https://developer.apple.com/documentation/appkit/nswindow/stylemask-swift.struct/nonactivatingpanel)
+- [Apple CoreGraphics event posting](https://developer.apple.com/documentation/coregraphics/cgevent/post(tap:))
