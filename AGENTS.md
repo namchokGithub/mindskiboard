@@ -36,7 +36,7 @@ Shared instructions for AI coding agents working in this repository, regardless 
 cargo fmt --all -- --check  # Check Rust formatting without compiling
 cargo metadata --no-deps --format-version 1  # Inspect package metadata
 cargo check --locked       # Compile-check Rust and generated Slint UI
-cargo run --locked         # Open the ordinary placeholder window
+cargo run --locked         # User-only: launch the app for manual testing
 ```
 
 - The first dependency download needs registry access. Cargo.lock records the resolved application dependencies; retain it and use `--locked`.
@@ -135,6 +135,14 @@ The approved initialization uses one Cargo package with a Slint UI compiled by `
 No automated tests exist at initialization. A project-specific automated testing policy has not yet been established. Formatting, metadata inspection, and a compile check are the initialization validation; native input, window focus, IME, and resource acceptance remain unverified until the PoC.
 
 Until a testing policy is established, ask before adding or updating automated tests or running tests that may affect external systems or data. Use safe, permitted local validation where available.
+
+### Runtime and UI Testing Handoff
+
+- Agents must not launch the application or operate its UI for testing, whether through Cargo, an executable, an app bundle, shell commands, or computer-use tools.
+- Hand off runtime and UI validation to the user, including native input, window focus, IME, OS permissions, and resource measurements that require running the app.
+- Provide the exact launch command or artifact path, concise test steps, and expected results. Ask the user to report the observed results and any errors.
+- Report runtime and UI checks as unverified until the user supplies results. Attribute user-reported results clearly; do not claim to have performed those checks.
+- Formatting, static analysis, compile checks, and automated unit tests that do not launch the application remain subject to the existing command and testing rules.
 
 ## Documentation & Progress Tracking
 
