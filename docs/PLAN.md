@@ -11,7 +11,8 @@ non-activating windows, IME compatibility, and resource use before full features
 key actions and state, while platform modules own native input and window behavior.
 JSON and sound support are added only when their phase needs them.
 
-**Tech stack:** Rust 2024, Cargo, Slint 1.19.1 with Winit/software rendering.
+**Tech stack:** Rust 2024, Cargo, Slint 1.19.1 with the software renderer; Winit on
+Windows and a native AppKit host on macOS.
 **Spec:** [REQUIREMENTS.md](REQUIREMENTS.md).
 
 ## Constraints and approach
@@ -25,11 +26,13 @@ without workspace/crate maintenance. A multi-crate workspace could enforce stron
 boundaries later, but has no demonstrated benefit at this size. A custom Slint
 platform backend could control native window creation, but costs event-loop and
 rendering integration; consider it only if the standard backend fails the PoC.
+It did fail on macOS, so macOS now uses a small native host (see phase 1).
 
 ## Existing skeleton and planned structure
 
-Existing: `Cargo.toml`, `build.rs`, `src/main.rs`, `ui/main.slint`, and the project
-documentation. Only a normal placeholder window is implemented.
+Existing: `Cargo.toml`, `build.rs`, `src/main.rs`, `src/app.rs`, `src/keyboard.rs`,
+`src/platform/` (Windows prototype, macOS native host and input), `ui/main.slint`,
+`ui/keyboard.slint`, and the project documentation. The phase 1 PoC is in progress.
 
 Add the following as the corresponding features are approved:
 
@@ -96,7 +99,7 @@ focus, IME, packaging, and resource measurements were not performed.
 No automated tests are added for this placeholder; retain the existing policy
 requiring approval before adding/updating tests. No native events are sent.
 
-### 1 — Native feasibility PoC (approved; window integration decision pending)
+### 1 — Native feasibility PoC (approved; in progress — macOS first, Windows deferred)
 
 Files: `src/app.rs`, `src/keyboard.rs`, `src/platform/{mod,windows,macos}.rs`,
 `ui/keyboard.slint`, target-specific dependencies in `Cargo.toml`.
@@ -105,20 +108,30 @@ Files: `src/app.rs`, `src/keyboard.rs`, `src/platform/{mod,windows,macos}.rs`,
   bindings: `windows-sys 0.61.2`, `objc2 0.6.5`, `objc2-app-kit 0.3.2`,
   `objc2-foundation 0.3.2`, `core-graphics 0.23.2`, `raw-window-handle 0.6.2`;
   approval also covers focused local key-state/error-handling unit tests.
-  These dependencies have not been added; window ownership must be resolved first.
+  Added as target-specific dependencies in `Cargo.toml`. The Winit bridge and
+  `raw-window-handle` are Windows-only; macOS uses the native host below.
+  `core-graphics` enables its `elcapitan` feature (no extra crates) for
+  `CGEventPostToPid`.
 - [ ] Establish the runtime matrix: start on the available macOS ARM64 host with
   Rust/Cargo 1.100.0; Windows x64/MSVC and other architectures require a suitable
   machine/toolchain. Confirm installed OS versions and input sources when running
   native checks; this is a validation matrix, not a supported-platform promise.
-- [ ] Expose a tiny UI: letter, Shift, Backspace, Enter, and hide/exit; use paired
+  macOS host recorded: macOS 26.6.2 (25G83), arm64, Rust 1.100.0. Input sources
+  and Windows remain open.
+- [x] Expose a tiny UI: letter, Shift, Backspace, Enter, and hide/exit; use paired
   key-down/up actions and release held keys on cancel, errors, hide, and shutdown.
+  Implemented as A, Shift (local latch), Space, Backspace, Enter, Release/Reset,
+  Hide for 2s and Exit, with click/attempt/post/error counters and timings.
+  Pairing and release logic are covered by unit tests; runtime checks are below.
 - [ ] Windows: investigate `SendInput`, `WS_EX_NOACTIVATE`, `WM_MOUSEACTIVATE`,
   and topmost placement without activation. Check UIPI failure paths and preserve
   existing window styles. Never solve focus loss by repeatedly stealing focus back.
-- [ ] macOS: investigate CoreGraphics event posting, Accessibility permission,
+- [x] macOS: investigate CoreGraphics event posting, Accessibility permission,
   `NSPanel` non-activation and floating level on the UI thread. Prove Slint can
   own/integrate the needed panel; changing an ordinary NSWindow style alone is
   not assumed sufficient. Do not request Input Monitoring without a proven need.
+  Implemented via a native AppKit host; see the P1 macOS progress log below.
+  Input Monitoring is not requested.
 - [ ] Prove window creation/show/click/drag/repeat does not activate the keyboard.
   Slint native-window access may need the unstable Winit bridge; validate before
   selecting it. If unavailable, document the blocker and review alternatives.
@@ -130,12 +143,79 @@ Files: `src/app.rs`, `src/keyboard.rs`, `src/platform/{mod,windows,macos}.rs`,
 - [ ] Record pass/fail evidence and approve the next scope only after feasibility
   is demonstrated on both platforms; one-platform success leaves the gate open.
 
-#### P1 investigation: macOS window ownership (2026-12-04)
+#### P1 macOS progress log (2026-12-04)
 
-**Status:** Source inspection found a blocker in the proposed standard Winit
-integration. P1 is incomplete; there is no native runtime/IME/performance result.
-The application remains the original placeholder. Per the requirements gate,
-feature expansion stops here for an integration decision.
+**Status:** P1 is incomplete. macOS key delivery for the letter A works in a
+native editor and a browser after the fixes below; the remaining macOS items are
+listed at the end of this log. Windows work is deferred by user decision; its
+prototype code was not compiled or run on Windows in this session.
+
+Implementation (source: `src/platform/macos.rs`, `src/platform/macos/host.rs`):
+
+- A native AppKit host implements Slint's `Platform`/`WindowAdapter` with the
+  software renderer. It owns a borderless `NSPanel` subclass with
+  `NonactivatingPanel`, `canBecomeKeyWindow`/`canBecomeMainWindow` returning
+  false, floating level, accessory activation policy and `acceptsFirstMouse`.
+  The event loop sleeps in AppKit until an OS event or the next Slint timer.
+- The panel content size follows Slint's preferred layout size
+  (`update_window_properties`), so the layout is not clipped.
+- Key strokes are posted as physical key codes with `CGEventPostToPid` to the
+  frontmost application's PID after `AXIsProcessTrusted` and Secure Input checks.
+  No text is read or logged.
+- The target identity is the system-wide `AXFocusedUIElement`. If an app does
+  not expose it, the frontmost PID is used instead.
+
+Defects found by user runtime tests and fixed:
+
+1. Chrome: every stroke failed with `NoTarget` (counters: 11 clicks, 0 posted,
+   11 errors; focus check 0.7 ms). Chromium does not expose
+   `AXFocusedUIElement` without assistive technology. Fix: PID fallback.
+   Limitation: within such apps, a tab or field change during a held-key repeat
+   is not detected; only an app switch is.
+2. CotEditor: strokes were reported posted but characters were lost
+   (20 posted/18 received; 41 posted/39 received). User tests isolated the
+   pattern: with 2–3 s between clicks no character arrived (5 posted/0 received);
+   with 1 s gaps only the first was lost; with the double-click speed set to
+   fastest, 1 s gaps lost all strokes (10 posted/0 received). A physical keyboard
+   lost nothing. Inference (not traced inside WindowServer): a single click
+   (`clickCount = 1`) on the non-activating panel temporarily routes keyboard
+   input to this app, so strokes posted at `CGEventTapLocation::HID` during
+   `mouseDown:` were dropped. Fix: `CGEventPostToPid`. After the fix the user
+   reported no lost characters in CotEditor or the browser.
+
+Local processing per stroke stayed below 1.5 ms (focus check + posting) in all
+reported runs; perceived delay came from the dropped strokes, not from processing.
+
+User-reported after the `CGEventPostToPid` change: switching browser tabs and
+switching apps with Cmd+Tab kept input working; strokes reach whichever text
+field has focus.
+
+Remaining for macOS P1 (all runtime checks are performed by the user):
+
+- [x] Runtime check of Shift+A, Space, Backspace, Enter, Release/Reset,
+  Hide for 2s and Exit after the `CGEventPostToPid` change (user-reported:
+  all buttons worked).
+- [ ] Held-key repeat starts and stops on release; switching apps while holding
+  stops it with "Target changed".
+- [ ] Launch, click, drag, hold, hide/show never activate the keyboard or take
+  focus from the target. Panel resizing and monitor changes are not implemented;
+  decide whether they belong to P1 or phase 2.
+- [ ] Failure paths: Accessibility denied/revoked and Secure Input (for example
+  a password field) block input with a visible error.
+- [ ] F3/F4 IME matrix (Thai, Korean, Japanese, Chinese with named variants) in
+  CotEditor and Chrome: composition, candidates, commit, cancel, backspace.
+  `CGEventPostToPid` bypasses the HID path, so this must be proven, not assumed.
+- [ ] Release-build resource measurements per REQUIREMENTS.md.
+- Pre-existing `cargo clippy` warnings remain in `src/app.rs` and
+  `src/platform/macos/host.rs`.
+
+#### P1 investigation: macOS window ownership (2026-12-04, resolved)
+
+This investigation led to the native host above. It is retained as the record of
+why the Winit window could not be used on macOS.
+
+**Original finding:** Source inspection found a blocker in the proposed standard
+Winit integration.
 
 Evidence checked against the downloaded sources selected by Cargo.lock:
 
@@ -157,9 +237,10 @@ This is a source-level finding about the selected backend, not a runtime test
 of every possible macOS technique. App activation policy, always-on-top level,
 and accepting the first mouse click do not by themselves prove the focus gate.
 No Objective-C class replacement, private API, Winit fork, or view reparenting
-has been attempted. No Accessibility permission or input injection has occurred.
+has been attempted. No Accessibility permission or input injection had occurred
+at the time of this investigation.
 
-**Recommended next scope (requires architectural approval):** Keep Rust, Slint,
+**Recommended next scope (approved and implemented as the native host):** Keep Rust, Slint,
 the software renderer and the single-package layout. On macOS only, create a
 small native AppKit host owning a non-activating NSPanel and connect it through
 Slint's public `Platform`/`WindowAdapter` interfaces. Keep Winit for Windows.
