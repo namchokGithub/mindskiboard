@@ -72,11 +72,17 @@ impl Keyboard {
     pub fn toggle_shift(&mut self) {
         self.shifted = !self.shifted;
     }
-    pub fn tap(&mut self, key: Key, target: u64, input: &mut impl Input) -> Result<(), InputError> {
+    pub fn tap(
+        &mut self,
+        key: Key,
+        target: Option<u64>,
+        input: &mut impl Input,
+    ) -> Result<u64, InputError> {
         if !self.pending.is_empty() {
             self.cancel(input)?;
         }
-        if input.target()? != target {
+        let current_target = input.target()?;
+        if target.is_some_and(|expected| expected != current_target) {
             return Err(InputError::TargetChanged);
         }
         let physical_shift = input.shift_is_down();
@@ -129,7 +135,7 @@ impl Keyboard {
             };
         }
         self.pending.clear();
-        Ok(())
+        Ok(current_target)
     }
 
     pub fn cancel(&mut self, input: &mut impl Input) -> Result<(), InputError> {
@@ -167,6 +173,7 @@ mod tests {
         calls: usize,
         fail_calls: Vec<(usize, usize)>,
         target: u64,
+        target_calls: std::cell::Cell<usize>,
         denied: bool,
         physical_shift: bool,
     }
@@ -176,6 +183,7 @@ mod tests {
             self.physical_shift
         }
         fn target(&self) -> Result<u64, InputError> {
+            self.target_calls.set(self.target_calls.get() + 1);
             Ok(self.target)
         }
         fn send(&mut self, events: &[KeyEvent]) -> Result<(), InputError> {
@@ -203,9 +211,32 @@ mod tests {
     }
 
     #[test]
+    fn first_stroke_captures_target_once_and_returns_it_for_repeat() {
+        let mut input = RecordingInput {
+            target: 7,
+            ..Default::default()
+        };
+        let mut keyboard = Keyboard::default();
+        let target = keyboard.tap(Key::A, None, &mut input).unwrap();
+        assert_eq!(target, 7);
+        assert_eq!(input.target_calls.get(), 1);
+        keyboard.tap(Key::A, Some(target), &mut input).unwrap();
+        assert_eq!(input.target_calls.get(), 2);
+        assert_eq!(input.events.len(), 4);
+        input.target = 8;
+        assert_eq!(
+            keyboard.tap(Key::A, Some(target), &mut input),
+            Err(InputError::TargetChanged)
+        );
+        assert_eq!(input.events.len(), 4);
+    }
+
+    #[test]
     fn letter_has_paired_down_and_up() {
         let mut input = RecordingInput::default();
-        Keyboard::default().tap(Key::A, 0, &mut input).unwrap();
+        Keyboard::default()
+            .tap(Key::A, Some(0), &mut input)
+            .unwrap();
         assert_eq!(
             input.events,
             [event(Key::A, true, false), event(Key::A, false, false)]
@@ -218,8 +249,8 @@ mod tests {
         let mut keyboard = Keyboard::default();
         keyboard.toggle_shift();
         assert!(input.events.is_empty());
-        keyboard.tap(Key::A, 0, &mut input).unwrap();
-        keyboard.tap(Key::Enter, 0, &mut input).unwrap();
+        keyboard.tap(Key::A, Some(0), &mut input).unwrap();
+        keyboard.tap(Key::Enter, Some(0), &mut input).unwrap();
         assert_eq!(
             input.events,
             [
@@ -241,7 +272,7 @@ mod tests {
             target: 2,
             ..Default::default()
         };
-        let result = Keyboard::default().tap(Key::A, 1, &mut input);
+        let result = Keyboard::default().tap(Key::A, Some(1), &mut input);
         assert_eq!(result, Err(InputError::TargetChanged));
         assert!(input.events.is_empty());
     }
@@ -254,7 +285,7 @@ mod tests {
         };
         let mut keyboard = Keyboard::default();
         keyboard.toggle_shift();
-        assert!(keyboard.tap(Key::A, 0, &mut input).is_err());
+        assert!(keyboard.tap(Key::A, Some(0), &mut input).is_err());
         assert_eq!(
             &input.events[2..],
             [event(Key::A, false, false), event(Key::Shift, false, false)]
@@ -272,8 +303,8 @@ mod tests {
         };
         let mut keyboard = Keyboard::default();
         keyboard.toggle_shift();
-        assert!(keyboard.tap(Key::A, 0, &mut input).is_err());
-        assert!(keyboard.tap(Key::Enter, 0, &mut input).is_err());
+        assert!(keyboard.tap(Key::A, Some(0), &mut input).is_err());
+        assert!(keyboard.tap(Key::Enter, Some(0), &mut input).is_err());
         assert!(input.events.iter().all(|e| e.key != Key::Enter));
         keyboard.cancel(&mut input).unwrap();
         assert_eq!(input.events.last(), Some(&event(Key::A, false, false)));
@@ -288,7 +319,7 @@ mod tests {
         let mut keyboard = Keyboard::default();
         keyboard.toggle_shift();
         assert_eq!(
-            keyboard.tap(Key::A, 0, &mut input),
+            keyboard.tap(Key::A, Some(0), &mut input),
             Err(InputError::PermissionDenied)
         );
         keyboard.cancel(&mut input).unwrap();
@@ -305,7 +336,7 @@ mod tests {
         };
         let mut keyboard = Keyboard::default();
         keyboard.toggle_shift();
-        keyboard.tap(Key::A, 0, &mut input).unwrap();
+        keyboard.tap(Key::A, Some(0), &mut input).unwrap();
         assert_eq!(
             input.events,
             [event(Key::A, true, true), event(Key::A, false, true)]
@@ -320,7 +351,7 @@ mod tests {
         };
         let mut keyboard = Keyboard::default();
         keyboard.toggle_shift();
-        assert!(keyboard.tap(Key::A, 0, &mut input).is_err());
+        assert!(keyboard.tap(Key::A, Some(0), &mut input).is_err());
         keyboard.cancel(&mut input).unwrap();
         assert!(input.events.is_empty());
         assert_eq!(input.calls, 1);
@@ -339,7 +370,7 @@ mod tests {
             };
             let mut keyboard = Keyboard::default();
             keyboard.toggle_shift();
-            assert!(keyboard.tap(Key::A, 0, &mut input).is_err());
+            assert!(keyboard.tap(Key::A, Some(0), &mut input).is_err());
             assert_eq!(&input.events[accepted..], expected);
         }
     }

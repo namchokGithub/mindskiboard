@@ -46,6 +46,27 @@ The skeleton uses Winit and Slint's software renderer, with accessibility enable
 Slint's default features are disabled to exclude Qt and extra renderers. The PoC
 will measure whether this renderer meets the resource targets.
 
+## PoC latency diagnostics
+
+The native input PoC shows counters for key-button clicks, attempted strokes,
+posted strokes, and errors. Held-key repeats increase attempts and posted strokes,
+not clicks. The last stroke also shows time spent checking focus, posting events,
+and the total processing time in milliseconds. These timings exclude the target
+editor's rendering and IME processing. A posted stroke means the native API returned
+success; it does not confirm that the target received or displayed the character.
+No typed text is logged.
+
+For manual testing, click A ten times in an empty editor field, then hold it and
+release. Report the counters, timings, and the number of characters received.
+Input follows the OS input source even though the PoC key has a fixed A label.
+Runtime/UI validation is performed by the user.
+
+The local macOS test bundle uses ad-hoc signing. Rebuilding can change its code
+identity and invalidate the previous Accessibility grant. If the new build is
+denied despite an enabled switch, quit it, reset only its grant with
+`tccutil reset Accessibility dev.mindskiboard.poc`, then add the current bundle
+in Accessibility and enable it again before reopening.
+
 ## Structure
 
 ```text

@@ -1,15 +1,22 @@
 use crate::MainWindow;
-use crate::keyboard::{Input, InputError, Key, Keyboard};
+use crate::keyboard::{Input, InputError, Key, KeyEvent, Keyboard};
 use crate::platform::{self, NativeInput};
 use slint::ComponentHandle;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 #[derive(Default)]
 struct State {
     keyboard: Keyboard,
-    input: NativeInput,
+    input: TimedInput,
+    clicks: u64,
+    attempts: u64,
+    posted: u64,
+    errors: u64,
+    elapsed: Duration,
+    focus_time: Duration,
+    post_time: Duration,
     repeat: Option<(Key, u64, Instant)>,
 }
 
@@ -18,13 +25,59 @@ impl State {
         self.repeat = None;
         self.keyboard.cancel(&mut self.input)
     }
-    fn stroke(&mut self, key: Key, target: u64) -> Result<(), InputError> {
-        self.keyboard.tap(key, target, &mut self.input)
+    fn stroke(&mut self, key: Key, target: Option<u64>) -> Result<u64, InputError> {
+        self.input.focus.set(Duration::ZERO);
+        self.input.post = Duration::ZERO;
+        self.attempts += 1;
+        let started = Instant::now();
+        let result = self.keyboard.tap(key, target, &mut self.input);
+        self.elapsed = started.elapsed();
+        self.focus_time = self.input.focus.get();
+        self.post_time = self.input.post;
+        if result.is_ok() {
+            self.posted += 1;
+        } else {
+            self.errors += 1;
+        }
+        result
+    }
+}
+
+// Measure only durations and counts. No typed text, target names, or persistent logs.
+#[derive(Default)]
+struct TimedInput {
+    native: NativeInput,
+    focus: Cell<Duration>,
+    post: Duration,
+}
+
+impl Input for TimedInput {
+    fn target(&self) -> Result<u64, InputError> {
+        let started = Instant::now();
+        let result = self.native.target();
+        self.focus.set(started.elapsed());
+        result
+    }
+    fn send(&mut self, events: &[KeyEvent]) -> Result<(), InputError> {
+        let started = Instant::now();
+        let result = self.native.send(events);
+        self.post += started.elapsed();
+        result
+    }
+    fn shift_is_down(&self) -> bool {
+        self.native.shift_is_down()
     }
 }
 
 fn report(ui: &MainWindow, state: &State, result: Result<(), InputError>) {
     ui.set_shift_active(state.keyboard.shifted());
+    ui.set_diagnostics(format!(
+        "Clicks {} | Attempts {} | Posted {} | Errors {}\nLast: focus {:.1} ms | post {:.1} ms | total {:.1} ms",
+        state.clicks, state.attempts, state.posted, state.errors,
+        state.focus_time.as_secs_f64() * 1000.0,
+        state.post_time.as_secs_f64() * 1000.0,
+        state.elapsed.as_secs_f64() * 1000.0,
+    ).into());
     ui.set_status(match result {
         Ok(()) => "Key events posted. Verify the result in the target app.".into(),
         Err(error) => error.to_string().into(),
@@ -56,10 +109,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             };
             let mut state_mut = state.borrow_mut();
             state_mut.repeat = None;
-            let result = state_mut.input.target().and_then(|target| {
-                state_mut.stroke(key, target)?;
+            state_mut.clicks += 1;
+            let result = state_mut.stroke(key, None).map(|target| {
                 state_mut.repeat = Some((key, target, Instant::now()));
-                Ok(())
             });
             report(&ui, &state_mut, result);
             if state_mut.repeat.is_none() {
@@ -79,7 +131,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     let mut state = state.borrow_mut();
                     if let Some((key, target, started)) = state.repeat {
                         if started.elapsed() >= Duration::from_millis(400) {
-                            let result = state.stroke(key, target);
+                            let result = state.stroke(key, Some(target)).map(|_| ());
                             if result.is_err() {
                                 state.repeat = None;
                                 if let Some(timer) = weak_timer.upgrade() {
