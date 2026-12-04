@@ -1,22 +1,41 @@
+//! Windows window ownership stays with Winit. Native controls never activate it.
 use crate::MainWindow;
-use crate::keyboard::{Input, InputError, KeyEvent};
+use crate::config::{Geometry, MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, Settings};
+use crate::keyboard::{Input, InputError, KeyEvent, Modifiers};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::ComponentHandle;
 use slint::winit_030::{WinitWindowAccessor, winit};
-use std::cell::RefCell;
-use windows_sys::Win32::Foundation::{GetLastError, HWND, LPARAM, LRESULT, SetLastError, WPARAM};
+use std::cell::{Cell, RefCell};
+use windows_sys::Win32::Foundation::{
+    GetLastError, HWND, LPARAM, LRESULT, RECT, SetLastError, WPARAM,
+};
+use windows_sys::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+};
+use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput,
+    GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
+    KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, SendInput, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
     VK_SHIFT,
 };
+use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GUITHREADINFO, GWL_EXSTYLE, GetForegroundWindow, GetGUIThreadInfo, GetWindowLongPtrW,
-    GetWindowThreadProcessId, HWND_TOPMOST, MA_NOACTIVATE, STYLESTRUCT, SWP_FRAMECHANGED,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowLongPtrW, SetWindowPos, WM_MOUSEACTIVATE,
-    WM_NCDESTROY, WM_STYLECHANGING, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    GUITHREADINFO, GWL_EXSTYLE, GetClientRect, GetForegroundWindow, GetGUIThreadInfo,
+    GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, HTBOTTOM, HTBOTTOMLEFT,
+    HTBOTTOMRIGHT, HTCAPTION, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_TOPMOST,
+    LWA_ALPHA, MA_NOACTIVATE, STYLESTRUCT, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SWP_NOZORDER, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos,
+    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_MOUSEACTIVATE, WM_NCDESTROY, WM_NCHITTEST,
+    WM_STYLECHANGING, WM_WINDOWPOSCHANGED, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 
-use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
+// This handle is only used on the owning UI thread, and cleared on NCDESTROY.
+// No Arc<Window> is retained: Slint must be able to destroy its hidden window.
+thread_local! {
+    static HANDLE: Cell<HWND> = const { Cell::new(std::ptr::null_mut()) };
+    static SETTINGS: RefCell<Settings> = RefCell::new(Settings::default());
+    static APPLYING: Cell<bool> = const { Cell::new(false) };
+}
 
 pub fn initialize() -> Result<(), Box<dyn std::error::Error>> {
     slint::BackendSelector::new()
@@ -24,10 +43,16 @@ pub fn initialize() -> Result<(), Box<dyn std::error::Error>> {
         .with_winit_window_attributes_hook(|attributes| {
             attributes
                 .with_active(false)
+                .with_resizable(true)
                 .with_window_level(winit::window::WindowLevel::AlwaysOnTop)
         })
         .select()?;
     Ok(())
+}
+
+pub fn apply_settings(settings: &Settings) {
+    // configure_window applies these after Winit creates its HWND.
+    SETTINGS.with_borrow_mut(|current| *current = settings.clone());
 }
 
 pub fn configure_window(ui: &MainWindow) -> Result<(), Box<dyn std::error::Error>> {
@@ -38,10 +63,9 @@ pub fn configure_window(ui: &MainWindow) -> Result<(), Box<dyn std::error::Error
             return;
         };
         let result = async {
-            // The native window only exists once the Winit event loop is active.
             let native = ui.window().winit_window().await?;
-            configure_native(&native).map_err(|error| slint::PlatformError::from(error.to_string()))
-            // Drop native here so hiding the Slint window can destroy/recreate it.
+            configure_native(&native).map_err(slint::PlatformError::from)
+            // Drop native here: retaining it would prevent hide/show.
         }
         .await;
         match result {
@@ -54,29 +78,36 @@ pub fn configure_window(ui: &MainWindow) -> Result<(), Box<dyn std::error::Error
     Ok(())
 }
 
-fn configure_native(window: &winit::window::Window) -> Result<(), Box<dyn std::error::Error>> {
-    let RawWindowHandle::Win32(handle) = window.window_handle()?.as_raw() else {
-        return Err("expected a Win32 window".into());
+fn last_error(context: &str) -> String {
+    format!("{context}: {}", std::io::Error::last_os_error())
+}
+fn configure_native(window: &winit::window::Window) -> Result<(), String> {
+    let RawWindowHandle::Win32(handle) = window
+        .window_handle()
+        .map_err(|error| error.to_string())?
+        .as_raw()
+    else {
+        return Err("Expected a Win32 window".into());
     };
     let hwnd = handle.hwnd.get() as HWND;
-    // SAFETY: native HWND is live and all operations run on its owning UI thread.
+    let settings = SETTINGS.with_borrow(Clone::clone);
+    // SAFETY: all HWND operations run on this live window's owning UI thread.
     unsafe {
         if SetWindowSubclass(hwnd, Some(nonactivating_window), 1, 0) == 0 {
-            return Err("cannot install non-activating window handler".into());
+            return Err(last_error("Cannot install non-activating window handler"));
         }
+        HANDLE.set(hwnd);
         SetLastError(0);
         let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
         if style == 0 && GetLastError() != 0 {
-            return Err(std::io::Error::last_os_error().into());
+            return Err(last_error("Cannot read window style"));
         }
         SetLastError(0);
-        let previous = SetWindowLongPtrW(
-            hwnd,
-            GWL_EXSTYLE,
-            style | WS_EX_NOACTIVATE as isize | WS_EX_TOOLWINDOW as isize,
-        );
-        if previous == 0 && GetLastError() != 0 {
-            return Err(std::io::Error::last_os_error().into());
+        let required = WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_LAYERED;
+        if SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | required as isize) == 0
+            && GetLastError() != 0
+        {
+            return Err(last_error("Cannot configure window style"));
         }
         if SetWindowPos(
             hwnd,
@@ -88,10 +119,180 @@ fn configure_native(window: &winit::window::Window) -> Result<(), Box<dyn std::e
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
         ) == 0
         {
-            return Err(std::io::Error::last_os_error().into());
+            return Err(last_error("Cannot make window topmost"));
         }
     }
+    apply_geometry(hwnd, settings.geometry)?;
+    set_opacity(settings.opacity)
+}
+
+pub fn geometry() -> Option<Geometry> {
+    let hwnd = HANDLE.get();
+    if hwnd.is_null() {
+        return None;
+    }
+    let mut outer = RECT::default();
+    let mut client = RECT::default();
+    // SAFETY: HANDLE is main-thread-owned and cleared before native destruction.
+    unsafe {
+        let dpi = GetDpiForWindow(hwnd);
+        if dpi == 0 || GetWindowRect(hwnd, &mut outer) == 0 || GetClientRect(hwnd, &mut client) == 0
+        {
+            return None;
+        }
+        if client.right <= client.left || client.bottom <= client.top {
+            return None;
+        }
+        let scale = dpi as f64 / 96.0;
+        Some(Geometry {
+            x: outer.left as f64,
+            y: outer.top as f64,
+            width: (client.right - client.left) as f64 / scale,
+            height: (client.bottom - client.top) as f64 / scale,
+        })
+    }
+}
+fn remember_geometry() {
+    if !APPLYING.get() {
+        if let Some(geometry) = geometry() {
+            SETTINGS.with_borrow_mut(|settings| settings.geometry = geometry);
+        }
+    }
+}
+fn apply_geometry(hwnd: HWND, desired: Geometry) -> Result<(), String> {
+    let previous = APPLYING.replace(true);
+    let result = (|| {
+        // SAFETY: same-thread live HWND, valid RECT/MONITORINFO storage. All moves
+        // and resizes preserve activation and z-order. Moving first resolves the
+        // destination window DPI before converting the logical client dimensions.
+        unsafe {
+            if SetWindowPos(
+                hwnd,
+                std::ptr::null_mut(),
+                desired.x.round() as i32,
+                desired.y.round() as i32,
+                0,
+                0,
+                SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE,
+            ) == 0
+            {
+                return Err(last_error("Cannot move window"));
+            }
+            let dpi = GetDpiForWindow(hwnd);
+            if dpi == 0 {
+                return Err(last_error("Cannot query window DPI"));
+            }
+            let scale = dpi as f64 / 96.0;
+            // Winit extends an undecorated window's client area into its frame
+            // in WM_NCCALCSIZE. AdjustWindowRectExForDpi would incorrectly add a
+            // hidden caption on every restore. Measure the actual frame instead.
+            let mut outer = RECT::default();
+            let mut client = RECT::default();
+            if GetWindowRect(hwnd, &mut outer) == 0 || GetClientRect(hwnd, &mut client) == 0 {
+                return Err(last_error("Cannot measure window frame"));
+            }
+            let frame_width = ((outer.right - outer.left) - (client.right - client.left)).max(0);
+            let frame_height = ((outer.bottom - outer.top) - (client.bottom - client.top)).max(0);
+            let outer_width = (desired.width * scale).round() + frame_width as f64;
+            let outer_height = (desired.height * scale).round() + frame_height as f64;
+            let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+            let mut info = MONITORINFO {
+                cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+                ..Default::default()
+            };
+            if monitor.is_null() || GetMonitorInfoW(monitor, &mut info) == 0 {
+                return Err(last_error("Cannot query monitor work area"));
+            }
+            let work = info.rcWork;
+            let fitted = Geometry {
+                x: desired.x,
+                y: desired.y,
+                width: outer_width,
+                height: outer_height,
+            }
+            .fit(&[Geometry {
+                x: work.left as f64,
+                y: work.top as f64,
+                width: (work.right - work.left) as f64,
+                height: (work.bottom - work.top) as f64,
+            }]);
+            if SetWindowPos(
+                hwnd,
+                std::ptr::null_mut(),
+                fitted.x.round() as i32,
+                fitted.y.round() as i32,
+                fitted.width.round() as i32,
+                fitted.height.round() as i32,
+                SWP_NOACTIVATE | SWP_NOZORDER,
+            ) == 0
+            {
+                return Err(last_error("Cannot restore window geometry"));
+            }
+        }
+        Ok(())
+    })();
+    APPLYING.set(previous);
+    if result.is_ok() {
+        remember_geometry();
+    }
+    result
+}
+
+pub fn resize(factor: f64) -> Result<(), String> {
+    let mut desired = geometry().ok_or("Native window is not ready")?;
+    desired.width = (desired.width * factor).clamp(MIN_WIDTH, MAX_WIDTH);
+    desired.height = (desired.height * factor).clamp(MIN_HEIGHT, MAX_HEIGHT);
+    apply_geometry(HANDLE.get(), desired)
+}
+pub fn set_opacity(value: f64) -> Result<(), String> {
+    let hwnd = HANDLE.get();
+    if hwnd.is_null() {
+        return Err("Native window is not ready".into());
+    }
+    // SAFETY: layered live HWND; alpha is constrained to visible, clickable values.
+    if unsafe {
+        SetLayeredWindowAttributes(
+            hwnd,
+            0,
+            (value.clamp(0.3, 1.0) * 255.0).round() as u8,
+            LWA_ALPHA,
+        )
+    } == 0
+    {
+        return Err(last_error("Cannot set window opacity"));
+    }
+    SETTINGS.with_borrow_mut(|settings| settings.opacity = value.clamp(0.3, 1.0));
     Ok(())
+}
+
+fn hit_test(hwnd: HWND, lparam: LPARAM) -> Option<LRESULT> {
+    let x = lparam as i16 as i32;
+    let y = (lparam >> 16) as i16 as i32;
+    let mut rect = RECT::default();
+    // SAFETY: subclass callback owns a live HWND and valid output storage.
+    let dpi = unsafe { GetDpiForWindow(hwnd) };
+    if dpi == 0 || unsafe { GetWindowRect(hwnd, &mut rect) } == 0 {
+        return None;
+    }
+    let scale = dpi as f64 / 96.0;
+    let edge = (6.0 * scale).ceil() as i32;
+    let left = x >= rect.left && x < rect.left + edge;
+    let right = x < rect.right && x >= rect.right - edge;
+    let top = y >= rect.top && y < rect.top + edge;
+    let bottom = y < rect.bottom && y >= rect.bottom - edge;
+    let hit = match (left, right, top, bottom) {
+        (true, _, true, _) => HTTOPLEFT,
+        (_, true, true, _) => HTTOPRIGHT,
+        (true, _, _, true) => HTBOTTOMLEFT,
+        (_, true, _, true) => HTBOTTOMRIGHT,
+        (true, _, _, _) => HTLEFT,
+        (_, true, _, _) => HTRIGHT,
+        (_, _, true, _) => HTTOP,
+        (_, _, _, true) => HTBOTTOM,
+        _ if y >= rect.top && y < rect.top + (34.0 * scale) as i32 => HTCAPTION,
+        _ => return None,
+    };
+    Some(hit as LRESULT)
 }
 
 unsafe extern "system" fn nonactivating_window(
@@ -102,19 +303,39 @@ unsafe extern "system" fn nonactivating_window(
     id: usize,
     _data: usize,
 ) -> LRESULT {
-    // SAFETY: comctl32 invokes this only for the installed live HWND. Forward
-    // every unhandled message; STYLESTRUCT is valid only during STYLECHANGING.
+    // SAFETY: comctl32 invokes this for the installed live HWND only. Message
+    // pointers are used only with their documented message and exact C layout.
     unsafe {
         if message == WM_MOUSEACTIVATE {
             return MA_NOACTIVATE as LRESULT;
         }
+        if message == WM_NCHITTEST {
+            if let Some(hit) = hit_test(hwnd, lparam) {
+                return hit;
+            }
+        }
+        if message == WM_STYLECHANGING && wparam as i32 == GWL_EXSTYLE && lparam != 0 {
+            // Add required bits after Winit has processed its proposed style.
+            let result = DefSubclassProc(hwnd, message, wparam, lparam);
+            let style = &mut *(lparam as *mut STYLESTRUCT);
+            style.styleNew |= WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_LAYERED;
+            return result;
+        }
         if message == WM_NCDESTROY {
+            remember_geometry();
+            HANDLE.set(std::ptr::null_mut());
             RemoveWindowSubclass(hwnd, Some(nonactivating_window), id);
         }
         let result = DefSubclassProc(hwnd, message, wparam, lparam);
-        if message == WM_STYLECHANGING && wparam as i32 == GWL_EXSTYLE && lparam != 0 {
-            let style = &mut *(lparam as *mut STYLESTRUCT);
-            style.styleNew |= WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+        if message == WM_WINDOWPOSCHANGED {
+            remember_geometry();
+        }
+        if (message == WM_DISPLAYCHANGE || message == WM_DPICHANGED) && !APPLYING.get() {
+            if let Some(current) = geometry() {
+                if let Err(error) = apply_geometry(hwnd, current) {
+                    crate::log::error(&format!("window-geometry {error}"));
+                }
+            }
         }
         result
     }
@@ -133,6 +354,17 @@ impl Input for NativeInput {
     fn shift_is_down(&self) -> bool {
         // SAFETY: public synchronous physical modifier-state query.
         unsafe { GetAsyncKeyState(VK_SHIFT as i32) < 0 }
+    }
+    fn physical_modifiers(&self) -> Modifiers {
+        // SAFETY: synchronous state queries, without installing a key monitor.
+        unsafe {
+            Modifiers {
+                shift: self.shift_is_down(),
+                control: GetAsyncKeyState(VK_CONTROL as i32) < 0,
+                alt: GetAsyncKeyState(VK_MENU as i32) < 0,
+                meta: GetAsyncKeyState(VK_LWIN as i32) < 0 || GetAsyncKeyState(VK_RWIN as i32) < 0,
+            }
+        }
     }
     fn target(&self) -> Result<u64, InputError> {
         // SAFETY: OS-owned foreground HWND; process-id output points to valid storage.
@@ -168,14 +400,20 @@ impl Input for NativeInput {
         let inputs: Vec<_> = events
             .iter()
             .map(|event| {
-                let vk = event.key.native_code();
+                let flags = KEYEVENTF_SCANCODE
+                    | if event.key.extended() {
+                        KEYEVENTF_EXTENDEDKEY
+                    } else {
+                        0
+                    }
+                    | if event.down { 0 } else { KEYEVENTF_KEYUP };
                 INPUT {
                     r#type: INPUT_KEYBOARD,
                     Anonymous: INPUT_0 {
                         ki: KEYBDINPUT {
-                            wVk: vk,
-                            wScan: 0,
-                            dwFlags: if event.down { 0 } else { KEYEVENTF_KEYUP },
+                            wVk: 0,
+                            wScan: event.key.native_code(),
+                            dwFlags: flags,
                             time: 0,
                             dwExtraInfo: 0,
                         },

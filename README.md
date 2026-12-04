@@ -6,12 +6,14 @@ or Electron.
 
 ## Current status
 
-macOS has a native non-activating AppKit panel with a data-driven keyboard,
-local Shift/Ctrl/Alt/Cmd latches, repeat, JSON configuration, opacity controls,
-and resizable/restored geometry. P1 was closed by user decision; P2 runtime
-acceptance remains open. Windows retains the P1 prototype and is unverified.
-Korean/Japanese/Chinese IMEs, resource budgets, themes and audio remain unverified
-or planned. See the phase checklist in `docs/PLAN.md`.
+Both platforms now use one keyboard UI and coordinator: five label layouts,
+local Shift/Ctrl/Alt/Cmd-or-Win latches, repeat, JSON configuration, Fluent/Neutral,
+Save, opacity and resizable/restored geometry. Native input/window backends stay
+separate: AppKit/CoreGraphics on macOS and Winit/Win32 on Windows.
+macOS P1 was closed by user decision. Windows parity is implemented but its
+compile/runtime acceptance is still unverified; Windows P1 remains open.
+Korean/Japanese/Chinese IMEs, resource budgets, full themes and audio remain
+unverified or planned. See `docs/PLAN.md` for the validation gates.
 
 ## Planned features
 
@@ -76,15 +78,21 @@ denied despite an enabled switch, quit it, reset only its grant with
 `tccutil reset Accessibility dev.mindskiboard.poc`, then add the current bundle
 in Accessibility and enable it again before reopening.
 
-## macOS configuration (P2)
+## Configuration (P2)
 
-Settings are read from `~/Library/Application Support/MindsKiBoard/settings.json`.
+Settings locations:
+- macOS: `~/Library/Application Support/MindsKiBoard/settings.json`
+- Windows: `%LOCALAPPDATA%\MindsKiBoard\settings.json`
+
 No file is created until you click **Save**. It saves the current layout, theme
 ID, panel position/size, opacity and volume. Exit does not save automatically.
 Volume is stored for P3; no sounds are played yet. Portable-data mode is deferred.
 
-Version 1 settings example (position/size are AppKit logical points, bottom-left
-origin; they are fitted to a visible screen on restore and display changes):
+Version 1 settings example. macOS geometry uses AppKit logical points and a
+bottom-left origin. Windows stores the outer top-left desktop position in
+physical pixels and the client width/height in logical units (96-DPI DIPs).
+Geometry is fitted to a monitor work area on restore and display/DPI changes.
+Settings geometry is platform-specific; do not transfer its coordinates between OSes.
 
 ```json
 {
@@ -97,7 +105,7 @@ origin; they are fitted to a visible screen on restore and display changes):
 }
 ```
 
-Bounds: width 640–2560, height 480–1600 points, opacity 0.3–1.0, volume 0–1.
+Bounds: width 640–2560, height 480–1600 logical units, opacity 0.3–1.0, volume 0–1.
 Unsupported/invalid settings use defaults and disable Save to preserve the
 original; repair the file and restart. Save also refuses symlinks and files
 changed externally since loading. Replacement uses a synced same-directory
@@ -120,14 +128,15 @@ shifted labels, width units (0.5–8) and one typed action:
 ```
 
 Key names are the snake_case `Key` variants in `src/keyboard.rs`; modifier names
-are `shift`, `control`, `alt`, `meta` (Cmd). No commands or arbitrary keycodes
+are `shift`, `control`, `alt`, `meta` (Cmd on macOS, Win on Windows). No commands or arbitrary keycodes
 are accepted. Modifiers latch locally until toggled or reset; each stroke posts
 paired native down/up events. Layout changes, settings controls, hide and exit
 cancel repeat and reset latches.
 
-Language buttons change labels only. Select the matching macOS input source:
-ABC/U.S., Thai Kedmanee, Korean 2-Set, Japanese Romaji or Simplified Chinese
-Pinyin. Japanese/Chinese layouts show the Roman keys used by their native IMEs;
+Language buttons change labels only. Select the matching OS input source:
+ABC/U.S. on macOS or English (US) on Windows; Thai Kedmanee; Korean 2-Set;
+Japanese Romaji; or Simplified Chinese Pinyin. Windows uses the corresponding
+Microsoft IMEs. Japanese/Chinese layouts show the Roman keys used by their native IMEs;
 they do not inject translated text. Exact input sources and displayed labels
 must be validated on the user's system; Korean/Japanese/Chinese remain unverified.
 
@@ -139,16 +148,47 @@ values. With a second display, save there and disconnect it; the panel should
 return fully on-screen. Report observed results and errors; these runtime checks
 have not been performed by the agent.
 
+## Windows prototype handoff
+
+Build on a Windows MSVC development machine (Rust, C++ Build Tools, Windows SDK):
+
+```powershell
+cargo check --locked
+cargo build --release --locked
+.\target\release\mindskiboard.exe
+```
+
+The agent did not launch or validate this executable. The current native APIs
+include Windows 10 DPI functions; the supported OS/version matrix is not yet
+established. macOS cross-checking was unavailable because Windows dependencies
+were not cached and the Windows Rust target is not installed.
+
+In Notepad and Chrome verify these expected results:
+1. Launch/click/drag/resize/Hide for 2s preserves the editor's focus; the keyboard
+   stays topmost and returns with its size, position and opacity.
+2. Letters, digits, punctuation, Space, Backspace, Enter, arrows and navigation
+   reach the editor. Shift/Ctrl/Alt/Win shortcuts work without stuck modifiers;
+   held-key repeat stops on release or a target change. Reset keys clears latches.
+3. Choose each label layout and its matching OS input source. Test composition,
+   candidates, commit/cancel and backspace for the native IMEs. No IME support is
+   claimed until these pass; secure/elevated targets may reject SendInput.
+4. Switch Fluent/Neutral, change opacity/size, Save, Exit, reopen: settings return
+   from `%LOCALAPPDATA%\MindsKiBoard\settings.json`. Volume is stored only.
+5. Move across monitors with different display scales, then disconnect a monitor:
+   the panel remains visible and usable without activating it.
+
+Report the Windows version, display scaling, selected input sources, observed
+results and any compile/runtime errors. For macOS regression testing, use the
+existing user-only checks above. No application was launched by the agent.
+
 ## Structure
 
 ```text
-src/app/macos.rs       macOS keyboard coordination and configuration controls
-src/app/poc.rs         Existing Windows native input PoC
+src/app.rs            Shared keyboard coordination and configuration controls
 src/keyboard.rs        Physical keys, modifier latches and paired events
 src/config.rs         Versioned JSON validation, fallback and safe persistence
 src/platform/         Target-specific native input/window implementations
-ui/main.slint         macOS keyboard and controls
-ui/poc.slint          Windows PoC
+ui/main.slint         Shared keyboard and controls
 assets/layouts/       Embedded five-language layout definitions
 assets/themes/        Neutral and basic Fluent visual tokens
 docs/PLAN.md          Architecture, phase status and validation gates

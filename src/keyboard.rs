@@ -148,72 +148,88 @@ impl Key {
     #[cfg(target_os = "windows")]
     pub fn native_code(self) -> u16 {
         match self {
-            Self::A => 0x41,
-            Self::S => 0x53,
-            Self::D => 0x44,
-            Self::F => 0x46,
-            Self::H => 0x48,
-            Self::G => 0x47,
-            Self::Z => 0x5a,
-            Self::X => 0x58,
-            Self::C => 0x43,
-            Self::V => 0x56,
-            Self::B => 0x42,
-            Self::Q => 0x51,
-            Self::W => 0x57,
-            Self::E => 0x45,
-            Self::R => 0x52,
-            Self::Y => 0x59,
-            Self::T => 0x54,
-            Self::Digit1 => 0x31,
-            Self::Digit2 => 0x32,
-            Self::Digit3 => 0x33,
-            Self::Digit4 => 0x34,
-            Self::Digit6 => 0x36,
-            Self::Digit5 => 0x35,
-            Self::Equal => 0xbb,
-            Self::Digit9 => 0x39,
-            Self::Digit7 => 0x37,
-            Self::Minus => 0xbd,
-            Self::Digit8 => 0x38,
-            Self::Digit0 => 0x30,
-            Self::RightBracket => 0xdd,
-            Self::O => 0x4f,
-            Self::U => 0x55,
-            Self::LeftBracket => 0xdb,
-            Self::I => 0x49,
-            Self::P => 0x50,
-            Self::Enter => 0x0d,
-            Self::L => 0x4c,
-            Self::J => 0x4a,
-            Self::Quote => 0xde,
-            Self::K => 0x4b,
-            Self::Semicolon => 0xba,
-            Self::Backslash => 0xdc,
-            Self::Comma => 0xbc,
-            Self::Slash => 0xbf,
-            Self::N => 0x4e,
-            Self::M => 0x4d,
-            Self::Period => 0xbe,
-            Self::Tab => 0x09,
-            Self::Space => 0x20,
-            Self::Backquote => 0xc0,
-            Self::Backspace => 0x08,
-            Self::Escape => 0x1b,
+            Self::A => 0x1e,
+            Self::S => 0x1f,
+            Self::D => 0x20,
+            Self::F => 0x21,
+            Self::H => 0x23,
+            Self::G => 0x22,
+            Self::Z => 0x2c,
+            Self::X => 0x2d,
+            Self::C => 0x2e,
+            Self::V => 0x2f,
+            Self::B => 0x30,
+            Self::Q => 0x10,
+            Self::W => 0x11,
+            Self::E => 0x12,
+            Self::R => 0x13,
+            Self::Y => 0x15,
+            Self::T => 0x14,
+            Self::Equal => 0x0d,
+            Self::Minus => 0x0c,
+            Self::RightBracket => 0x1b,
+            Self::O => 0x18,
+            Self::U => 0x16,
+            Self::LeftBracket => 0x1a,
+            Self::I => 0x17,
+            Self::P => 0x19,
+            Self::Enter => 0x1c,
+            Self::L => 0x26,
+            Self::J => 0x24,
+            Self::Quote => 0x28,
+            Self::K => 0x25,
+            Self::Semicolon => 0x27,
+            Self::Backslash => 0x2b,
+            Self::Comma => 0x33,
+            Self::Slash => 0x35,
+            Self::N => 0x31,
+            Self::M => 0x32,
+            Self::Period => 0x34,
+            Self::Tab => 0x0f,
+            Self::Space => 0x39,
+            Self::Backquote => 0x29,
+            Self::Backspace => 0x0e,
+            Self::Escape => 0x01,
             Self::Meta => 0x5b,
-            Self::Shift => 0x10,
-            Self::Alt => 0x12,
-            Self::Control => 0x11,
-            Self::Delete => 0x2e,
-            Self::Home => 0x24,
-            Self::End => 0x23,
-            Self::PageUp => 0x21,
-            Self::PageDown => 0x22,
-            Self::Left => 0x25,
-            Self::Right => 0x27,
-            Self::Down => 0x28,
-            Self::Up => 0x26,
+            Self::Shift => 0x2a,
+            Self::Alt => 0x38,
+            Self::Control => 0x1d,
+            Self::Delete => 0x53,
+            Self::Home => 0x47,
+            Self::End => 0x4f,
+            Self::PageUp => 0x49,
+            Self::PageDown => 0x51,
+            Self::Left => 0x4b,
+            Self::Right => 0x4d,
+            Self::Down => 0x50,
+            Self::Up => 0x48,
+            Self::Digit1 => 0x02,
+            Self::Digit2 => 0x03,
+            Self::Digit3 => 0x04,
+            Self::Digit4 => 0x05,
+            Self::Digit5 => 0x06,
+            Self::Digit6 => 0x07,
+            Self::Digit7 => 0x08,
+            Self::Digit8 => 0x09,
+            Self::Digit9 => 0x0a,
+            Self::Digit0 => 0x0b,
         }
+    }
+    #[cfg(target_os = "windows")]
+    pub fn extended(self) -> bool {
+        matches!(
+            self,
+            Self::Meta
+                | Self::Delete
+                | Self::Home
+                | Self::End
+                | Self::PageUp
+                | Self::PageDown
+                | Self::Left
+                | Self::Right
+                | Self::Down
+                | Self::Up
+        )
     }
 }
 
@@ -322,11 +338,11 @@ pub struct Keyboard {
 }
 
 impl Keyboard {
-    #[cfg(any(test, target_os = "windows"))]
+    #[cfg(test)]
     pub fn shifted(&self) -> bool {
         self.latched.shift
     }
-    #[cfg(any(test, target_os = "windows"))]
+    #[cfg(test)]
     pub fn toggle_shift(&mut self) {
         self.toggle_modifier(Modifier::Shift);
     }

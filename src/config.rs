@@ -45,7 +45,8 @@ fn bounded(value: f64, min: f64, max: f64) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Geometry {
-    /// AppKit global coordinates, in logical points; origin is bottom-left.
+    /// macOS: AppKit global points, bottom-left origin. Windows: physical
+    /// desktop position (top-left) and logical client width/height.
     pub x: f64,
     pub y: f64,
     pub width: f64,

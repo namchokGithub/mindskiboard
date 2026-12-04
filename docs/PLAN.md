@@ -304,7 +304,8 @@ Files: `src/keyboard.rs`, `src/config.rs`, `assets/layouts/*.json`,
 
 Approved by the user: macOS first; add serde/serde_json and targeted unit tests.
 Work in the current workspace, preserve the existing documentation edits, do not
-commit or launch the application. Windows remains an unverified P1 prototype.
+commit or launch the application. At P2 approval Windows was a P1 prototype;
+see the later Windows prototype parity scope below.
 
 Design: version 1 typed JSON, strict field/action/identifier validation, embedded
 layouts and one neutral token theme with optional per-user overrides. Physical
@@ -351,6 +352,28 @@ Files: `assets/themes/*.json`, `ui/keyboard.slint`, `src/audio.rs`, approved sou
       playback approach for actual formats, preload bounded samples, support mute.
 - [ ] Verify readability, pointer targets, screen-reader names, settings focus,
       repeated playback, device failures and zero background work while muted/idle.
+
+#### Windows prototype parity (approved 2026-12-04)
+
+Use one Slint UI and application coordinator on both OSes. Keep native backends
+separate. Port five layouts, modifier latches, JSON settings/Save, Fluent/Neutral,
+opacity and geometry controls to Windows. Adapt input-source hints and Cmd/Win
+labels. Windows geometry uses physical desktop position and logical client size;
+macOS retains AppKit point coordinates. Use Win32 work areas/DPI, non-activating
+move/resize, opacity and native scan-code strokes. Reuse existing dependencies,
+with GDI/HiDPI binding features as needed. No packaging or runtime launch here.
+
+Sequence: share UI/coordinator; implement native Windows window/key adapters;
+run available formatting, compile and existing relevant unit checks; document
+Windows build/manual acceptance. Windows compile/runtime and IME support remain
+unverified until the user tests the prototype; this does not close its P1 gate.
+
+Implemented: shared `src/app.rs` and `ui/main.slint`; retired the separate PoC
+UI/coordinators. Windows uses paired ANSI scan codes, physical modifier queries,
+non-activating drag/resize, work-area/DPI geometry recovery and layered opacity.
+Windows compilation could not run offline: `accesskit_windows` is not cached
+and only the macOS Rust target is installed. See README for Windows build and
+manual acceptance steps.
 
 ### 4 — Portable release validation
 

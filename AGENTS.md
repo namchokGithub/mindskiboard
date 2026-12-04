@@ -15,7 +15,7 @@ Shared instructions for AI coding agents working in this repository, regardless 
 
 - **Project:** MindsKiBoard.
 - **Description:** A lightweight, customizable, portable virtual keyboard for Windows and macOS.
-- **Current implementation:** macOS native non-activating AppKit host, physical-key keyboard, local modifier latches, versioned JSON configuration and resizable/restored geometry. P2 runtime acceptance is pending. Windows remains an unverified P1 prototype.
+- **Current implementation:** macOS native non-activating AppKit host, physical-key keyboard, local modifier latches, versioned JSON configuration and resizable/restored geometry. Both OSes now share the keyboard/settings/theme UI. Windows native parity is implemented but compile/runtime acceptance and its P1 gate remain open.
 - **Planned features:** Non-activating always-on-top keyboard, native input and IME integration for English/Thai/Korean/Japanese/Chinese, JSON customization, three visual themes, Jamozy sounds, geometry/opacity/volume controls, and portable distribution.
 - **Requirements:** `docs/REQUIREMENTS.md`.
 - **Plan and architecture:** `docs/PLAN.md`.
@@ -25,7 +25,7 @@ Shared instructions for AI coding agents working in this repository, regardless 
 - **Language and tooling:** Rust 2024 edition, Cargo. Initialization environment: Rust/Cargo 1.100.0; minimum supported toolchain is not yet established.
 - **UI:** Slint/slint-build 1.19.1, software renderer; native AppKit host on macOS, Winit with accessibility on Windows. Defaults disabled; no WebView or Electron.
 - **Platform integration:** Target-specific windows-sys on Windows; objc2/AppKit and CoreGraphics on macOS. Windows runtime validation remains open.
-- **Data format:** serde/serde_json typed version 1 settings, layouts/actions and theme tokens. Explicit Save uses guarded replacement writes. macOS settings live in the user Application Support directory.
+- **Data format:** serde/serde_json typed version 1 settings, layouts/actions and theme tokens. Explicit Save uses guarded replacement writes. Settings live in macOS user Application Support or Windows LOCALAPPDATA.
 - **Audio:** Planned reuse of Jamozy assets; no assets or audio dependency currently present.
 - **Distribution:** Planned Windows portable folder and macOS app bundle; no packaging or CI configured.
 - **License:** Existing project source is MIT. Dependency and asset licenses require separate review before distribution.
@@ -49,8 +49,8 @@ cargo run --locked         # User-only: launch the app for manual testing
 ```text
 Cargo.toml             # Single application package and direct dependencies
 build.rs               # Compile ui/main.slint
-src/main.rs            # Entry point; src/app/ coordinates each platform UI
-ui/main.slint          # macOS keyboard; ui/poc.slint retains the Windows PoC
+src/main.rs            # Entry point; src/app.rs coordinates the shared UI
+ui/main.slint          # Shared macOS/Windows keyboard and controls
 docs/REQUIREMENTS.md   # Planned features and acceptance criteria
 docs/PLAN.md           # Architecture, dependencies, phases, risks and PoC gates
 README.md              # Status and development entry point
@@ -74,7 +74,7 @@ LICENSE                # Existing MIT license
 
 ### Project-Specific Rules
 
-One Cargo package uses `build.rs` to compile the macOS keyboard or Windows PoC UI. Native behavior and JSON loading are implemented on macOS; runtime acceptance is tracked in `docs/PLAN.md`. The architecture in `docs/PLAN.md` separates UI presentation, Rust key/state coordination, target-specific native APIs, configuration, and audio. Validate non-activation and IME feasibility before expanding features; an ordinary window does not demonstrate either capability.
+One Cargo package uses `build.rs` to compile the shared keyboard UI. Native backends remain target-specific; Windows parity is implemented but not runtime-validated; runtime acceptance is tracked in `docs/PLAN.md`. The architecture in `docs/PLAN.md` separates UI presentation, Rust key/state coordination, target-specific native APIs, configuration, and audio. Validate non-activation and IME feasibility before expanding features; an ordinary window does not demonstrate either capability.
 
 ## Working Conventions
 
