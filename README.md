@@ -56,6 +56,14 @@ editor's rendering and IME processing. A posted stroke means the native API retu
 success; it does not confirm that the target received or displayed the character.
 No typed text is logged.
 
+Errors are appended to a PoC error log: `~/Library/Logs/MindsKiBoard/poc.log` on
+macOS (also visible in Console.app) and `%LOCALAPPDATA%\MindsKiBoard\logs\poc.log`
+on Windows. Each line has a Unix timestamp, the context (`tap`, `repeat`,
+`release`, `hide`, `quit`, `close`, `shutdown`, `hide-window`, `show-window`),
+the error, and the click/attempt/post/error counters. It never records typed
+text, key names, target application or window names, or PIDs. At 1 MiB the file
+is renamed to `poc.log.1` and a new file is started. Logging failures are ignored.
+
 For manual testing, click A ten times in an empty editor field, then hold it and
 release. Report the counters, timings, and the number of characters received.
 Input follows the OS input source even though the PoC key has a fixed A label.

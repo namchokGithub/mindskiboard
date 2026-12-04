@@ -1,5 +1,6 @@
 mod app;
 mod keyboard;
+mod log;
 mod platform;
 
 slint::include_modules!();

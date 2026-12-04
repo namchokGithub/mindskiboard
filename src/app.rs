@@ -43,7 +43,8 @@ impl State {
     }
 }
 
-// Measure only durations and counts. No typed text, target names, or persistent logs.
+// Measure only durations and counts. No typed text or target names. Errors are
+// written to the PoC error log (see `log.rs`) without key or target details.
 #[derive(Default)]
 struct TimedInput {
     native: NativeInput,
@@ -69,7 +70,17 @@ impl Input for TimedInput {
     }
 }
 
-fn report(ui: &MainWindow, state: &State, result: Result<(), InputError>) {
+fn log_error(context: &str, state: &State, error: &InputError) {
+    crate::log::error(&format!(
+        "{context} {error:?} clicks={} attempts={} posted={} errors={}",
+        state.clicks, state.attempts, state.posted, state.errors,
+    ));
+}
+
+fn report(ui: &MainWindow, context: &str, state: &State, result: Result<(), InputError>) {
+    if let Err(error) = &result {
+        log_error(context, state, error);
+    }
     ui.set_shift_active(state.keyboard.shifted());
     ui.set_diagnostics(format!(
         "Clicks {} | Attempts {} | Posted {} | Errors {}\nLast: focus {:.1} ms | post {:.1} ms | total {:.1} ms",
@@ -113,7 +124,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             let result = state_mut.stroke(key, None).map(|target| {
                 state_mut.repeat = Some((key, target, Instant::now()));
             });
-            report(&ui, &state_mut, result);
+            report(&ui, "tap", &state_mut, result);
             if state_mut.repeat.is_none() {
                 return;
             }
@@ -138,7 +149,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                                     timer.stop();
                                 }
                             }
-                            report(&ui, &state, result);
+                            report(&ui, "repeat", &state, result);
                         }
                     }
                 },
@@ -176,7 +187,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             let mut state = state.borrow_mut();
             let result = state.cancel();
             if let Some(ui) = weak.upgrade() {
-                report(&ui, &state, result);
+                report(&ui, "release", &state, result);
             }
         }
     });
@@ -191,11 +202,12 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             let result = state.cancel();
             if let Some(ui) = weak.upgrade() {
                 let failed = result.is_err();
-                report(&ui, &state, result);
+                report(&ui, "hide", &state, result);
                 if failed {
                     return;
                 }
                 if let Err(error) = ui.hide() {
+                    crate::log::error(&format!("hide-window {error}"));
                     ui.set_status(error.to_string().into());
                     return;
                 }
@@ -209,6 +221,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                                 platform::configure_window(&ui)
                                     .map_err(|error| slint::PlatformError::from(error.to_string()))
                             }) {
+                                crate::log::error(&format!("show-window {error}"));
                                 ui.set_status(error.to_string().into());
                             }
                         }
@@ -228,7 +241,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             if result.is_ok() {
                 platform::quit();
             } else if let Some(ui) = weak.upgrade() {
-                report(&ui, &state, result);
+                report(&ui, "quit", &state, result);
             }
         }
     });
@@ -243,7 +256,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             if result.is_ok() {
                 platform::quit();
             } else if let Some(ui) = weak.upgrade() {
-                report(&ui, &state, result);
+                report(&ui, "close", &state, result);
             }
             slint::CloseRequestResponse::KeepWindowShown
         }
@@ -254,6 +267,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     repeat.stop();
     hide_timer.stop();
     let cleanup = state.borrow_mut().cancel();
+    if let Err(error) = &cleanup {
+        log_error("shutdown", &state.borrow(), error);
+    }
     ui.hide()?;
     cleanup.map_err(|error| error.to_string())?;
     outcome?;
