@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "id": "fluent",
+  "background": "#f3f3f3",
+  "key": "#ffffff",
+  "pressed": "#cce4f7",
+  "text": "#202020",
+  "radius": 6
+}

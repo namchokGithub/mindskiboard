@@ -20,11 +20,13 @@ export component MainWindow inherits Window {
     in property <color> pressed-color: #5277b0;
     in property <color> text-color: #f1f3f5;
     in property <float> key-radius: 6;
+    in property <string> current-theme: "neutral";
     in-out property <float> opacity-value: 1;
     in-out property <float> volume-value: 0.5;
     callback key-pressed(int);
     callback key-released;
     callback layout-selected(int);
+    callback theme-selected(int);
     callback opacity-changed(float);
     callback volume-changed(float);
     callback resize-requested(float);
@@ -54,8 +56,23 @@ export component MainWindow inherits Window {
             spacing: 5px;
             for name[index] in ["English", "ไทย", "한국어", "日本語", "中文"] : KeyboardKey {
                 label: name; key-color: root.key-color; text-color: root.text-color;
-                pressed-color: root.pressed-color;
+                pressed-color: root.pressed-color; radius: root.key-radius;
+                fluent: root.current-theme == "fluent";
                 press => { root.layout-selected(index); }
+            }
+            KeyboardKey {
+                label: "Neutral"; latched: root.current-theme == "neutral";
+                key-color: root.key-color; text-color: root.text-color;
+                pressed-color: root.pressed-color; radius: root.key-radius;
+                fluent: root.current-theme == "fluent";
+                press => { root.theme-selected(0); }
+            }
+            KeyboardKey {
+                label: "Fluent"; latched: root.current-theme == "fluent";
+                key-color: root.key-color; text-color: root.text-color;
+                pressed-color: root.pressed-color; radius: root.key-radius;
+                fluent: root.current-theme == "fluent";
+                press => { root.theme-selected(1); }
             }
         }
         Text { text: root.source-hint; color: root.text-color; height: 20px; font-size: 12px; overflow: elide; }
@@ -71,6 +88,7 @@ export component MainWindow inherits Window {
                     horizontal-stretch: key.units;
                     key-color: root.key-color; pressed-color: root.pressed-color; text-color: root.text-color;
                     radius: root.key-radius;
+                    fluent: root.current-theme == "fluent";
                     latched: (key.modifier == 1 && root.shift-active) || (key.modifier == 2 && root.control-active)
                         || (key.modifier == 3 && root.alt-active) || (key.modifier == 4 && root.meta-active);
                     press => { root.key-pressed(key.id); }
@@ -91,12 +109,12 @@ export component MainWindow inherits Window {
         HorizontalLayout {
             height: 28px;
             spacing: 5px;
-            KeyboardKey { label: "Smaller"; press => { root.resize-requested(0.9); } }
-            KeyboardKey { label: "Larger"; press => { root.resize-requested(1.1); } }
-            KeyboardKey { label: "Save"; press => { root.save-requested(); } }
-            KeyboardKey { label: "Reset keys"; press => { root.release-requested(); } }
-            KeyboardKey { label: "Hide for 2s"; press => { root.hide-requested(); } }
-            KeyboardKey { label: "Exit"; press => { root.quit-requested(); } }
+            KeyboardKey { label: "Smaller"; key-color: root.key-color; text-color: root.text-color; pressed-color: root.pressed-color; radius: root.key-radius; fluent: root.current-theme == "fluent"; press => { root.resize-requested(0.9); } }
+            KeyboardKey { label: "Larger"; key-color: root.key-color; text-color: root.text-color; pressed-color: root.pressed-color; radius: root.key-radius; fluent: root.current-theme == "fluent"; press => { root.resize-requested(1.1); } }
+            KeyboardKey { label: "Save"; key-color: root.key-color; text-color: root.text-color; pressed-color: root.pressed-color; radius: root.key-radius; fluent: root.current-theme == "fluent"; press => { root.save-requested(); } }
+            KeyboardKey { label: "Reset keys"; key-color: root.key-color; text-color: root.text-color; pressed-color: root.pressed-color; radius: root.key-radius; fluent: root.current-theme == "fluent"; press => { root.release-requested(); } }
+            KeyboardKey { label: "Hide for 2s"; key-color: root.key-color; text-color: root.text-color; pressed-color: root.pressed-color; radius: root.key-radius; fluent: root.current-theme == "fluent"; press => { root.hide-requested(); } }
+            KeyboardKey { label: "Exit"; key-color: root.key-color; text-color: root.text-color; pressed-color: root.pressed-color; radius: root.key-radius; fluent: root.current-theme == "fluent"; press => { root.quit-requested(); } }
         }
     }
 }

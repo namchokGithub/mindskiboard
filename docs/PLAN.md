@@ -341,8 +341,12 @@ acceptance, all native runtime checks and Windows validation remain open.
 
 Files: `assets/themes/*.json`, `ui/keyboard.slint`, `src/audio.rs`, approved sounds.
 
-- [ ] Implement Fluent, Liquid Glass and Mechanical appearances using shared
-      tokens; measure animation/transparency costs before enabling native effects.
+- [x] Add basic Fluent appearance and immediate Fluent/Neutral selection on
+      macOS, persisted through the existing Save control. Light surfaces, thin
+      key borders and pressed/modifier accent use existing JSON tokens. No schema
+      changes, native blur or animation. Runtime/UI validation remains user-only.
+- [ ] Implement Liquid Glass and Mechanical appearances; measure animation/
+      transparency costs before enabling native effects.
 - [ ] Locate and audit Jamozy assets and notices before import; pick a decoder/
       playback approach for actual formats, preload bounded samples, support mute.
 - [ ] Verify readability, pointer targets, screen-reader names, settings focus,

@@ -290,7 +290,11 @@ pub fn load_layout(root: &Path, id: &str) -> (Layout, Option<String>) {
     )
 }
 pub fn load_theme(root: &Path, id: &str) -> (Theme, Option<String>) {
-    let fallback = built_in_theme().expect("embedded theme validated by tests");
+    let fallback = if id == "fluent" {
+        parse(include_bytes!("../assets/themes/fluent.json")).expect("valid embedded Fluent theme")
+    } else {
+        built_in_theme().expect("valid embedded neutral theme")
+    };
     if !identifier(id) {
         return (fallback, Some("Invalid theme ID; using neutral".into()));
     }

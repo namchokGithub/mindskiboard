@@ -160,6 +160,15 @@ fn color(hex: &str) -> slint::Color {
     slint::Color::from_rgb_u8((value >> 16) as u8, (value >> 8) as u8, value as u8)
 }
 
+fn apply_theme(ui: &MainWindow, theme: &config::Theme) {
+    ui.set_surface(color(&theme.background));
+    ui.set_key_color(color(&theme.key));
+    ui.set_pressed_color(color(&theme.pressed));
+    ui.set_text_color(color(&theme.text));
+    ui.set_key_radius(theme.radius);
+    ui.set_current_theme(theme.id.clone().into());
+}
+
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     platform::initialize()?;
     let ui = MainWindow::new()?;
@@ -185,11 +194,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         notices.join(" | ").into()
     });
-    ui.set_surface(color(&theme.background));
-    ui.set_key_color(color(&theme.key));
-    ui.set_pressed_color(color(&theme.pressed));
-    ui.set_text_color(color(&theme.text));
-    ui.set_key_radius(theme.radius);
+    apply_theme(&ui, &theme);
     ui.set_opacity_value(settings.opacity as f32);
     ui.set_volume_value(settings.volume as f32);
     platform::apply_settings(&settings);
@@ -301,6 +306,38 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                         .unwrap_or_else(|| {
                             "Labels changed. Select the matching macOS input source before typing."
                                 .into()
+                        })
+                        .into(),
+                );
+            }
+        }
+    });
+    ui.on_theme_selected({
+        let weak = ui.as_weak();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move |index| {
+            let id = match index {
+                0 => "neutral",
+                1 => "fluent",
+                _ => return,
+            };
+            timer.stop();
+            let mut state = state.borrow_mut();
+            let result = state.cancel();
+            if let Some(ui) = weak.upgrade() {
+                let failed = result.is_err();
+                report(&ui, "theme", &state, result);
+                if failed {
+                    return;
+                }
+                let (theme, notice) = config::load_theme(&state.root, id);
+                apply_theme(&ui, &theme);
+                state.settings.theme = theme.id;
+                ui.set_status(
+                    notice
+                        .unwrap_or_else(|| {
+                            "Theme changed. Click Save to keep it for next launch.".into()
                         })
                         .into(),
                 );

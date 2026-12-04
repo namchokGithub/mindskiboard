@@ -43,12 +43,16 @@ export component KeyboardKey inherits Rectangle {
     in property <color> pressed-color: #5277b0;
     in property <color> text-color: #f1f3f5;
     in property <float> radius: 6;
+    in property <bool> fluent: false;
     callback press;
     callback release;
     min-width: 24px;
     min-height: 28px;
     border-radius: root.radius * 1px;
-    background: touch.pressed || root.latched ? root.pressed-color : root.key-color;
+    border-width: root.fluent ? 1px : 0px;
+    border-color: root.key-color.darker(0.15);
+    background: touch.pressed || root.latched ? root.pressed-color
+        : root.fluent && touch.has-hover ? root.key-color.darker(0.04) : root.key-color;
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { root.press(); root.release(); }

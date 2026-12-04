@@ -105,8 +105,10 @@ temporary file and rename. Configuration reads are limited to 1 MiB per file.
 
 Built-in files are in `assets/layouts/` and `assets/themes/`. To customize, copy a
 layout to `layouts/<id>.json` or a theme to `themes/<id>.json` beside settings.
-The file's ID must match its filename. Restart to load a theme; selecting a
-language reloads its layout. Invalid overrides use built-ins without modifying
+The file's ID must match its filename. Fluent and Neutral buttons apply themes
+immediately; Save keeps the selection for next launch. Fluent provides light
+surfaces, rounded keys, thin borders and a pressed/modifier accent without native
+blur or animation. Selecting a language reloads its layout. Invalid overrides use built-ins without modifying
 the original. Theme colors use `#RRGGBB`; radius is 0–20.
 Layout IDs are `english`, `thai`, `korean`, `japanese`, `chinese`. Each versioned
 layout has a name, input-source hint and rows of keys with unique IDs, labels,
@@ -148,7 +150,7 @@ src/platform/         Target-specific native input/window implementations
 ui/main.slint         macOS keyboard and controls
 ui/poc.slint          Windows PoC
 assets/layouts/       Embedded five-language layout definitions
-assets/themes/        Neutral visual tokens (full themes are P3)
+assets/themes/        Neutral and basic Fluent visual tokens
 docs/PLAN.md          Architecture, phase status and validation gates
 ```
 
