@@ -32,7 +32,7 @@ It did fail on macOS, so macOS now uses a small native host (see phase 1).
 
 Existing: `Cargo.toml`, `build.rs`, `src/main.rs`, `src/app.rs`, `src/keyboard.rs`,
 `src/platform/` (Windows prototype, macOS native host and input), `ui/main.slint`,
-`ui/keyboard.slint`, and the project documentation. The phase 1 PoC is in progress.
+`ui/keyboard.slint`, and the project documentation. macOS P1 is closed; macOS P2 is implemented pending user runtime acceptance. Windows P1 remains open.
 
 Add the following as the corresponding features are approved:
 
@@ -99,7 +99,7 @@ focus, IME, packaging, and resource measurements were not performed.
 No automated tests are added for this placeholder; retain the existing policy
 requiring approval before adding/updating tests. No native events are sent.
 
-### 1 — Native feasibility PoC (approved; in progress — macOS first, Windows deferred)
+### 1 — Native feasibility PoC (macOS closed 2026-12-04; Windows open)
 
 Files: `src/app.rs`, `src/keyboard.rs`, `src/platform/{mod,windows,macos}.rs`,
 `ui/keyboard.slint`, target-specific dependencies in `Cargo.toml`.
@@ -142,12 +142,14 @@ Files: `src/app.rs`, `src/keyboard.rs`, `src/platform/{mod,windows,macos}.rs`,
       machine, toolchain, process metric units, renderer, warm-up and sample interval.
 - [ ] Record pass/fail evidence and approve the next scope only after feasibility
       is demonstrated on both platforms; one-platform success leaves the gate open.
+      Amended by user decision (2026-12-04): the gate is per OS (see
+      REQUIREMENTS.md). macOS is closed; Windows remains open.
 
 #### P1 macOS progress log (2026-12-04)
 
-**Status:** P1 is incomplete. macOS key delivery for the letter A works in a
-native editor and a browser after the fixes below; the remaining macOS items are
-listed at the end of this log. Windows work is deferred by user decision; its
+**Status:** macOS P1 closed by user decision on 2026-12-04 under the per-OS
+gate. Evidence is user-reported and listed below. Open macOS follow-ups that did
+not block closing are marked unchecked at the end of this log. Windows work is deferred by user decision; its
 prototype code was not compiled or run on Windows in this session.
 
 Implementation (source: `src/platform/macos.rs`, `src/platform/macos/host.rs`):
@@ -190,7 +192,7 @@ User-reported after the `CGEventPostToPid` change: switching browser tabs and
 switching apps with Cmd+Tab kept input working; strokes reach whichever text
 field has focus.
 
-Remaining for macOS P1 (all runtime checks are performed by the user):
+macOS P1 checks (all runtime checks are performed by the user):
 
 - [x] Runtime check of Shift+A, Space, Backspace, Enter, Release/Reset,
       Hide for 2s and Exit after the `CGEventPostToPid` change (user-reported:
@@ -215,6 +217,8 @@ Remaining for macOS P1 (all runtime checks are performed by the user):
   average and the rapid-typing case. Hidden-idle and startup time are deferred
   to After MVP.
 
+- [ ] Runtime check of the PoC error log (`~/Library/Logs/MindsKiBoard/poc.log`).
+- [ ] Record the exact Thai input source name used for the IME check.
 - Pre-existing `cargo clippy` warnings remain in `src/app.rs` and
   `src/platform/macos/host.rs`.
 
@@ -278,20 +282,60 @@ Pinned source references:
 - [Apple non-activating panel contract](https://developer.apple.com/documentation/appkit/nswindow/stylemask-swift.struct/nonactivatingpanel)
 - [Slint WindowAdapter responsibilities](https://docs.slint.dev/latest/docs/rust/slint/platform/trait.WindowAdapter)
 
-### 2 — Keyboard model and JSON configuration
+### 2 — Keyboard model and JSON configuration (approved — macOS first)
 
 Files: `src/keyboard.rs`, `src/config.rs`, `assets/layouts/*.json`,
 `assets/themes/*.json`, `ui/keyboard.slint`.
 
-- [ ] Agree on versioned JSON models for actions, layouts, theme tokens and settings.
-- [ ] Implement validated settings with safe defaults, bounded size/opacity/volume,
+- [x] Agree on versioned JSON models for actions, layouts, theme tokens and settings.
+- [x] Implement validated settings with safe defaults, bounded size/opacity/volume,
       recoverable errors and safe replacement writes; keep unsupported files intact.
-- [ ] Add the five language layouts using the proven platform/IME path.
+- [x] Add five layout definitions and native physical actions on macOS.
+      Korean/Japanese/Chinese IME acceptance remains deferred and unverified.
 - [ ] Restore window geometry safely across missing monitors and DPI changes.
 - [ ] Make the macOS panel resizable and verify resizing and monitor changes
       preserve target focus (moved from phase 1 by user decision).
-- [ ] With prior test approval, cover invalid JSON/schema versions, out-of-range
-      values, unavailable files and modifier release; manually verify native IMEs.
+- [x] With test approval, cover invalid JSON/schema versions, out-of-range
+      values, unavailable files and modifier release with unit tests.
+- [ ] User runtime acceptance of layouts, native IMEs, resizing/focus, display
+      changes and settings save/restore on macOS.
+
+#### P2 implementation scope (2026-12-04)
+
+Approved by the user: macOS first; add serde/serde_json and targeted unit tests.
+Work in the current workspace, preserve the existing documentation edits, do not
+commit or launch the application. Windows remains an unverified P1 prototype.
+
+Design: version 1 typed JSON, strict field/action/identifier validation, embedded
+layouts and one neutral token theme with optional per-user overrides. Physical
+ANSI key actions go through the selected OS input source; selecting a label
+layout does not select an OS IME. Settings live in the user's Application Support
+folder, outside the app bundle. Invalid or newer files stay intact; explicit
+Save uses a same-directory temporary file and atomic rename, with conflict checks.
+
+Implementation sequence and verification:
+- [x] `config.rs`: Settings/Layout/Theme/Action models, bounded geometry and
+  values, embedded assets, load fallback, guarded replacement writes. Add failing
+  tests first for invalid versions/JSON/actions/ranges/IDs, missing/unreadable
+  files, fallback, write conflicts and preservation; run filtered config tests.
+- [x] `keyboard.rs`, native mappings, and Slint UI: full physical key set,
+  local modifier latches, data-driven rows/labels, layout selection, opacity and
+  volume controls, explicit Save. Test modifier pairing/recovery and assets.
+- [x] macOS host implementation: resizable non-activating panel, point-based geometry capture,
+  restore/clamp to visible display bounds and update backing scale on events.
+  Test pure geometry recovery; user verifies resize/display/focus behavior.
+- [x] Update README/project context and phase status; run targeted unit tests,
+  formatting and locked compile checks; review the complete diff.
+
+Implementation verification: 23 unit tests passed with `cargo test --offline --locked
+--bin mindskiboard`. Runtime/UI, native resizing/display focus and IME checks
+remain user-only and unverified.
+
+Review focus: preserve malformed/newer files and concurrent edits; never execute
+JSON or derive keycodes from labels; never release physical modifiers; cancel
+repeat on layout/control changes; recover windows after monitor/DPI changes.
+Volume is persisted only until audio arrives in P3. Korean/Japanese/Chinese IME
+acceptance, all native runtime checks and Windows validation remain open.
 
 ### 3 — Themes, audio, and usability
 

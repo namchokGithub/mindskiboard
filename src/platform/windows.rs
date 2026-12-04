@@ -1,5 +1,5 @@
 use crate::MainWindow;
-use crate::keyboard::{Input, InputError, Key, KeyEvent};
+use crate::keyboard::{Input, InputError, KeyEvent};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::ComponentHandle;
 use slint::winit_030::{WinitWindowAccessor, winit};
@@ -168,13 +168,7 @@ impl Input for NativeInput {
         let inputs: Vec<_> = events
             .iter()
             .map(|event| {
-                let vk = match event.key {
-                    Key::A => 0x41,
-                    Key::Backspace => 0x08,
-                    Key::Enter => 0x0d,
-                    Key::Space => 0x20,
-                    Key::Shift => 0x10,
-                };
+                let vk = event.key.native_code();
                 INPUT {
                     r#type: INPUT_KEYBOARD,
                     Anonymous: INPUT_0 {

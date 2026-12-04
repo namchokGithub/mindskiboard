@@ -15,7 +15,7 @@ Shared instructions for AI coding agents working in this repository, regardless 
 
 - **Project:** MindsKiBoard.
 - **Description:** A lightweight, customizable, portable virtual keyboard for Windows and macOS.
-- **Current implementation:** Initialization skeleton displaying a regular Slint window only.
+- **Current implementation:** macOS native non-activating AppKit host, physical-key keyboard, local modifier latches, versioned JSON configuration and resizable/restored geometry. P2 runtime acceptance is pending. Windows remains an unverified P1 prototype.
 - **Planned features:** Non-activating always-on-top keyboard, native input and IME integration for English/Thai/Korean/Japanese/Chinese, JSON customization, three visual themes, Jamozy sounds, geometry/opacity/volume controls, and portable distribution.
 - **Requirements:** `docs/REQUIREMENTS.md`.
 - **Plan and architecture:** `docs/PLAN.md`.
@@ -23,9 +23,9 @@ Shared instructions for AI coding agents working in this repository, regardless 
 ## Tech Stack
 
 - **Language and tooling:** Rust 2024 edition, Cargo. Initialization environment: Rust/Cargo 1.100.0; minimum supported toolchain is not yet established.
-- **UI:** Slint and slint-build pinned to 1.19.1. Winit backend and software renderer; defaults disabled, accessibility retained. No WebView or Electron.
-- **Planned platform integration:** Target-specific Windows Win32 and macOS AppKit/CoreGraphics bindings; not yet added.
-- **Planned data format:** JSON settings, layouts, themes; no parser or persistence implemented yet.
+- **UI:** Slint/slint-build 1.19.1, software renderer; native AppKit host on macOS, Winit with accessibility on Windows. Defaults disabled; no WebView or Electron.
+- **Platform integration:** Target-specific windows-sys on Windows; objc2/AppKit and CoreGraphics on macOS. Windows runtime validation remains open.
+- **Data format:** serde/serde_json typed version 1 settings, layouts/actions and theme tokens. Explicit Save uses guarded replacement writes. macOS settings live in the user Application Support directory.
 - **Audio:** Planned reuse of Jamozy assets; no assets or audio dependency currently present.
 - **Distribution:** Planned Windows portable folder and macOS app bundle; no packaging or CI configured.
 - **License:** Existing project source is MIT. Dependency and asset licenses require separate review before distribution.
@@ -40,7 +40,7 @@ cargo run --locked         # User-only: launch the app for manual testing
 ```
 
 - The first dependency download needs registry access. Cargo.lock records the resolved application dependencies; retain it and use `--locked`.
-- No project test suite, deployment command, or custom package scripts currently exist.
+- Targeted Rust unit tests cover configuration, keyboard state, focus tracking and logging. No deployment command or custom package scripts exist.
 - Follow the testing restrictions below; do not run full builds unless requested or necessary for verification. Native input/focus/IME and performance checks belong to the approved PoC phase.
 - Use existing Cargo conventions. Do not deploy, publish, or run destructive commands without approval, subject to Git Rules below.
 
@@ -49,15 +49,15 @@ cargo run --locked         # User-only: launch the app for manual testing
 ```text
 Cargo.toml             # Single application package and direct dependencies
 build.rs               # Compile ui/main.slint
-src/main.rs            # Entry point and generated UI integration
-ui/main.slint          # Placeholder window; no native input behavior
+src/main.rs            # Entry point; src/app/ coordinates each platform UI
+ui/main.slint          # macOS keyboard; ui/poc.slint retains the Windows PoC
 docs/REQUIREMENTS.md   # Planned features and acceptance criteria
 docs/PLAN.md           # Architecture, dependencies, phases, risks and PoC gates
 README.md              # Status and development entry point
 LICENSE                # Existing MIT license
 ```
 
-Platform, keyboard, configuration, audio modules and assets are planned in `docs/PLAN.md`; they are not present yet. Add modules when the corresponding approved work requires them.
+`src/keyboard.rs`, `src/config.rs`, `src/platform/`, and embedded layout/theme assets are implemented. Audio and full themes remain planned in `docs/PLAN.md`.
 
 ## Architecture Rules
 
@@ -74,7 +74,7 @@ Platform, keyboard, configuration, audio modules and assets are planned in `docs
 
 ### Project-Specific Rules
 
-The approved initialization uses one Cargo package with a Slint UI compiled by `build.rs`. Native behavior and data loading remain planned. The architecture in `docs/PLAN.md` separates UI presentation, Rust key/state coordination, target-specific native APIs, configuration, and audio. Validate non-activation and IME feasibility before expanding features; an ordinary window does not demonstrate either capability.
+One Cargo package uses `build.rs` to compile the macOS keyboard or Windows PoC UI. Native behavior and JSON loading are implemented on macOS; runtime acceptance is tracked in `docs/PLAN.md`. The architecture in `docs/PLAN.md` separates UI presentation, Rust key/state coordination, target-specific native APIs, configuration, and audio. Validate non-activation and IME feasibility before expanding features; an ordinary window does not demonstrate either capability.
 
 ## Working Conventions
 

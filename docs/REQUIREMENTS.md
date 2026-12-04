@@ -3,9 +3,10 @@
 ## Scope and status
 
 Build a local desktop virtual keyboard for Windows and macOS with Rust + Slint,
-native OS input/window APIs, and JSON configuration. Initialization delivers
-only documentation and a minimal placeholder window. All requirements below are
-planned, not implemented. Linux, mobile, WebView/Electron, cloud accounts,
+native OS input/window APIs, and JSON configuration. Initialization delivered
+documentation and a minimal placeholder window. macOS now has native input and
+a P2 keyboard/configuration implementation; runtime acceptance is tracked in
+PLAN.md. Requirements below describe target behavior, not blanket verification. Linux, mobile, WebView/Electron, cloud accounts,
 telemetry, custom IME engines, and a full application are outside initial scope.
 
 ## Functional requirements
@@ -44,6 +45,11 @@ with a tiny key set, plus resource measurements. Record failures explicitly.
 A working ordinary Slint window or direct Unicode injection alone does not pass.
 If native window ownership blocks non-activation, stop feature expansion and
 review the integration approach first.
+
+User decision (2026-12-04): the gate is evaluated per OS. macOS may close
+phase 1 and start phase 2 with English and Thai IME evidence; Korean, Japanese
+and Chinese IME validation is deferred to a later phase. Windows must still pass
+its own phase 1 gate before Windows support is claimed or released.
 
 ## Open decisions
 

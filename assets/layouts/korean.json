@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "id": "korean",
+  "name": "한국어",
+  "input_source": "Korean 2-Set (unverified)",
+  "rows": [
+    [
+      {"id": "escape", "label": "Escape", "shifted_label": "Escape", "width": 1, "action": {"type": "key", "key": "escape"}},
+      {"id": "backquote", "label": "`", "shifted_label": "~", "width": 1, "action": {"type": "key", "key": "backquote"}},
+      {"id": "digit1", "label": "1", "shifted_label": "!", "width": 1, "action": {"type": "key", "key": "digit1"}},
+      {"id": "digit2", "label": "2", "shifted_label": "@", "width": 1, "action": {"type": "key", "key": "digit2"}},
+      {"id": "digit3", "label": "3", "shifted_label": "#", "width": 1, "action": {"type": "key", "key": "digit3"}},
+      {"id": "digit4", "label": "4", "shifted_label": "$", "width": 1, "action": {"type": "key", "key": "digit4"}},
+      {"id": "digit5", "label": "5", "shifted_label": "%", "width": 1, "action": {"type": "key", "key": "digit5"}},
+      {"id": "digit6", "label": "6", "shifted_label": "^", "width": 1, "action": {"type": "key", "key": "digit6"}},
+      {"id": "digit7", "label": "7", "shifted_label": "&", "width": 1, "action": {"type": "key", "key": "digit7"}},
+      {"id": "digit8", "label": "8", "shifted_label": "*", "width": 1, "action": {"type": "key", "key": "digit8"}},
+      {"id": "digit9", "label": "9", "shifted_label": "(", "width": 1, "action": {"type": "key", "key": "digit9"}},
+      {"id": "digit0", "label": "0", "shifted_label": ")", "width": 1, "action": {"type": "key", "key": "digit0"}},
+      {"id": "minus", "label": "-", "shifted_label": "_", "width": 1, "action": {"type": "key", "key": "minus"}},
+      {"id": "equal", "label": "=", "shifted_label": "+", "width": 1, "action": {"type": "key", "key": "equal"}},
+      {"id": "backspace", "label": "⌫", "shifted_label": "⌫", "width": 1.8, "action": {"type": "key", "key": "backspace"}}
+    ],
+    [
+      {"id": "tab", "label": "Tab", "shifted_label": "Tab", "width": 1.5, "action": {"type": "key", "key": "tab"}},
+      {"id": "q", "label": "ㅂ", "shifted_label": "ㅃ", "width": 1, "action": {"type": "key", "key": "q"}},
+      {"id": "w", "label": "ㅈ", "shifted_label": "ㅉ", "width": 1, "action": {"type": "key", "key": "w"}},
+      {"id": "e", "label": "ㄷ", "shifted_label": "ㄸ", "width": 1, "action": {"type": "key", "key": "e"}},
+      {"id": "r", "label": "ㄱ", "shifted_label": "ㄲ", "width": 1, "action": {"type": "key", "key": "r"}},
+      {"id": "t", "label": "ㅅ", "shifted_label": "ㅆ", "width": 1, "action": {"type": "key", "key": "t"}},
+      {"id": "y", "label": "ㅛ", "shifted_label": "ㅛ", "width": 1, "action": {"type": "key", "key": "y"}},
+      {"id": "u", "label": "ㅕ", "shifted_label": "ㅕ", "width": 1, "action": {"type": "key", "key": "u"}},
+      {"id": "i", "label": "ㅑ", "shifted_label": "ㅑ", "width": 1, "action": {"type": "key", "key": "i"}},
+      {"id": "o", "label": "ㅐ", "shifted_label": "ㅒ", "width": 1, "action": {"type": "key", "key": "o"}},
+      {"id": "p", "label": "ㅔ", "shifted_label": "ㅖ", "width": 1, "action": {"type": "key", "key": "p"}},
+      {"id": "left_bracket", "label": "[", "shifted_label": "{", "width": 1, "action": {"type": "key", "key": "left_bracket"}},
+      {"id": "right_bracket", "label": "]", "shifted_label": "}", "width": 1, "action": {"type": "key", "key": "right_bracket"}},
+      {"id": "backslash", "label": "\\", "shifted_label": "|", "width": 1, "action": {"type": "key", "key": "backslash"}}
+    ],
+    [
+      {"id": "a", "label": "ㅁ", "shifted_label": "ㅁ", "width": 1, "action": {"type": "key", "key": "a"}},
+      {"id": "s", "label": "ㄴ", "shifted_label": "ㄴ", "width": 1, "action": {"type": "key", "key": "s"}},
+      {"id": "d", "label": "ㅇ", "shifted_label": "ㅇ", "width": 1, "action": {"type": "key", "key": "d"}},
+      {"id": "f", "label": "ㄹ", "shifted_label": "ㄹ", "width": 1, "action": {"type": "key", "key": "f"}},
+      {"id": "g", "label": "ㅎ", "shifted_label": "ㅎ", "width": 1, "action": {"type": "key", "key": "g"}},
+      {"id": "h", "label": "ㅗ", "shifted_label": "ㅗ", "width": 1, "action": {"type": "key", "key": "h"}},
+      {"id": "j", "label": "ㅓ", "shifted_label": "ㅓ", "width": 1, "action": {"type": "key", "key": "j"}},
+      {"id": "k", "label": "ㅏ", "shifted_label": "ㅏ", "width": 1, "action": {"type": "key", "key": "k"}},
+      {"id": "l", "label": "ㅣ", "shifted_label": "ㅣ", "width": 1, "action": {"type": "key", "key": "l"}},
+      {"id": "semicolon", "label": ";", "shifted_label": ":", "width": 1, "action": {"type": "key", "key": "semicolon"}},
+      {"id": "quote", "label": "'", "shifted_label": "\"", "width": 1, "action": {"type": "key", "key": "quote"}},
+      {"id": "enter", "label": "Enter", "shifted_label": "Enter", "width": 2.2, "action": {"type": "key", "key": "enter"}}
+    ],
+    [
+      {"id": "shift", "label": "Shift", "shifted_label": "Shift", "width": 2, "action": {"type": "toggle_modifier", "modifier": "shift"}},
+      {"id": "z", "label": "ㅋ", "shifted_label": "ㅋ", "width": 1, "action": {"type": "key", "key": "z"}},
+      {"id": "x", "label": "ㅌ", "shifted_label": "ㅌ", "width": 1, "action": {"type": "key", "key": "x"}},
+      {"id": "c", "label": "ㅊ", "shifted_label": "ㅊ", "width": 1, "action": {"type": "key", "key": "c"}},
+      {"id": "v", "label": "ㅍ", "shifted_label": "ㅍ", "width": 1, "action": {"type": "key", "key": "v"}},
+      {"id": "b", "label": "ㅠ", "shifted_label": "ㅠ", "width": 1, "action": {"type": "key", "key": "b"}},
+      {"id": "n", "label": "ㅜ", "shifted_label": "ㅜ", "width": 1, "action": {"type": "key", "key": "n"}},
+      {"id": "m", "label": "ㅡ", "shifted_label": "ㅡ", "width": 1, "action": {"type": "key", "key": "m"}},
+      {"id": "comma", "label": ",", "shifted_label": "<", "width": 1, "action": {"type": "key", "key": "comma"}},
+      {"id": "period", "label": ".", "shifted_label": ">", "width": 1, "action": {"type": "key", "key": "period"}},
+      {"id": "slash", "label": "/", "shifted_label": "?", "width": 1, "action": {"type": "key", "key": "slash"}},
+      {"id": "up", "label": "Up", "shifted_label": "Up", "width": 1, "action": {"type": "key", "key": "up"}},
+      {"id": "delete", "label": "Delete", "shifted_label": "Delete", "width": 1, "action": {"type": "key", "key": "delete"}}
+    ],
+    [
+      {"id": "control", "label": "Ctrl", "shifted_label": "Ctrl", "width": 1.3, "action": {"type": "toggle_modifier", "modifier": "control"}},
+      {"id": "alt", "label": "Alt", "shifted_label": "Alt", "width": 1.3, "action": {"type": "toggle_modifier", "modifier": "alt"}},
+      {"id": "meta", "label": "Cmd", "shifted_label": "Cmd", "width": 1.3, "action": {"type": "toggle_modifier", "modifier": "meta"}},
+      {"id": "space", "label": "Space", "shifted_label": "Space", "width": 4, "action": {"type": "key", "key": "space"}},
+      {"id": "left", "label": "Left", "shifted_label": "Left", "width": 1, "action": {"type": "key", "key": "left"}},
+      {"id": "down", "label": "Down", "shifted_label": "Down", "width": 1, "action": {"type": "key", "key": "down"}},
+      {"id": "right", "label": "Right", "shifted_label": "Right", "width": 1, "action": {"type": "key", "key": "right"}},
+      {"id": "home", "label": "Home", "shifted_label": "Home", "width": 1, "action": {"type": "key", "key": "home"}},
+      {"id": "end", "label": "End", "shifted_label": "End", "width": 1, "action": {"type": "key", "key": "end"}},
+      {"id": "page_up", "label": "PageUp", "shifted_label": "PageUp", "width": 1.3, "action": {"type": "key", "key": "page_up"}},
+      {"id": "page_down", "label": "PageDown", "shifted_label": "PageDown", "width": 1.5, "action": {"type": "key", "key": "page_down"}}
+    ]
+  ]
+}

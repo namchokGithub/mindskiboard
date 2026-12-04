@@ -4,7 +4,7 @@ mod macos;
 mod windows;
 
 #[cfg(target_os = "macos")]
-pub use macos::{NativeInput, initialize, quit};
+pub use macos::{NativeInput, apply_settings, geometry, initialize, quit, resize, set_opacity};
 #[cfg(target_os = "windows")]
 pub use windows::{NativeInput, configure_window, initialize, quit};
 

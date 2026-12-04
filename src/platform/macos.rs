@@ -9,8 +9,8 @@ use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
 use objc2_app_kit::NSWorkspace;
 use objc2_foundation::NSString;
 
-use crate::keyboard::{Input, InputError, Key, KeyEvent};
-pub use host::{initialize, quit};
+use crate::keyboard::{Input, InputError, KeyEvent, Modifiers};
+pub use host::{apply_settings, geometry, initialize, quit, resize, set_opacity};
 
 #[link(name = "ApplicationServices", kind = "framework")]
 unsafe extern "C" {
@@ -127,6 +127,17 @@ impl Input for NativeInput {
         // SAFETY: public HID-state query; it does not install a key monitor.
         unsafe { CGEventSourceKeyState(1, 0x38) || CGEventSourceKeyState(1, 0x3c) }
     }
+    fn physical_modifiers(&self) -> Modifiers {
+        // SAFETY: public state queries; no monitor or global key capture.
+        unsafe {
+            Modifiers {
+                shift: self.shift_is_down(),
+                control: CGEventSourceKeyState(1, 0x3b) || CGEventSourceKeyState(1, 0x3e),
+                alt: CGEventSourceKeyState(1, 0x3a) || CGEventSourceKeyState(1, 0x3d),
+                meta: CGEventSourceKeyState(1, 0x37) || CGEventSourceKeyState(1, 0x36),
+            }
+        }
+    }
     fn target(&self) -> Result<u64, InputError> {
         let app = NSWorkspace::sharedWorkspace()
             .frontmostApplication()
@@ -166,18 +177,17 @@ impl Input for NativeInput {
         let native_events = events
             .iter()
             .map(|event| {
-                let code = match event.key {
-                    Key::A => 0x00,
-                    Key::Backspace => 0x33,
-                    Key::Enter => 0x24,
-                    Key::Space => 0x31,
-                    Key::Shift => 0x38,
-                };
+                let code = event.key.native_code();
                 let native = CGEvent::new_keyboard_event(source.clone(), code, event.down)
                     .map_err(|()| InputError::not_sent("cannot allocate key event"))?;
                 let mut flags = native.get_flags();
-                if event.shifted {
-                    flags.insert(CGEventFlags::CGEventFlagShift);
+                for (active, flag) in [
+                    (event.modifiers.shift, CGEventFlags::CGEventFlagShift),
+                    (event.modifiers.control, CGEventFlags::CGEventFlagControl),
+                    (event.modifiers.alt, CGEventFlags::CGEventFlagAlternate),
+                    (event.modifiers.meta, CGEventFlags::CGEventFlagCommand),
+                ] {
+                    flags.set(flag, active);
                 }
                 native.set_flags(flags);
                 Ok(native)

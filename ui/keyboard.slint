@@ -34,3 +34,40 @@ export component PocKey inherits Rectangle {
         }
     }
 }
+
+export component KeyboardKey inherits Rectangle {
+    in property <string> label;
+    in property <bool> latched: false;
+    in property <bool> enabled: true;
+    in property <color> key-color: #394351;
+    in property <color> pressed-color: #5277b0;
+    in property <color> text-color: #f1f3f5;
+    in property <float> radius: 6;
+    callback press;
+    callback release;
+    min-width: 24px;
+    min-height: 28px;
+    border-radius: root.radius * 1px;
+    background: touch.pressed || root.latched ? root.pressed-color : root.key-color;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.press(); root.release(); }
+    Text {
+        text: root.label;
+        color: root.text-color;
+        font-size: 13px;
+        overflow: elide;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down { root.press(); }
+            if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel { root.release(); }
+        }
+        moved => {
+            if self.mouse-x < 0px || self.mouse-y < 0px || self.mouse-x >= self.width || self.mouse-y >= self.height { root.release(); }
+        }
+    }
+}

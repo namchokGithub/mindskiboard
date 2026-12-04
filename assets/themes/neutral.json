@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "id": "neutral",
+  "background": "#20242b",
+  "key": "#394351",
+  "pressed": "#5277b0",
+  "text": "#f1f3f5",
+  "radius": 6
+}

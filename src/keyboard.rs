@@ -2,20 +2,270 @@
 
 use std::fmt;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Key {
     A,
-    Backspace,
+    S,
+    D,
+    F,
+    H,
+    G,
+    Z,
+    X,
+    C,
+    V,
+    B,
+    Q,
+    W,
+    E,
+    R,
+    Y,
+    T,
+    Digit1,
+    Digit2,
+    Digit3,
+    Digit4,
+    Digit6,
+    Digit5,
+    Equal,
+    Digit9,
+    Digit7,
+    Minus,
+    Digit8,
+    Digit0,
+    RightBracket,
+    O,
+    U,
+    LeftBracket,
+    I,
+    P,
     Enter,
+    L,
+    J,
+    Quote,
+    K,
+    Semicolon,
+    Backslash,
+    Comma,
+    Slash,
+    N,
+    M,
+    Period,
+    Tab,
     Space,
+    Backquote,
+    Backspace,
+    Escape,
+    Meta,
     Shift,
+    Alt,
+    Control,
+    Delete,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    Left,
+    Right,
+    Down,
+    Up,
+}
+impl Key {
+    pub fn is_modifier(self) -> bool {
+        matches!(self, Self::Shift | Self::Control | Self::Alt | Self::Meta)
+    }
+    #[cfg(target_os = "macos")]
+    pub fn native_code(self) -> u16 {
+        match self {
+            Self::A => 0x00,
+            Self::S => 0x01,
+            Self::D => 0x02,
+            Self::F => 0x03,
+            Self::H => 0x04,
+            Self::G => 0x05,
+            Self::Z => 0x06,
+            Self::X => 0x07,
+            Self::C => 0x08,
+            Self::V => 0x09,
+            Self::B => 0x0b,
+            Self::Q => 0x0c,
+            Self::W => 0x0d,
+            Self::E => 0x0e,
+            Self::R => 0x0f,
+            Self::Y => 0x10,
+            Self::T => 0x11,
+            Self::Digit1 => 0x12,
+            Self::Digit2 => 0x13,
+            Self::Digit3 => 0x14,
+            Self::Digit4 => 0x15,
+            Self::Digit6 => 0x16,
+            Self::Digit5 => 0x17,
+            Self::Equal => 0x18,
+            Self::Digit9 => 0x19,
+            Self::Digit7 => 0x1a,
+            Self::Minus => 0x1b,
+            Self::Digit8 => 0x1c,
+            Self::Digit0 => 0x1d,
+            Self::RightBracket => 0x1e,
+            Self::O => 0x1f,
+            Self::U => 0x20,
+            Self::LeftBracket => 0x21,
+            Self::I => 0x22,
+            Self::P => 0x23,
+            Self::Enter => 0x24,
+            Self::L => 0x25,
+            Self::J => 0x26,
+            Self::Quote => 0x27,
+            Self::K => 0x28,
+            Self::Semicolon => 0x29,
+            Self::Backslash => 0x2a,
+            Self::Comma => 0x2b,
+            Self::Slash => 0x2c,
+            Self::N => 0x2d,
+            Self::M => 0x2e,
+            Self::Period => 0x2f,
+            Self::Tab => 0x30,
+            Self::Space => 0x31,
+            Self::Backquote => 0x32,
+            Self::Backspace => 0x33,
+            Self::Escape => 0x35,
+            Self::Meta => 0x37,
+            Self::Shift => 0x38,
+            Self::Alt => 0x3a,
+            Self::Control => 0x3b,
+            Self::Delete => 0x75,
+            Self::Home => 0x73,
+            Self::End => 0x77,
+            Self::PageUp => 0x74,
+            Self::PageDown => 0x79,
+            Self::Left => 0x7b,
+            Self::Right => 0x7c,
+            Self::Down => 0x7d,
+            Self::Up => 0x7e,
+        }
+    }
+    #[cfg(target_os = "windows")]
+    pub fn native_code(self) -> u16 {
+        match self {
+            Self::A => 0x41,
+            Self::S => 0x53,
+            Self::D => 0x44,
+            Self::F => 0x46,
+            Self::H => 0x48,
+            Self::G => 0x47,
+            Self::Z => 0x5a,
+            Self::X => 0x58,
+            Self::C => 0x43,
+            Self::V => 0x56,
+            Self::B => 0x42,
+            Self::Q => 0x51,
+            Self::W => 0x57,
+            Self::E => 0x45,
+            Self::R => 0x52,
+            Self::Y => 0x59,
+            Self::T => 0x54,
+            Self::Digit1 => 0x31,
+            Self::Digit2 => 0x32,
+            Self::Digit3 => 0x33,
+            Self::Digit4 => 0x34,
+            Self::Digit6 => 0x36,
+            Self::Digit5 => 0x35,
+            Self::Equal => 0xbb,
+            Self::Digit9 => 0x39,
+            Self::Digit7 => 0x37,
+            Self::Minus => 0xbd,
+            Self::Digit8 => 0x38,
+            Self::Digit0 => 0x30,
+            Self::RightBracket => 0xdd,
+            Self::O => 0x4f,
+            Self::U => 0x55,
+            Self::LeftBracket => 0xdb,
+            Self::I => 0x49,
+            Self::P => 0x50,
+            Self::Enter => 0x0d,
+            Self::L => 0x4c,
+            Self::J => 0x4a,
+            Self::Quote => 0xde,
+            Self::K => 0x4b,
+            Self::Semicolon => 0xba,
+            Self::Backslash => 0xdc,
+            Self::Comma => 0xbc,
+            Self::Slash => 0xbf,
+            Self::N => 0x4e,
+            Self::M => 0x4d,
+            Self::Period => 0xbe,
+            Self::Tab => 0x09,
+            Self::Space => 0x20,
+            Self::Backquote => 0xc0,
+            Self::Backspace => 0x08,
+            Self::Escape => 0x1b,
+            Self::Meta => 0x5b,
+            Self::Shift => 0x10,
+            Self::Alt => 0x12,
+            Self::Control => 0x11,
+            Self::Delete => 0x2e,
+            Self::Home => 0x24,
+            Self::End => 0x23,
+            Self::PageUp => 0x21,
+            Self::PageDown => 0x22,
+            Self::Left => 0x25,
+            Self::Right => 0x27,
+            Self::Down => 0x28,
+            Self::Up => 0x26,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Modifier {
+    Shift,
+    Control,
+    Alt,
+    Meta,
+}
+impl Modifier {
+    fn key(self) -> Key {
+        match self {
+            Self::Shift => Key::Shift,
+            Self::Control => Key::Control,
+            Self::Alt => Key::Alt,
+            Self::Meta => Key::Meta,
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Modifiers {
+    pub shift: bool,
+    pub control: bool,
+    pub alt: bool,
+    pub meta: bool,
+}
+impl Modifiers {
+    pub fn active(self, modifier: Modifier) -> bool {
+        match modifier {
+            Modifier::Shift => self.shift,
+            Modifier::Control => self.control,
+            Modifier::Alt => self.alt,
+            Modifier::Meta => self.meta,
+        }
+    }
+    fn set(&mut self, modifier: Modifier, active: bool) {
+        match modifier {
+            Modifier::Shift => self.shift = active,
+            Modifier::Control => self.control = active,
+            Modifier::Alt => self.alt = active,
+            Modifier::Meta => self.meta = active,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KeyEvent {
     pub key: Key,
     pub down: bool,
-    pub shifted: bool,
+    pub modifiers: Modifiers,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,20 +307,34 @@ pub trait Input {
     fn shift_is_down(&self) -> bool {
         false
     }
+    fn physical_modifiers(&self) -> Modifiers {
+        Modifiers {
+            shift: self.shift_is_down(),
+            ..Default::default()
+        }
+    }
 }
 
 #[derive(Default)]
 pub struct Keyboard {
-    shifted: bool,
+    latched: Modifiers,
     pending: Vec<Key>,
 }
 
 impl Keyboard {
+    #[cfg(any(test, target_os = "windows"))]
     pub fn shifted(&self) -> bool {
-        self.shifted
+        self.latched.shift
     }
+    #[cfg(any(test, target_os = "windows"))]
     pub fn toggle_shift(&mut self) {
-        self.shifted = !self.shifted;
+        self.toggle_modifier(Modifier::Shift);
+    }
+    pub fn modifiers(&self) -> Modifiers {
+        self.latched
+    }
+    pub fn toggle_modifier(&mut self, modifier: Modifier) {
+        self.latched.set(modifier, !self.latched.active(modifier));
     }
     pub fn tap(
         &mut self,
@@ -78,6 +342,11 @@ impl Keyboard {
         target: Option<u64>,
         input: &mut impl Input,
     ) -> Result<u64, InputError> {
+        if key.is_modifier() {
+            return Err(InputError::not_sent(
+                "Use a modifier latch instead of a key action",
+            ));
+        }
         if !self.pending.is_empty() {
             self.cancel(input)?;
         }
@@ -85,36 +354,46 @@ impl Keyboard {
         if target.is_some_and(|expected| expected != current_target) {
             return Err(InputError::TargetChanged);
         }
-        let physical_shift = input.shift_is_down();
-        let shifted = self.shifted || physical_shift;
-        let synthetic_shift = self.shifted && !physical_shift;
-        let mut events = Vec::with_capacity(4);
-        if synthetic_shift {
+        let physical = input.physical_modifiers();
+        let mut modifiers = physical;
+        let synthetic: Vec<_> = [
+            Modifier::Shift,
+            Modifier::Control,
+            Modifier::Alt,
+            Modifier::Meta,
+        ]
+        .into_iter()
+        .filter(|modifier| self.latched.active(*modifier) && !physical.active(*modifier))
+        .collect();
+        let mut events = Vec::with_capacity(2 + synthetic.len() * 2);
+        for modifier in &synthetic {
+            modifiers.set(*modifier, true);
             events.push(KeyEvent {
-                key: Key::Shift,
+                key: modifier.key(),
                 down: true,
-                shifted: true,
+                modifiers,
             });
         }
         events.push(KeyEvent {
             key,
             down: true,
-            shifted,
+            modifiers,
         });
         events.push(KeyEvent {
             key,
             down: false,
-            shifted,
+            modifiers,
         });
-        if synthetic_shift {
+        for modifier in synthetic.iter().rev() {
+            modifiers.set(*modifier, false);
             events.push(KeyEvent {
-                key: Key::Shift,
+                key: modifier.key(),
                 down: false,
-                shifted: false,
+                modifiers,
             });
         }
         if let Err(error) = input.send(&events) {
-            self.shifted = false;
+            self.latched = Modifiers::default();
             let accepted = match &error {
                 InputError::DeliveryFailed { accepted, .. } => *accepted,
                 _ => 0,
@@ -139,13 +418,13 @@ impl Keyboard {
     }
 
     pub fn cancel(&mut self, input: &mut impl Input) -> Result<(), InputError> {
-        self.shifted = false;
+        self.latched = Modifiers::default();
         let mut error = None;
         for index in (0..self.pending.len()).rev() {
             let event = KeyEvent {
                 key: self.pending[index],
                 down: false,
-                shifted: false,
+                modifiers: Modifiers::default(),
             };
             match input.send(&[event]) {
                 Ok(()) => {
@@ -207,7 +486,49 @@ mod tests {
     }
 
     fn event(key: Key, down: bool, shifted: bool) -> KeyEvent {
-        KeyEvent { key, down, shifted }
+        KeyEvent {
+            key,
+            down,
+            modifiers: Modifiers {
+                shift: shifted,
+                ..Default::default()
+            },
+        }
+    }
+
+    #[test]
+    fn command_shortcut_is_a_paired_batch_and_cancel_clears_latch() {
+        let mut input = RecordingInput::default();
+        let mut keyboard = Keyboard::default();
+        keyboard.toggle_modifier(crate::config::Modifier::Meta);
+        keyboard.tap(Key::C, None, &mut input).unwrap();
+        assert_eq!(
+            input
+                .events
+                .iter()
+                .map(|e| (e.key, e.down))
+                .collect::<Vec<_>>(),
+            [
+                (Key::Meta, true),
+                (Key::C, true),
+                (Key::C, false),
+                (Key::Meta, false)
+            ]
+        );
+        assert!(input.events[1].modifiers.meta);
+        keyboard.cancel(&mut input).unwrap();
+        assert_eq!(keyboard.modifiers(), Modifiers::default());
+    }
+
+    #[test]
+    fn a_modifier_cannot_be_sent_as_a_regular_key() {
+        let mut input = RecordingInput::default();
+        assert!(
+            Keyboard::default()
+                .tap(Key::Meta, None, &mut input)
+                .is_err()
+        );
+        assert!(input.events.is_empty());
     }
 
     #[test]

@@ -4,22 +4,55 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 use objc2::rc::{Retained, autoreleasepool};
-use objc2::{AnyThread, DefinedClass, MainThreadOnly, define_class, msg_send};
+use objc2::{AnyThread, DefinedClass, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSBitmapImageRep,
-    NSCompositingOperation, NSDeviceRGBColorSpace, NSEvent, NSEventMask, NSFloatingWindowLevel,
-    NSPanel, NSView, NSWindowStyleMask,
+    NSApplication, NSApplicationActivationPolicy,
+    NSApplicationDidChangeScreenParametersNotification, NSAutoresizingMaskOptions,
+    NSBackingStoreType, NSBitmapImageRep, NSCompositingOperation, NSDeviceRGBColorSpace, NSEvent,
+    NSEventMask, NSFloatingWindowLevel, NSPanel, NSScreen, NSView, NSWindowStyleMask,
 };
 use objc2_foundation::{
-    MainThreadMarker, NSDate, NSDefaultRunLoopMode, NSObjectProtocol, NSPoint, NSRect, NSSize,
+    MainThreadMarker, NSDate, NSDefaultRunLoopMode, NSNotification, NSNotificationCenter, NSObject,
+    NSObjectProtocol, NSPoint, NSRect, NSSize,
 };
 use slint::platform::software_renderer::{RepaintBufferType, SoftwareRenderer};
-use slint::platform::{
-    Platform, PointerEventButton, Renderer, WindowAdapter, WindowEvent, WindowProperties,
-};
+use slint::platform::{Platform, PointerEventButton, Renderer, WindowAdapter, WindowEvent};
 use slint::{LogicalPosition, LogicalSize, PhysicalSize, PlatformError, Rgb8Pixel, Window};
 
-thread_local! { static QUIT: Cell<bool> = const { Cell::new(false) }; }
+use crate::config::{Geometry, MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, Settings};
+thread_local! {
+    static QUIT: Cell<bool> = const { Cell::new(false) };
+    static PANEL: RefCell<Weak<PanelAdapter>> = const { RefCell::new(Weak::new()) };
+}
+
+pub fn apply_settings(settings: &Settings) {
+    PANEL.with_borrow(|weak| {
+        if let Some(adapter) = weak.upgrade() {
+            adapter.set_geometry(settings.geometry);
+            adapter.panel.setAlphaValue(settings.opacity);
+        }
+    });
+}
+pub fn geometry() -> Option<Geometry> {
+    PANEL.with_borrow(|weak| weak.upgrade().map(|adapter| adapter.geometry()))
+}
+pub fn set_opacity(opacity: f64) {
+    PANEL.with_borrow(|weak| {
+        if let Some(adapter) = weak.upgrade() {
+            adapter.panel.setAlphaValue(opacity.clamp(0.3, 1.0));
+        }
+    });
+}
+pub fn resize(factor: f64) {
+    PANEL.with_borrow(|weak| {
+        if let Some(adapter) = weak.upgrade() {
+            let mut geometry = adapter.geometry();
+            geometry.width = (geometry.width * factor).clamp(MIN_WIDTH, MAX_WIDTH);
+            geometry.height = (geometry.height * factor).clamp(MIN_HEIGHT, MAX_HEIGHT);
+            adapter.set_geometry(geometry);
+        }
+    });
+}
 
 pub fn quit() {
     QUIT.set(true);
@@ -107,11 +140,12 @@ struct PanelAdapter {
     dirty: Cell<bool>,
     size: Cell<PhysicalSize>,
     scale: Cell<f32>,
+    observer: RefCell<Option<Retained<DisplayObserver>>>,
 }
 
 impl PanelAdapter {
     fn new(mtm: MainThreadMarker) -> Result<Rc<Self>, PlatformError> {
-        let frame = NSRect::new(NSPoint::new(160.0, 160.0), NSSize::new(680.0, 240.0));
+        let frame = NSRect::new(NSPoint::new(160.0, 160.0), NSSize::new(960.0, 470.0));
         // SAFETY: Main-thread allocation, valid AppKit frame/style; panel ownership
         // is retained by the adapter and released normally, never by close().
         let panel = { KeyboardPanel::new(mtm, frame) };
@@ -133,21 +167,79 @@ impl PanelAdapter {
             dirty: Cell::new(true),
             size: Cell::new(PhysicalSize::new(0, 0)),
             scale: Cell::new(0.0),
+            observer: RefCell::new(None),
         });
         let view = KeyboardView::new(mtm, frame, Rc::downgrade(&adapter));
+        view.setAutoresizingMask(
+            NSAutoresizingMaskOptions::ViewWidthSizable
+                | NSAutoresizingMaskOptions::ViewHeightSizable,
+        );
         adapter.panel.setContentView(Some(&view));
+        adapter
+            .panel
+            .setContentMaxSize(NSSize::new(MAX_WIDTH, MAX_HEIGHT));
+        let observer = DisplayObserver::new(mtm, Rc::downgrade(&adapter));
+        // SAFETY: observer lives with the adapter, has the declared selector,
+        // receives notifications on the main AppKit thread, and unregisters on drop.
+        unsafe {
+            NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
+                &observer,
+                sel!(screenParametersChanged:),
+                Some(NSApplicationDidChangeScreenParametersNotification),
+                None,
+            );
+        }
+        adapter.observer.replace(Some(observer));
+        PANEL.with_borrow_mut(|weak| *weak = Rc::downgrade(&adapter));
         adapter.view.replace(Some(view));
         adapter.sync_geometry();
         Ok(adapter)
     }
 
+    fn geometry(&self) -> Geometry {
+        let frame = self.panel.frame();
+        Geometry {
+            x: frame.origin.x,
+            y: frame.origin.y,
+            width: frame.size.width,
+            height: frame.size.height,
+        }
+    }
+    fn set_geometry(&self, geometry: Geometry) {
+        let screens: Vec<_> = NSScreen::screens(self.panel.mtm())
+            .iter()
+            .map(|screen| {
+                let frame = screen.visibleFrame();
+                Geometry {
+                    x: frame.origin.x,
+                    y: frame.origin.y,
+                    width: frame.size.width,
+                    height: frame.size.height,
+                }
+            })
+            .collect();
+        let geometry = geometry.fit(&screens);
+        // On an unusually small screen allow the panel to fit the available area.
+        self.panel.setContentMinSize(NSSize::new(
+            MIN_WIDTH.min(geometry.width),
+            MIN_HEIGHT.min(geometry.height),
+        ));
+        let frame = NSRect::new(
+            NSPoint::new(geometry.x, geometry.y),
+            NSSize::new(geometry.width, geometry.height),
+        );
+        if self.panel.frame() != frame {
+            self.panel.setFrame_display(frame, true);
+        }
+        self.sync_geometry();
+    }
+
     fn sync_geometry(&self) {
         let scale = self.panel.backingScaleFactor() as f32;
-        let bounds = self
-            .panel
-            .contentView()
-            .expect("PoC panel has a content view")
-            .bounds();
+        let Some(view) = self.panel.contentView() else {
+            return;
+        };
+        let bounds = view.bounds();
         let logical = LogicalSize::new(bounds.size.width as f32, bounds.size.height as f32);
         let physical = logical.to_physical(scale);
         if self.scale.replace(scale) != scale {
@@ -244,6 +336,7 @@ impl WindowAdapter for PanelAdapter {
     }
     fn set_visible(&self, visible: bool) -> Result<(), PlatformError> {
         if visible {
+            self.set_geometry(self.geometry());
             self.panel.orderFrontRegardless();
         } else {
             self.panel.orderOut(None);
@@ -257,25 +350,8 @@ impl WindowAdapter for PanelAdapter {
             .setContentSize(NSSize::new(size.width as f64, size.height as f64));
         self.sync_geometry();
     }
-    fn update_window_properties(&self, properties: WindowProperties<'_>) {
-        // Size the panel to the Slint layout so content is never clipped.
-        let preferred = properties.layout_constraints().preferred;
-        if preferred.width <= 0.0 || preferred.height <= 0.0 {
-            return;
-        }
-        let Some(view) = self.panel.contentView() else {
-            return;
-        };
-        let current = view.bounds().size;
-        if (current.width as f32 - preferred.width).abs() < 0.5
-            && (current.height as f32 - preferred.height).abs() < 0.5
-        {
-            return;
-        }
-        self.panel
-            .setContentSize(NSSize::new(preferred.width as f64, preferred.height as f64));
-        self.sync_geometry();
-    }
+    // AppKit owns the resizable point geometry. Slint preferred sizes must not
+    // reset it when a key label or status property changes.
 }
 
 define_class!(
@@ -299,7 +375,7 @@ define_class!(
         fn mouse_down(&self, event: &NSEvent) {
             if let Some(adapter) = self.ivars().upgrade() {
                 let point = self.convertPoint_fromView(event.locationInWindow(), None);
-                if point.y < 42.0 {
+                if point.y < 34.0 {
                     adapter.panel.performWindowDragWithEvent(event);
                 } else {
                     adapter.pointer(self, event, Some(true));
@@ -318,9 +394,24 @@ define_class!(
         fn mouse_moved(&self, event: &NSEvent) {
             if let Some(adapter) = self.ivars().upgrade() { adapter.pointer(self, event, None); }
         }
+        #[unsafe(method(setFrameSize:))]
+        fn set_frame_size(&self, size: NSSize) {
+            // SAFETY: forward the original NSView selector with its exact signature.
+            unsafe { let _: () = msg_send![super(self), setFrameSize: size]; }
+            if let Some(adapter) = self.ivars().upgrade() {
+                adapter.sync_geometry();
+                self.setNeedsDisplay(true);
+            }
+        }
+        #[unsafe(method(viewDidChangeBackingProperties))]
+        fn backing_changed(&self) {
+            // SAFETY: forward the NSView lifecycle notification to its superclass.
+            unsafe { let _: () = msg_send![super(self), viewDidChangeBackingProperties]; }
+            if let Some(adapter) = self.ivars().upgrade() { adapter.sync_geometry(); }
+        }
         #[unsafe(method(drawRect:))]
         fn draw_rect(&self, _rect: NSRect) {
-            if let Some(adapter) = self.ivars().upgrade() { adapter.draw(self); }
+            if let Some(adapter) = self.ivars().upgrade() { adapter.sync_geometry(); adapter.draw(self); }
         }
     }
     unsafe impl NSObjectProtocol for KeyboardView {}
@@ -351,11 +442,46 @@ define_class!(
 impl KeyboardPanel {
     fn new(mtm: MainThreadMarker, frame: NSRect) -> Retained<Self> {
         let this = Self::alloc(mtm).set_ivars(());
-        let style = NSWindowStyleMask::NonactivatingPanel | NSWindowStyleMask::Borderless;
+        let style = NSWindowStyleMask::NonactivatingPanel
+            | NSWindowStyleMask::Borderless
+            | NSWindowStyleMask::Resizable;
         // SAFETY: designated NSPanel initializer with valid frame/style on main thread.
         unsafe {
             msg_send![super(this), initWithContentRect: frame, styleMask: style,
             backing: NSBackingStoreType::Buffered, defer: false]
+        }
+    }
+}
+
+define_class!(
+    // SAFETY: notification selector has one NSNotification argument and runs on
+    // the main thread. The weak reference does not retain the panel adapter.
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[ivars = Weak<PanelAdapter>]
+    struct DisplayObserver;
+    impl DisplayObserver {
+        #[unsafe(method(screenParametersChanged:))]
+        fn screens_changed(&self, _notification: &NSNotification) {
+            if let Some(adapter) = self.ivars().upgrade() { adapter.set_geometry(adapter.geometry()); }
+        }
+    }
+    unsafe impl NSObjectProtocol for DisplayObserver {}
+);
+impl DisplayObserver {
+    fn new(mtm: MainThreadMarker, adapter: Weak<PanelAdapter>) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(adapter);
+        // SAFETY: main-thread NSObject designated initializer.
+        unsafe { msg_send![super(this), init] }
+    }
+}
+impl Drop for PanelAdapter {
+    fn drop(&mut self) {
+        if let Some(observer) = self.observer.get_mut().take() {
+            // SAFETY: unregister before releasing our last retained observer.
+            unsafe {
+                NSNotificationCenter::defaultCenter().removeObserver(&observer);
+            }
         }
     }
 }

@@ -1,0 +1,455 @@
+//! Versioned data only: JSON cannot execute commands or inject arbitrary keycodes.
+use crate::keyboard::Key;
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use std::collections::HashSet;
+use std::fs::{self, OpenOptions};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+
+const MAX_FILE_BYTES: u64 = 1024 * 1024;
+pub const MIN_WIDTH: f64 = 640.0;
+pub const MIN_HEIGHT: f64 = 480.0;
+pub const MAX_WIDTH: f64 = 2560.0;
+pub const MAX_HEIGHT: f64 = 1600.0;
+pub const LAYOUT_IDS: [&str; 5] = ["english", "thai", "korean", "japanese", "chinese"];
+
+pub trait Validate {
+    fn validate(&self) -> Result<(), String>;
+}
+pub fn parse<T: DeserializeOwned + Validate>(bytes: &[u8]) -> Result<T, String> {
+    if bytes.len() as u64 > MAX_FILE_BYTES {
+        return Err("JSON exceeds 1 MiB".into());
+    }
+    let value: T = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
+    value.validate()?;
+    Ok(value)
+}
+fn version(value: u32) -> Result<(), String> {
+    if value == 1 {
+        Ok(())
+    } else {
+        Err(format!("Unsupported schema version {value}; expected 1"))
+    }
+}
+fn identifier(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 64
+        && value
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-')
+}
+fn bounded(value: f64, min: f64, max: f64) -> bool {
+    value.is_finite() && (min..=max).contains(&value)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Geometry {
+    /// AppKit global coordinates, in logical points; origin is bottom-left.
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+impl Default for Geometry {
+    fn default() -> Self {
+        Self {
+            x: 160.0,
+            y: 160.0,
+            width: 960.0,
+            height: 540.0,
+        }
+    }
+}
+impl Geometry {
+    /// Persist supported desired dimensions even when a small screen temporarily
+    /// forces a smaller native frame. Restore fits the frame to that screen again.
+    pub fn for_settings(self) -> Self {
+        Self {
+            width: self.width.clamp(MIN_WIDTH, MAX_WIDTH),
+            height: self.height.clamp(MIN_HEIGHT, MAX_HEIGHT),
+            ..self
+        }
+    }
+    pub fn fit(self, screens: &[Self]) -> Self {
+        fn intersection(a: Geometry, b: Geometry) -> f64 {
+            ((a.x + a.width).min(b.x + b.width) - a.x.max(b.x)).max(0.0)
+                * ((a.y + a.height).min(b.y + b.height) - a.y.max(b.y)).max(0.0)
+        }
+        let Some(screen) = screens
+            .iter()
+            .max_by(|a, b| intersection(self, **a).total_cmp(&intersection(self, **b)))
+        else {
+            return self;
+        };
+        let width = self.width.min(screen.width);
+        let height = self.height.min(screen.height);
+        Self {
+            x: self.x.clamp(screen.x, screen.x + screen.width - width),
+            y: self.y.clamp(screen.y, screen.y + screen.height - height),
+            width,
+            height,
+        }
+    }
+}
+impl Validate for Geometry {
+    fn validate(&self) -> Result<(), String> {
+        if !bounded(self.x, -100_000.0, 100_000.0)
+            || !bounded(self.y, -100_000.0, 100_000.0)
+            || !bounded(self.width, MIN_WIDTH, MAX_WIDTH)
+            || !bounded(self.height, MIN_HEIGHT, MAX_HEIGHT)
+        {
+            return Err("Geometry is outside supported point bounds (640–2560 × 480–1600)".into());
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Settings {
+    pub version: u32,
+    pub layout: String,
+    pub theme: String,
+    pub geometry: Geometry,
+    pub opacity: f64,
+    /// Persisted for P3; no audio is played in P2.
+    pub volume: f64,
+}
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            version: 1,
+            layout: "english".into(),
+            theme: "neutral".into(),
+            geometry: Geometry::default(),
+            opacity: 1.0,
+            volume: 0.5,
+        }
+    }
+}
+impl Validate for Settings {
+    fn validate(&self) -> Result<(), String> {
+        version(self.version)?;
+        if !LAYOUT_IDS.contains(&self.layout.as_str()) || !identifier(&self.theme) {
+            return Err("Invalid layout or theme identifier".into());
+        }
+        self.geometry.validate()?;
+        if !bounded(self.opacity, 0.3, 1.0) || !bounded(self.volume, 0.0, 1.0) {
+            return Err("Opacity must be 0.3–1.0 and volume 0.0–1.0".into());
+        }
+        Ok(())
+    }
+}
+
+pub use crate::keyboard::Modifier;
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Action {
+    Key { key: Key },
+    ToggleModifier { modifier: Modifier },
+}
+impl Validate for Action {
+    fn validate(&self) -> Result<(), String> {
+        Ok(())
+    }
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LayoutKey {
+    pub id: String,
+    pub label: String,
+    pub shifted_label: String,
+    pub width: f32,
+    pub action: Action,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Layout {
+    pub version: u32,
+    pub id: String,
+    pub name: String,
+    pub input_source: String,
+    pub rows: Vec<Vec<LayoutKey>>,
+}
+fn label(value: &str) -> bool {
+    !value.is_empty() && value.chars().count() <= 80 && !value.chars().any(char::is_control)
+}
+impl Validate for Layout {
+    fn validate(&self) -> Result<(), String> {
+        version(self.version)?;
+        if !identifier(&self.id)
+            || !label(&self.name)
+            || !label(&self.input_source)
+            || self.rows.is_empty()
+            || self.rows.len() > 8
+        {
+            return Err("Invalid layout identity or rows".into());
+        }
+        let mut ids = HashSet::new();
+        for row in &self.rows {
+            if row.is_empty() || row.len() > 20 || row.iter().map(|k| k.width).sum::<f32>() > 24.0 {
+                return Err("Layout row must contain 1–20 keys and at most 24 width units".into());
+            }
+            for key in row {
+                if !identifier(&key.id)
+                    || !ids.insert(&key.id)
+                    || !label(&key.label)
+                    || !label(&key.shifted_label)
+                    || !bounded(key.width as f64, 0.5, 8.0)
+                {
+                    return Err("Invalid or duplicate key ID, label or width".into());
+                }
+                if matches!(key.action, Action::Key { key } if key.is_modifier()) {
+                    return Err("Modifiers must use toggle_modifier actions".into());
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Theme {
+    pub version: u32,
+    pub id: String,
+    pub background: String,
+    pub key: String,
+    pub pressed: String,
+    pub text: String,
+    pub radius: f32,
+}
+impl Validate for Theme {
+    fn validate(&self) -> Result<(), String> {
+        version(self.version)?;
+        if !identifier(&self.id)
+            || !bounded(self.radius as f64, 0.0, 20.0)
+            || [&self.background, &self.key, &self.pressed, &self.text]
+                .iter()
+                .any(|s| {
+                    s.len() != 7
+                        || !s.starts_with('#')
+                        || !s[1..].bytes().all(|c| c.is_ascii_hexdigit())
+                })
+        {
+            return Err("Theme requires an ID, #RRGGBB colors and radius 0–20".into());
+        }
+        Ok(())
+    }
+}
+
+pub fn built_in_layouts() -> Result<Vec<Layout>, String> {
+    [
+        include_bytes!("../assets/layouts/english.json").as_slice(),
+        include_bytes!("../assets/layouts/thai.json"),
+        include_bytes!("../assets/layouts/korean.json"),
+        include_bytes!("../assets/layouts/japanese.json"),
+        include_bytes!("../assets/layouts/chinese.json"),
+    ]
+    .into_iter()
+    .map(parse)
+    .collect()
+}
+pub fn built_in_theme() -> Result<Theme, String> {
+    parse(include_bytes!("../assets/themes/neutral.json"))
+}
+fn read(path: &Path) -> Result<Option<Vec<u8>>, String> {
+    let file = match fs::File::open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(format!("Cannot read {}: {error}", path.display())),
+    };
+    let mut bytes = Vec::new();
+    file.take(MAX_FILE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| error.to_string())?;
+    if bytes.len() as u64 > MAX_FILE_BYTES {
+        return Err("JSON exceeds 1 MiB".into());
+    }
+    Ok(Some(bytes))
+}
+
+pub fn load_layout(root: &Path, id: &str) -> (Layout, Option<String>) {
+    let fallback = built_in_layouts()
+        .expect("embedded layouts validated by tests")
+        .into_iter()
+        .find(|layout| layout.id == id)
+        .unwrap_or_else(|| built_in_layouts().unwrap().remove(0));
+    if !LAYOUT_IDS.contains(&id) {
+        return (fallback, Some("Unknown layout; using English".into()));
+    }
+    if root.as_os_str().is_empty() {
+        return (fallback, None);
+    }
+    load_override(
+        root.join("layouts").join(format!("{id}.json")),
+        id,
+        fallback,
+        |v| &v.id,
+    )
+}
+pub fn load_theme(root: &Path, id: &str) -> (Theme, Option<String>) {
+    let fallback = built_in_theme().expect("embedded theme validated by tests");
+    if !identifier(id) {
+        return (fallback, Some("Invalid theme ID; using neutral".into()));
+    }
+    if root.as_os_str().is_empty() {
+        return (fallback, None);
+    }
+    let (theme, notice) = load_override(
+        root.join("themes").join(format!("{id}.json")),
+        id,
+        fallback,
+        |v| &v.id,
+    );
+    if theme.id != id && notice.is_none() {
+        return (theme, Some(format!("Theme {id} not found; using neutral")));
+    }
+    (theme, notice)
+}
+fn load_override<T: DeserializeOwned + Validate>(
+    path: PathBuf,
+    id: &str,
+    fallback: T,
+    get_id: impl Fn(&T) -> &str,
+) -> (T, Option<String>) {
+    let result = read(&path).and_then(|bytes| bytes.map(|bytes| parse::<T>(&bytes)).transpose());
+    match result {
+        Ok(Some(value)) if get_id(&value) == id => (value, None),
+        Ok(None) => (fallback, None),
+        other => {
+            let reason = match other {
+                Err(error) => error,
+                _ => "ID does not match filename".into(),
+            };
+            (
+                fallback,
+                Some(format!(
+                    "{}: {reason}; using built-in data; file unchanged",
+                    path.display()
+                )),
+            )
+        }
+    }
+}
+
+pub fn settings_path() -> Result<PathBuf, String> {
+    #[cfg(target_os = "macos")]
+    {
+        std::env::var_os("HOME")
+            .map(|home| {
+                PathBuf::from(home).join("Library/Application Support/MindsKiBoard/settings.json")
+            })
+            .ok_or_else(|| "HOME unavailable; settings cannot be saved".into())
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::env::var_os("LOCALAPPDATA")
+            .map(|home| PathBuf::from(home).join("MindsKiBoard/settings.json"))
+            .ok_or_else(|| "LOCALAPPDATA unavailable; settings cannot be saved".into())
+    }
+}
+
+pub struct Store {
+    path: PathBuf,
+    original: Option<Vec<u8>>,
+    writable: bool,
+}
+impl Store {
+    pub fn load(path: PathBuf) -> (Self, Settings, Option<String>) {
+        let result = read(&path).and_then(|bytes| {
+            let settings = bytes
+                .as_ref()
+                .map(|bytes| parse(bytes))
+                .transpose()?
+                .unwrap_or_default();
+            Ok((bytes, settings))
+        });
+        match result {
+            Ok((original, settings)) => (
+                Self {
+                    path,
+                    original,
+                    writable: true,
+                },
+                settings,
+                None,
+            ),
+            Err(error) => (
+                Self {
+                    path,
+                    original: None,
+                    writable: false,
+                },
+                Settings::default(),
+                Some(format!(
+                    "{error}; using defaults; original file protected. Repair it and restart to enable Save."
+                )),
+            ),
+        }
+    }
+    pub fn save(&mut self, settings: &Settings) -> Result<(), String> {
+        settings.validate()?;
+        if !self.writable {
+            return Err(
+                "Original settings are protected; repair the file and restart before saving".into(),
+            );
+        }
+        let parent = self
+            .path
+            .parent()
+            .ok_or("Settings path has no parent")?
+            .to_path_buf();
+        fs::create_dir_all(&parent).map_err(|error| error.to_string())?;
+        self.check_original()?;
+        let bytes = serde_json::to_vec_pretty(settings).map_err(|error| error.to_string())?;
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|error| error.to_string())?
+            .as_nanos();
+        let temporary = parent.join(format!(".settings-{}-{nonce}.tmp", std::process::id()));
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options
+            .open(&temporary)
+            .map_err(|error| error.to_string())?;
+        let outcome = (|| {
+            file.write_all(&bytes)
+                .and_then(|()| file.sync_all())
+                .map_err(|error| error.to_string())?;
+            self.check_original()?;
+            fs::rename(&temporary, &self.path).map_err(|error| error.to_string())?;
+            self.original = Some(bytes);
+            // Persist directory metadata as well as contents on macOS.
+            #[cfg(unix)]
+            fs::File::open(&parent)
+                .and_then(|dir| dir.sync_all())
+                .map_err(|error| {
+                    format!("Settings replaced, but directory sync failed: {error}")
+                })?;
+            Ok(())
+        })();
+        if outcome.is_err() {
+            let _ = fs::remove_file(temporary);
+        }
+        outcome
+    }
+    fn check_original(&self) -> Result<(), String> {
+        if fs::symlink_metadata(&self.path).is_ok_and(|meta| meta.file_type().is_symlink()) {
+            return Err("Refusing to replace a settings symlink".into());
+        }
+        if read(&self.path)? != self.original {
+            return Err("Settings changed externally; restart to reload before saving".into());
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,40 +1,102 @@
-import { PocKey } from "keyboard.slint";
+import { KeyboardKey } from "keyboard.slint";
+import { Slider } from "std-widgets.slint";
+
+export struct KeyItem { id: int, label: string, shifted-label: string, units: float, modifier: int }
+export struct KeyRow { keys: [KeyItem] }
 
 export component MainWindow inherits Window {
-    in property <string> diagnostics: "Clicks 0 | Attempts 0 | Posted 0 | Errors 0\nLast: focus 0.0 ms | post 0.0 ms | total 0.0 ms";
-    in property <string> status: "Focus a text field in another app, then click A.";
-    in property <bool> shift-active: false;
-    in property <bool> ready: false;
+    in property <[KeyRow]> rows;
+    in property <string> source-hint;
+    in property <string> config-notice;
+    in property <string> status: "Focus a text field in another app, then click a key.";
+    in property <string> diagnostics;
+    in property <bool> shift-active;
+    in property <bool> control-active;
+    in property <bool> alt-active;
+    in property <bool> meta-active;
+    in property <bool> ready;
+    in property <color> surface: #20242b;
+    in property <color> key-color: #394351;
+    in property <color> pressed-color: #5277b0;
+    in property <color> text-color: #f1f3f5;
+    in property <float> key-radius: 6;
+    in-out property <float> opacity-value: 1;
+    in-out property <float> volume-value: 0.5;
     callback key-pressed(int);
     callback key-released;
-    callback shift-toggled;
+    callback layout-selected(int);
+    callback opacity-changed(float);
+    callback volume-changed(float);
+    callback resize-requested(float);
+    callback save-requested;
     callback release-requested;
     callback hide-requested;
     callback quit-requested;
-    title: "MindsKiBoard — Native PoC";
-    width: 680px;
+    title: "MindsKiBoard";
+    preferred-width: 960px;
+    preferred-height: 540px;
+    min-width: 640px;
+    min-height: 480px;
+    max-width: 2560px;
+    max-height: 1600px;
     no-frame: true;
-    background: #20242b;
+    background: root.surface;
 
     VerticalLayout {
-        padding: 16px;
-        spacing: 12px;
-        WindowMoveArea { enabled: root.ready; height: 24px; Text { text: "MindsKiBoard · Native input PoC"; color: #f1f3f5; font-size: 18px; } }
-        Text { text: root.status; color: #c8d3e1; wrap: word-wrap; min-height: 34px; }
-        Text { text: root.diagnostics; color: #aebdcc; font-size: 12px; height: 34px; }
-        HorizontalLayout {
-            spacing: 8px;
-            PocKey { enabled: root.ready; label: "Shift"; latched: root.shift-active; press => { root.shift-toggled(); } }
-            PocKey { enabled: root.ready; label: "A"; press => { root.key-pressed(0); } release => { root.key-released(); } }
-            PocKey { enabled: root.ready; label: "Space"; press => { root.key-pressed(1); } release => { root.key-released(); } }
-            PocKey { enabled: root.ready; label: "Backspace"; press => { root.key-pressed(2); } release => { root.key-released(); } }
-            PocKey { enabled: root.ready; label: "Enter"; press => { root.key-pressed(3); } release => { root.key-released(); } }
+        padding: 10px;
+        spacing: 5px;
+        Rectangle {
+            height: 24px;
+            Text { text: "MindsKiBoard · drag here · resize at edges"; color: root.text-color; font-size: 15px; }
         }
         HorizontalLayout {
-            spacing: 8px;
-            PocKey { height: 36px; label: "Release / Reset"; press => { root.release-requested(); } }
-            PocKey { enabled: root.ready; height: 36px; label: "Hide for 2s"; press => { root.hide-requested(); } }
-            PocKey { height: 36px; label: "Exit"; press => { root.quit-requested(); } }
+            height: 28px;
+            spacing: 5px;
+            for name[index] in ["English", "ไทย", "한국어", "日本語", "中文"] : KeyboardKey {
+                label: name; key-color: root.key-color; text-color: root.text-color;
+                pressed-color: root.pressed-color;
+                press => { root.layout-selected(index); }
+            }
+        }
+        Text { text: root.source-hint; color: root.text-color; height: 20px; font-size: 12px; overflow: elide; }
+        Text { text: root.config-notice; color: root.text-color; height: 32px; font-size: 11px; wrap: word-wrap; }
+        VerticalLayout {
+            spacing: 5px;
+            vertical-stretch: 1;
+            for row in root.rows : HorizontalLayout {
+                spacing: 4px;
+                for key in row.keys : KeyboardKey {
+                    enabled: root.ready;
+                    label: root.shift-active ? key.shifted-label : key.label;
+                    horizontal-stretch: key.units;
+                    key-color: root.key-color; pressed-color: root.pressed-color; text-color: root.text-color;
+                    radius: root.key-radius;
+                    latched: (key.modifier == 1 && root.shift-active) || (key.modifier == 2 && root.control-active)
+                        || (key.modifier == 3 && root.alt-active) || (key.modifier == 4 && root.meta-active);
+                    press => { root.key-pressed(key.id); }
+                    release => { root.key-released(); }
+                }
+            }
+        }
+        Text { text: root.status; color: root.text-color; height: 28px; font-size: 12px; wrap: word-wrap; }
+        Text { text: root.diagnostics; color: root.text-color; height: 28px; font-size: 11px; wrap: word-wrap; }
+        HorizontalLayout {
+            height: 28px;
+            spacing: 6px;
+            Text { text: "Opacity"; color: root.text-color; vertical-alignment: center; }
+            Slider { minimum: 0.3; maximum: 1; value <=> root.opacity-value; changed(value) => { root.opacity-changed(value); } }
+            Text { text: "Volume (P3)"; color: root.text-color; vertical-alignment: center; }
+            Slider { minimum: 0; maximum: 1; value <=> root.volume-value; changed(value) => { root.volume-changed(value); } }
+        }
+        HorizontalLayout {
+            height: 28px;
+            spacing: 5px;
+            KeyboardKey { label: "Smaller"; press => { root.resize-requested(0.9); } }
+            KeyboardKey { label: "Larger"; press => { root.resize-requested(1.1); } }
+            KeyboardKey { label: "Save"; press => { root.save-requested(); } }
+            KeyboardKey { label: "Reset keys"; press => { root.release-requested(); } }
+            KeyboardKey { label: "Hide for 2s"; press => { root.hide-requested(); } }
+            KeyboardKey { label: "Exit"; press => { root.quit-requested(); } }
         }
     }
 }
