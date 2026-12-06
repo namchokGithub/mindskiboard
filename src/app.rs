@@ -4,7 +4,7 @@ use crate::config::{
 use crate::keyboard::{Input, InputError, Key, KeyEvent, Keyboard};
 use crate::layout;
 use crate::platform::{self, NativeInput};
-use crate::{KeyItem, MainWindow};
+use crate::{KeyItem, MainWindow, SettingsWindow};
 use slint::ComponentHandle;
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -16,8 +16,10 @@ struct State {
     settings: Settings,
     store: Option<Store>,
     root: PathBuf,
+    settings_path_display: String,
     form_factor: FormFactor,
     keymap: Keymap,
+    theme: config::Theme,
     fn_active: bool,
     collapsed: bool,
     expanded_height: f64,
@@ -35,8 +37,10 @@ impl State {
         settings: Settings,
         store: Option<Store>,
         root: PathBuf,
+        settings_path_display: String,
         form_factor: FormFactor,
         keymap: Keymap,
+        theme: config::Theme,
     ) -> Self {
         let expanded_height = settings.geometry.height.clamp(MIN_HEIGHT, MAX_HEIGHT);
         Self {
@@ -44,8 +48,10 @@ impl State {
             settings,
             store,
             root,
+            settings_path_display,
             form_factor,
             keymap,
+            theme,
             fn_active: false,
             collapsed: false,
             expanded_height,
@@ -219,20 +225,388 @@ fn apply_theme(ui: &MainWindow, theme: &config::Theme) {
     ui.set_current_theme(theme.id.clone().into());
 }
 
+fn sync_settings_window(settings_win: &SettingsWindow, state: &State) {
+    settings_win.set_current_layout(state.keymap.id.clone().into());
+    settings_win.set_current_form_factor(state.form_factor.id.clone().into());
+    settings_win.set_current_theme(state.theme.id.clone().into());
+    settings_win.set_input_source_hint(platform::input_source_hint(&state.keymap).into());
+    settings_win.set_settings_path(state.settings_path_display.clone().into());
+    settings_win.set_os_name(platform::OS_NAME.into());
+    settings_win.set_app_version(env!("CARGO_PKG_VERSION").into());
+    settings_win.set_opacity_value(state.settings.opacity as f32);
+    settings_win.set_volume_value(state.settings.volume as f32);
+    settings_win.set_muted(state.settings.muted);
+    settings_win.set_pinned(state.settings.always_on_top);
+    settings_win.set_surface(color(&state.theme.background));
+    settings_win.set_key_color(color(&state.theme.key));
+    settings_win.set_pressed_color(color(&state.theme.pressed));
+    settings_win.set_text_color(color(&state.theme.text));
+}
+
+fn sync_if_open(settings_ui: &RefCell<Option<SettingsWindow>>, state: &State) {
+    if let Some(win) = settings_ui.borrow().as_ref() {
+        sync_settings_window(win, state);
+    }
+}
+
 fn next_id<'a>(ids: &[&'a str], current: &str) -> &'a str {
     let index = ids.iter().position(|id| *id == current).unwrap_or(0);
     ids[(index + 1) % ids.len()]
 }
 
+fn select_layout(
+    ui: &MainWindow,
+    settings_ui: &RefCell<Option<SettingsWindow>>,
+    state: &mut State,
+    id: &str,
+) {
+    let result = cancel_ui(ui, state);
+    let failed = result.is_err();
+    report(ui, "layout", state, result);
+    if failed {
+        return;
+    }
+    let (keymap, notice) = config::load_keymap(&state.root, id);
+    state.keymap = keymap;
+    rebuild_board(ui, state);
+    persist_settings(ui, state);
+    sync_if_open(settings_ui, state);
+    if let Some(notice) = notice {
+        ui.set_notice(notice.into());
+    }
+}
+
+fn select_form_factor(
+    ui: &MainWindow,
+    settings_ui: &RefCell<Option<SettingsWindow>>,
+    state: &mut State,
+    id: &str,
+) {
+    let result = cancel_ui(ui, state);
+    let failed = result.is_err();
+    report(ui, "form-factor", state, result);
+    if failed {
+        return;
+    }
+    let (form_factor, notice) = config::load_form_factor(&state.root, id);
+    layout::reset_fn_for_form_factor(&form_factor, &mut state.fn_active);
+    state.form_factor = form_factor;
+    rebuild_board(ui, state);
+    persist_settings(ui, state);
+    sync_if_open(settings_ui, state);
+    if let Some(notice) = notice {
+        ui.set_notice(notice.into());
+    }
+}
+
+fn select_theme(
+    ui: &MainWindow,
+    settings_ui: &RefCell<Option<SettingsWindow>>,
+    state: &mut State,
+    id: &str,
+) {
+    let result = cancel_ui(ui, state);
+    let failed = result.is_err();
+    report(ui, "theme", state, result);
+    if failed {
+        return;
+    }
+    let (theme, notice) = config::load_theme(&state.root, id);
+    apply_theme(ui, &theme);
+    state.settings.theme = theme.id.clone();
+    state.theme = theme;
+    persist_settings(ui, state);
+    sync_if_open(settings_ui, state);
+    if let Some(notice) = notice {
+        ui.set_notice(notice.into());
+    }
+}
+
+fn toggle_mute(ui: &MainWindow, settings_ui: &RefCell<Option<SettingsWindow>>, state: &mut State) {
+    let result = cancel_ui(ui, state);
+    let failed = result.is_err();
+    report(ui, "mute", state, result);
+    if failed {
+        return;
+    }
+    state.settings.muted = !state.settings.muted;
+    ui.set_muted(state.settings.muted);
+    persist_settings(ui, state);
+    sync_if_open(settings_ui, state);
+}
+
+fn toggle_always_on_top(
+    ui: &MainWindow,
+    settings_ui: &RefCell<Option<SettingsWindow>>,
+    state: &mut State,
+) {
+    let result = cancel_ui(ui, state);
+    let failed = result.is_err();
+    report(ui, "always-on-top", state, result);
+    if failed {
+        return;
+    }
+    let next = !state.settings.always_on_top;
+    if let Err(error) = platform::set_always_on_top(next) {
+        ui.set_notice(error.into());
+        return;
+    }
+    state.settings.always_on_top = next;
+    ui.set_pinned(next);
+    persist_settings(ui, state);
+    sync_if_open(settings_ui, state);
+}
+
+fn create_settings_window(
+    main_weak: slint::Weak<MainWindow>,
+    settings_ui: Rc<RefCell<Option<SettingsWindow>>>,
+    state: Rc<RefCell<State>>,
+    repeat: Rc<slint::Timer>,
+) -> Result<SettingsWindow, slint::PlatformError> {
+    let win = SettingsWindow::new()?;
+    sync_settings_window(&win, &state.borrow());
+
+    win.on_layout_selected({
+        let main_weak = main_weak.clone();
+        let settings_ui = settings_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move |index| {
+            let Some(id) = usize::try_from(index)
+                .ok()
+                .and_then(|i| config::LAYOUT_IDS.get(i))
+            else {
+                return;
+            };
+            timer.stop();
+            if let Some(ui) = main_weak.upgrade() {
+                select_layout(&ui, &settings_ui, &mut state.borrow_mut(), id);
+            }
+        }
+    });
+    win.on_form_factor_selected({
+        let main_weak = main_weak.clone();
+        let settings_ui = settings_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move |index| {
+            let Some(id) = usize::try_from(index)
+                .ok()
+                .and_then(|i| config::FORM_FACTOR_IDS.get(i))
+            else {
+                return;
+            };
+            timer.stop();
+            if let Some(ui) = main_weak.upgrade() {
+                select_form_factor(&ui, &settings_ui, &mut state.borrow_mut(), id);
+            }
+        }
+    });
+    win.on_theme_selected({
+        let main_weak = main_weak.clone();
+        let settings_ui = settings_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move |index| {
+            let id = match index {
+                0 => "neutral",
+                1 => "fluent",
+                _ => return,
+            };
+            timer.stop();
+            if let Some(ui) = main_weak.upgrade() {
+                select_theme(&ui, &settings_ui, &mut state.borrow_mut(), id);
+            }
+        }
+    });
+    win.on_opacity_changed({
+        let main_weak = main_weak.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move |value| {
+            timer.stop();
+            let Some(ui) = main_weak.upgrade() else {
+                return;
+            };
+            let mut state = state.borrow_mut();
+            let clamped = (value as f64).clamp(0.3, 1.0);
+            if let Err(error) = platform::set_opacity(clamped) {
+                ui.set_notice(error.into());
+                return;
+            }
+            state.settings.opacity = clamped;
+        }
+    });
+    win.on_opacity_committed({
+        let main_weak = main_weak.clone();
+        let state = state.clone();
+        move |value| {
+            let Some(ui) = main_weak.upgrade() else {
+                return;
+            };
+            let mut state = state.borrow_mut();
+            let clamped = (value as f64).clamp(0.3, 1.0);
+            if let Err(error) = platform::set_opacity(clamped) {
+                ui.set_notice(error.into());
+                return;
+            }
+            state.settings.opacity = clamped;
+            persist_settings(&ui, &mut state);
+        }
+    });
+    win.on_volume_changed({
+        let state = state.clone();
+        let timer = repeat.clone();
+        move |value| {
+            timer.stop();
+            state.borrow_mut().settings.volume = (value as f64).clamp(0.0, 1.0);
+        }
+    });
+    win.on_volume_committed({
+        let main_weak = main_weak.clone();
+        let state = state.clone();
+        move |value| {
+            let Some(ui) = main_weak.upgrade() else {
+                return;
+            };
+            let mut state = state.borrow_mut();
+            state.settings.volume = (value as f64).clamp(0.0, 1.0);
+            persist_settings(&ui, &mut state);
+        }
+    });
+    win.on_toggle_mute({
+        let main_weak = main_weak.clone();
+        let settings_ui = settings_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move || {
+            timer.stop();
+            if let Some(ui) = main_weak.upgrade() {
+                toggle_mute(&ui, &settings_ui, &mut state.borrow_mut());
+            }
+        }
+    });
+    win.on_toggle_always_on_top({
+        let main_weak = main_weak.clone();
+        let settings_ui = settings_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move || {
+            timer.stop();
+            if let Some(ui) = main_weak.upgrade() {
+                toggle_always_on_top(&ui, &settings_ui, &mut state.borrow_mut());
+            }
+        }
+    });
+    win.on_resize_requested({
+        let main_weak = main_weak.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move |factor| {
+            timer.stop();
+            let Some(ui) = main_weak.upgrade() else {
+                return;
+            };
+            let mut state = state.borrow_mut();
+            let result = cancel_ui(&ui, &mut state);
+            let failed = result.is_err();
+            report(&ui, "resize", &state, result);
+            if failed {
+                return;
+            }
+            if state.collapsed {
+                state.collapsed = false;
+                ui.set_collapsed(false);
+                let _ = platform::set_collapsed(false, state.expanded_height);
+            }
+            if let Err(error) = platform::resize_by(factor as f64) {
+                ui.set_notice(error.into());
+                return;
+            }
+            persist_settings(&ui, &mut state);
+        }
+    });
+    win.on_reset_geometry_requested({
+        let main_weak = main_weak.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move || {
+            timer.stop();
+            let Some(ui) = main_weak.upgrade() else {
+                return;
+            };
+            let mut state = state.borrow_mut();
+            let result = cancel_ui(&ui, &mut state);
+            let failed = result.is_err();
+            report(&ui, "reset-geometry", &state, result);
+            if failed {
+                return;
+            }
+            state.collapsed = false;
+            ui.set_collapsed(false);
+            if let Err(error) = platform::reset_geometry() {
+                ui.set_notice(error.into());
+                return;
+            }
+            persist_settings(&ui, &mut state);
+        }
+    });
+    win.on_reset_defaults_requested({
+        let main_weak = main_weak.clone();
+        let settings_ui = settings_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move || {
+            timer.stop();
+            let Some(ui) = main_weak.upgrade() else {
+                return;
+            };
+            let mut state = state.borrow_mut();
+            let result = cancel_ui(&ui, &mut state);
+            let failed = result.is_err();
+            report(&ui, "reset-defaults", &state, result);
+            if failed {
+                return;
+            }
+            let defaults = Settings::default();
+            let (keymap, _) = config::load_keymap(&state.root, &defaults.layout);
+            let (form_factor, _) = config::load_form_factor(&state.root, &defaults.form_factor);
+            let (theme, _) = config::load_theme(&state.root, &defaults.theme);
+            state.collapsed = false;
+            state.expanded_height = defaults.geometry.height;
+            state.settings = defaults.clone();
+            state.keymap = keymap;
+            state.form_factor = form_factor;
+            state.theme = theme;
+            ui.set_collapsed(false);
+            ui.set_muted(defaults.muted);
+            ui.set_pinned(defaults.always_on_top);
+            apply_theme(&ui, &state.theme);
+            platform::apply_settings(&defaults);
+            let _ = platform::set_opacity(defaults.opacity);
+            let _ = platform::set_always_on_top(defaults.always_on_top);
+            let _ = platform::reset_geometry();
+            rebuild_board(&ui, &mut state);
+            persist_settings(&ui, &mut state);
+            sync_if_open(&settings_ui, &state);
+        }
+    });
+    win.window()
+        .on_close_requested(|| slint::CloseRequestResponse::HideWindow);
+
+    Ok(win)
+}
+
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     platform::initialize()?;
     let ui = MainWindow::new()?;
-    let (store, mut settings, notice) = match config::settings_path() {
+    let (store, mut settings, notice, settings_path_display) = match config::settings_path() {
         Ok(path) => {
+            let display = path.display().to_string();
             let (store, settings, notice) = Store::load(path);
-            (Some(store), settings, notice)
+            (Some(store), settings, notice, display)
         }
-        Err(error) => (None, Settings::default(), Some(error)),
+        Err(error) => (None, Settings::default(), Some(error), "Unavailable".into()),
     };
     // Until System Tray / Menu Bar exists, always launch pinned on top so an
     // Accessory/non-activating keyboard cannot start hidden behind other windows.
@@ -255,9 +629,18 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     ui.set_muted(settings.muted);
     ui.set_pinned(settings.always_on_top);
     platform::apply_settings(&settings);
-    let mut initial = State::new(settings, store, root, form_factor, keymap);
+    let mut initial = State::new(
+        settings,
+        store,
+        root,
+        settings_path_display,
+        form_factor,
+        keymap,
+        theme,
+    );
     rebuild_board(&ui, &mut initial);
     let state = Rc::new(RefCell::new(initial));
+    let settings_ui: Rc<RefCell<Option<SettingsWindow>>> = Rc::new(RefCell::new(None));
     let repeat = Rc::new(slint::Timer::default());
 
     ui.on_key_pressed({
@@ -338,6 +721,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
     ui.on_cycle_layout({
         let weak = ui.as_weak();
+        let settings_ui = settings_ui.clone();
         let state = state.clone();
         let timer = repeat.clone();
         move || {
@@ -346,24 +730,13 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 return;
             };
             let mut state = state.borrow_mut();
-            let result = cancel_ui(&ui, &mut state);
-            let failed = result.is_err();
-            report(&ui, "layout", &state, result);
-            if failed {
-                return;
-            }
             let next = next_id(&config::LAYOUT_IDS, &state.keymap.id);
-            let (keymap, notice) = config::load_keymap(&state.root, next);
-            state.keymap = keymap;
-            rebuild_board(&ui, &mut state);
-            persist_settings(&ui, &mut state);
-            if let Some(notice) = notice {
-                ui.set_notice(notice.into());
-            }
+            select_layout(&ui, &settings_ui, &mut state, next);
         }
     });
     ui.on_cycle_form_factor({
         let weak = ui.as_weak();
+        let settings_ui = settings_ui.clone();
         let state = state.clone();
         let timer = repeat.clone();
         move || {
@@ -372,25 +745,13 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 return;
             };
             let mut state = state.borrow_mut();
-            let result = cancel_ui(&ui, &mut state);
-            let failed = result.is_err();
-            report(&ui, "form-factor", &state, result);
-            if failed {
-                return;
-            }
             let next = next_id(&config::FORM_FACTOR_IDS, &state.form_factor.id);
-            let (form_factor, notice) = config::load_form_factor(&state.root, next);
-            layout::reset_fn_for_form_factor(&form_factor, &mut state.fn_active);
-            state.form_factor = form_factor;
-            rebuild_board(&ui, &mut state);
-            persist_settings(&ui, &mut state);
-            if let Some(notice) = notice {
-                ui.set_notice(notice.into());
-            }
+            select_form_factor(&ui, &settings_ui, &mut state, next);
         }
     });
     ui.on_toggle_theme({
         let weak = ui.as_weak();
+        let settings_ui = settings_ui.clone();
         let state = state.clone();
         let timer = repeat.clone();
         move || {
@@ -399,71 +760,36 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 return;
             };
             let mut state = state.borrow_mut();
-            let result = cancel_ui(&ui, &mut state);
-            let failed = result.is_err();
-            report(&ui, "theme", &state, result);
-            if failed {
-                return;
-            }
             let next = if state.settings.theme == "fluent" {
                 "neutral"
             } else {
                 "fluent"
             };
-            let (theme, notice) = config::load_theme(&state.root, next);
-            apply_theme(&ui, &theme);
-            state.settings.theme = theme.id;
-            persist_settings(&ui, &mut state);
-            if let Some(notice) = notice {
-                ui.set_notice(notice.into());
-            }
+            select_theme(&ui, &settings_ui, &mut state, next);
         }
     });
     ui.on_toggle_mute({
         let weak = ui.as_weak();
+        let settings_ui = settings_ui.clone();
         let state = state.clone();
         let timer = repeat.clone();
         move || {
             timer.stop();
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
-            let mut state = state.borrow_mut();
-            let result = cancel_ui(&ui, &mut state);
-            let failed = result.is_err();
-            report(&ui, "mute", &state, result);
-            if failed {
-                return;
+            if let Some(ui) = weak.upgrade() {
+                toggle_mute(&ui, &settings_ui, &mut state.borrow_mut());
             }
-            state.settings.muted = !state.settings.muted;
-            ui.set_muted(state.settings.muted);
-            persist_settings(&ui, &mut state);
         }
     });
     ui.on_toggle_always_on_top({
         let weak = ui.as_weak();
+        let settings_ui = settings_ui.clone();
         let state = state.clone();
         let timer = repeat.clone();
         move || {
             timer.stop();
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
-            let mut state = state.borrow_mut();
-            let result = cancel_ui(&ui, &mut state);
-            let failed = result.is_err();
-            report(&ui, "always-on-top", &state, result);
-            if failed {
-                return;
+            if let Some(ui) = weak.upgrade() {
+                toggle_always_on_top(&ui, &settings_ui, &mut state.borrow_mut());
             }
-            let next = !state.settings.always_on_top;
-            if let Err(error) = platform::set_always_on_top(next) {
-                ui.set_notice(error.into());
-                return;
-            }
-            state.settings.always_on_top = next;
-            ui.set_pinned(next);
-            persist_settings(&ui, &mut state);
         }
     });
     ui.on_toggle_collapse({
@@ -507,9 +833,33 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
     ui.on_open_settings({
         let weak = ui.as_weak();
+        let settings_ui = settings_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
         move || {
-            if let Some(ui) = weak.upgrade() {
-                ui.set_notice("Settings window coming in Stage 3.".into());
+            timer.stop();
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            if settings_ui.borrow().is_none() {
+                match create_settings_window(
+                    weak.clone(),
+                    settings_ui.clone(),
+                    state.clone(),
+                    timer.clone(),
+                ) {
+                    Ok(win) => *settings_ui.borrow_mut() = Some(win),
+                    Err(error) => {
+                        ui.set_notice(format!("Cannot open Settings: {error}").into());
+                        return;
+                    }
+                }
+            }
+            if let Some(win) = settings_ui.borrow().as_ref() {
+                sync_settings_window(win, &state.borrow());
+                if let Err(error) = win.show() {
+                    ui.set_notice(format!("Cannot show Settings: {error}").into());
+                }
             }
         }
     });
@@ -523,6 +873,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
     ui.on_quit_requested({
         let weak = ui.as_weak();
+        let settings_ui = settings_ui.clone();
         let state = state.clone();
         let timer = repeat.clone();
         move || {
@@ -539,12 +890,16 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 state.cancel()
             };
             if result.is_ok() {
+                if let Some(win) = settings_ui.borrow().as_ref() {
+                    let _ = win.hide();
+                }
                 platform::quit();
             }
         }
     });
     ui.window().on_close_requested({
         let weak = ui.as_weak();
+        let settings_ui = settings_ui.clone();
         let state = state.clone();
         let timer = repeat.clone();
         move || {
@@ -561,6 +916,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 state.cancel()
             };
             if result.is_ok() {
+                if let Some(win) = settings_ui.borrow().as_ref() {
+                    let _ = win.hide();
+                }
                 platform::quit();
                 slint::CloseRequestResponse::HideWindow
             } else {

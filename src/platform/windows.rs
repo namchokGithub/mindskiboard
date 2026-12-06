@@ -285,6 +285,16 @@ pub fn set_collapsed(collapsed: bool, expanded_height: f64) -> Result<(), String
     }
     result
 }
+pub fn resize_by(factor: f64) -> Result<(), String> {
+    let mut desired = geometry().ok_or("Native window is not ready")?;
+    desired.width = (desired.width * factor).clamp(MIN_WIDTH, MAX_WIDTH);
+    desired.height = (desired.height * factor).clamp(MIN_HEIGHT, MAX_HEIGHT);
+    apply_geometry(HANDLE.get(), desired)
+}
+pub fn reset_geometry() -> Result<(), String> {
+    COLLAPSED.set(false);
+    apply_geometry(HANDLE.get(), Geometry::default())
+}
 pub fn set_opacity(value: f64) -> Result<(), String> {
     let hwnd = HANDLE.get();
     if hwnd.is_null() {

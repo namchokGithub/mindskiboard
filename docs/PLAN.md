@@ -363,6 +363,13 @@ Files: `assets/themes/*.json`, `ui/keyboard.slint`, `src/audio.rs`, approved sou
       (480×220 min, 820×310 default), native always-on-top & top-anchored
       collapse/expand, and automatic settings persistence. Runtime/UI visual
       verification remains user-only. Next redesign stage: Stage 3 (Settings Window).
+- [x] Redesign Stage 3 (Separate Settings Window): added `ui/settings.slint`
+      with 8 sections (General, Keyboard, Languages, Appearance, Sound, Shortcuts,
+      Window, About), real-time two-way sync with `MainWindow`, live opacity &
+      window scale/reset controls, Reset to Defaults, auto-save, and multi-window
+      macOS AppKit host support (`src/platform/macos/host.rs`). Runtime/UI
+      verification remains user-only. Quick Settings popover and System Tray /
+      Menu Bar remain deferred.
 - [ ] Implement Liquid Glass and Mechanical appearances; measure animation/
       transparency costs before enabling native effects.
 - [ ] Locate and audit Jamozy assets and notices before import; pick a decoder/

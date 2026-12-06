@@ -7,8 +7,8 @@ mod windows;
 pub use macos::{NativeInput, apply_settings, geometry, initialize, quit};
 #[cfg(target_os = "windows")]
 pub use windows::{
-    NativeInput, apply_settings, configure_window, geometry, initialize, quit, set_always_on_top,
-    set_collapsed, set_opacity,
+    NativeInput, apply_settings, configure_window, geometry, initialize, quit, reset_geometry,
+    resize_by, set_always_on_top, set_collapsed, set_opacity,
 };
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -21,10 +21,8 @@ pub fn configure_window(ui: &crate::MainWindow) -> Result<(), Box<dyn std::error
 }
 
 #[cfg(target_os = "macos")]
-#[allow(dead_code)]
 pub const OS_NAME: &str = "macOS";
 #[cfg(target_os = "windows")]
-#[allow(dead_code)]
 pub const OS_NAME: &str = "Windows";
 
 pub fn key_label(action: crate::config::Action, label: &str) -> &str {
@@ -42,7 +40,6 @@ pub fn key_label(action: crate::config::Action, label: &str) -> &str {
     label
 }
 
-#[allow(dead_code)]
 pub fn input_source_hint(keymap: &crate::config::Keymap) -> &str {
     #[cfg(target_os = "windows")]
     return match keymap.id.as_str() {
@@ -58,9 +55,18 @@ pub fn input_source_hint(keymap: &crate::config::Keymap) -> &str {
 }
 
 #[cfg(target_os = "macos")]
-#[allow(dead_code)]
 pub fn set_opacity(value: f64) -> Result<(), String> {
     macos::set_opacity(value);
+    Ok(())
+}
+#[cfg(target_os = "macos")]
+pub fn resize_by(factor: f64) -> Result<(), String> {
+    macos::resize_by(factor);
+    Ok(())
+}
+#[cfg(target_os = "macos")]
+pub fn reset_geometry() -> Result<(), String> {
+    macos::reset_geometry();
     Ok(())
 }
 #[cfg(target_os = "macos")]
