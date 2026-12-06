@@ -1,4 +1,5 @@
 use super::*;
+use crate::keyboard::Key;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -28,6 +29,7 @@ fn settings_reject_versions_unknown_fields_and_bad_ranges() {
         ("opacity", serde_json::json!(0.1)),
         ("volume", serde_json::json!(1.1)),
         ("layout", serde_json::json!("../english")),
+        ("form_factor", serde_json::json!("split")),
         ("unexpected", serde_json::json!(true)),
     ] {
         let mut json = defaults.clone();
@@ -49,31 +51,85 @@ fn settings_reject_versions_unknown_fields_and_bad_ranges() {
 }
 
 #[test]
-fn embedded_layouts_and_theme_are_valid_and_cover_physical_keys() {
-    let layouts = built_in_layouts().unwrap();
-    assert_eq!(layouts.len(), 5);
-    for layout in layouts {
-        assert!(
-            layout
-                .rows
-                .iter()
-                .flatten()
-                .any(|key| key.action == Action::Key { key: Key::A })
-        );
-        assert!(
-            layout
-                .rows
-                .iter()
-                .flatten()
-                .any(|key| key.action == Action::Key { key: Key::Escape })
-        );
-        let mut invalid = layout.clone();
-        invalid.rows[0][0].width = 0.0;
-        assert!(invalid.validate().is_err());
-        let mut invalid = layout.clone();
-        invalid.rows[0][1].id = invalid.rows[0][0].id.clone();
-        assert!(invalid.validate().is_err());
+fn legacy_v1_settings_without_form_factor_defaults_to_compact() {
+    let legacy = br#"{
+        "version": 1,
+        "layout": "thai",
+        "theme": "fluent",
+        "geometry": { "x": 100.0, "y": 100.0, "width": 960.0, "height": 540.0 },
+        "opacity": 0.9,
+        "volume": 0.5
+    }"#;
+    let settings = parse::<Settings>(legacy).unwrap();
+    assert_eq!(settings.form_factor, "compact");
+    assert_eq!(settings.layout, "thai");
+    assert_eq!(settings.theme, "fluent");
+}
+
+#[test]
+fn embedded_keymaps_and_form_factors_are_valid() {
+    let keymaps = built_in_keymaps().unwrap();
+    assert_eq!(keymaps.len(), 5);
+    let printable = [
+        Key::Backquote,
+        Key::Digit1,
+        Key::Digit2,
+        Key::Digit3,
+        Key::Digit4,
+        Key::Digit5,
+        Key::Digit6,
+        Key::Digit7,
+        Key::Digit8,
+        Key::Digit9,
+        Key::Digit0,
+        Key::Minus,
+        Key::Equal,
+        Key::Q,
+        Key::W,
+        Key::E,
+        Key::R,
+        Key::T,
+        Key::Y,
+        Key::U,
+        Key::I,
+        Key::O,
+        Key::P,
+        Key::LeftBracket,
+        Key::RightBracket,
+        Key::Backslash,
+        Key::A,
+        Key::S,
+        Key::D,
+        Key::F,
+        Key::G,
+        Key::H,
+        Key::J,
+        Key::K,
+        Key::L,
+        Key::Semicolon,
+        Key::Quote,
+        Key::Z,
+        Key::X,
+        Key::C,
+        Key::V,
+        Key::B,
+        Key::N,
+        Key::M,
+        Key::Comma,
+        Key::Period,
+        Key::Slash,
+    ];
+    for keymap in keymaps {
+        for key in printable {
+            assert!(
+                keymap.keys.contains_key(&key),
+                "keymap {} missing {:?}",
+                keymap.id,
+                key
+            );
+        }
     }
+    assert_eq!(built_in_form_factors().unwrap().len(), 3);
     assert!(parse::<Action>(br#"{"type":"execute","command":"echo nope"}"#).is_err());
     assert!(parse::<Action>(br#"{"type":"key","key":"unknown"}"#).is_err());
     assert!(built_in_theme().is_ok());
@@ -126,10 +182,17 @@ fn unavailable_file_and_bad_override_are_recoverable() {
     let dir = scratch.0.join("layouts");
     std::fs::create_dir(&dir).unwrap();
     std::fs::write(dir.join("english.json"), b"{}").unwrap();
-    let (layout, notice) = load_layout(&scratch.0, "english");
-    assert_eq!(layout.id, "english");
+    let (keymap, notice) = load_keymap(&scratch.0, "english");
+    assert_eq!(keymap.id, "english");
     assert!(notice.is_some());
     assert_eq!(std::fs::read(dir.join("english.json")).unwrap(), b"{}");
+    let ff_dir = scratch.0.join("form_factors");
+    std::fs::create_dir(&ff_dir).unwrap();
+    std::fs::write(ff_dir.join("compact.json"), b"{}").unwrap();
+    let (ff, notice) = load_form_factor(&scratch.0, "compact");
+    assert_eq!(ff.id, "compact");
+    assert!(notice.is_some());
+    assert_eq!(std::fs::read(ff_dir.join("compact.json")).unwrap(), b"{}");
 }
 
 #[test]

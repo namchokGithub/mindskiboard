@@ -1,19 +1,22 @@
-use crate::config::{self, Action, Layout, Modifier, Settings, Store};
+use crate::config::{self, Action, FormFactor, Keymap, Modifier, Settings, Store};
 use crate::keyboard::{Input, InputError, Key, KeyEvent, Keyboard};
+use crate::layout;
 use crate::platform::{self, NativeInput};
-use crate::{KeyItem, KeyRow, MainWindow};
+use crate::{KeyItem, MainWindow};
 use slint::ComponentHandle;
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-#[derive(Default)]
 struct State {
     keyboard: Keyboard,
     settings: Settings,
     store: Option<Store>,
     root: PathBuf,
+    form_factor: FormFactor,
+    keymap: Keymap,
+    fn_active: bool,
     actions: Vec<Action>,
     input: TimedInput,
     clicks: u64,
@@ -27,8 +30,36 @@ struct State {
 }
 
 impl State {
+    fn new(
+        settings: Settings,
+        store: Option<Store>,
+        root: PathBuf,
+        form_factor: FormFactor,
+        keymap: Keymap,
+    ) -> Self {
+        Self {
+            keyboard: Keyboard::default(),
+            settings,
+            store,
+            root,
+            form_factor,
+            keymap,
+            fn_active: false,
+            actions: Vec::new(),
+            input: TimedInput::default(),
+            clicks: 0,
+            attempts: 0,
+            posted: 0,
+            errors: 0,
+            elapsed: Duration::ZERO,
+            focus_time: Duration::ZERO,
+            post_time: Duration::ZERO,
+            repeat: None,
+        }
+    }
     fn cancel(&mut self) -> Result<(), InputError> {
         self.repeat = None;
+        self.fn_active = false;
         self.keyboard.cancel(&mut self.input)
     }
     fn stroke(&mut self, key: Key, target: Option<u64>) -> Result<u64, InputError> {
@@ -76,6 +107,15 @@ impl Input for TimedInput {
     }
 }
 
+fn cancel_ui(ui: &MainWindow, state: &mut State) -> Result<(), InputError> {
+    let was_fn = state.fn_active;
+    let result = state.cancel();
+    if was_fn {
+        rebuild_board(ui, state);
+    }
+    result
+}
+
 fn log_error(context: &str, state: &State, error: &InputError) {
     crate::log::error(&format!(
         "{context} {error:?} clicks={} attempts={} posted={} errors={}",
@@ -92,6 +132,7 @@ fn report(ui: &MainWindow, context: &str, state: &State, result: Result<(), Inpu
     ui.set_control_active(modifiers.control);
     ui.set_alt_active(modifiers.alt);
     ui.set_meta_active(modifiers.meta);
+    ui.set_fn_active(state.fn_active);
     ui.set_diagnostics(format!(
         "Clicks {} | Attempts {} | Posted {} | Errors {}\nLast: focus {:.1} ms | post {:.1} ms | total {:.1} ms",
         state.clicks, state.attempts, state.posted, state.errors,
@@ -105,60 +146,67 @@ fn report(ui: &MainWindow, context: &str, state: &State, result: Result<(), Inpu
     });
 }
 
-fn set_layout(ui: &MainWindow, state: &mut State, layout: Layout) {
+fn rebuild_board(ui: &MainWindow, state: &mut State) {
     state.actions.clear();
-    let source_hint = platform::input_source_hint(&layout).to_owned();
-    let rows: Vec<_> = layout
-        .rows
+    let board = layout::resolve_board(
+        &state.form_factor,
+        &state.keymap,
+        state.fn_active,
+        |action, label| platform::key_label(action, label).to_owned(),
+    );
+    let keys: Vec<_> = board
+        .keys
         .into_iter()
-        .map(|row| {
-            let keys: Vec<_> = row
-                .into_iter()
-                .map(|key| {
-                    let id = state.actions.len() as i32;
-                    state.actions.push(key.action);
-                    let modifier = match key.action {
-                        Action::ToggleModifier {
-                            modifier: Modifier::Shift,
-                        } => 1,
-                        Action::ToggleModifier {
-                            modifier: Modifier::Control,
-                        } => 2,
-                        Action::ToggleModifier {
-                            modifier: Modifier::Alt,
-                        } => 3,
-                        Action::ToggleModifier {
-                            modifier: Modifier::Meta,
-                        } => 4,
-                        _ => 0,
-                    };
-                    let label = platform::key_label(key.action, &key.label);
-                    let shifted_label = platform::key_label(key.action, &key.shifted_label);
-                    KeyItem {
-                        id,
-                        label: label.into(),
-                        shifted_label: shifted_label.into(),
-                        units: key.width,
-                        modifier,
-                    }
-                })
-                .collect();
-            KeyRow {
-                keys: Rc::new(slint::VecModel::from(keys)).into(),
+        .map(|key| {
+            let id = state.actions.len() as i32;
+            state.actions.push(key.action);
+            let modifier = match key.action {
+                Action::ToggleModifier {
+                    modifier: Modifier::Shift,
+                } => 1,
+                Action::ToggleModifier {
+                    modifier: Modifier::Control,
+                } => 2,
+                Action::ToggleModifier {
+                    modifier: Modifier::Alt,
+                } => 3,
+                Action::ToggleModifier {
+                    modifier: Modifier::Meta,
+                } => 4,
+                _ => 0,
+            };
+            KeyItem {
+                id,
+                x: key.x,
+                y: key.y,
+                w: key.w,
+                h: key.h,
+                primary: key.primary.into(),
+                secondary: key.secondary.into(),
+                dual: key.dual,
+                modifier,
+                is_fn: key.action == Action::ToggleFn,
             }
         })
         .collect();
-    ui.set_rows(Rc::new(slint::VecModel::from(rows)).into());
+    ui.set_board_cols(board.cols);
+    ui.set_board_rows(board.rows);
+    ui.set_keys(Rc::new(slint::VecModel::from(keys)).into());
+    ui.set_current_form_factor(state.form_factor.id.clone().into());
+    ui.set_fn_active(state.fn_active);
+    let source_hint = platform::input_source_hint(&state.keymap);
     ui.set_source_hint(
         format!(
-            "{} · Select {} in {}; layout buttons change labels only.",
-            layout.name,
+            "{} · {} · Select {} in {}; layout buttons change labels only.",
+            state.keymap.name,
+            state.form_factor.name,
             source_hint,
             platform::OS_NAME
         )
         .into(),
     );
-    state.settings.layout = layout.id;
+    state.settings.layout = state.keymap.id.clone();
+    state.settings.form_factor = state.form_factor.id.clone();
 }
 fn color(hex: &str) -> slint::Color {
     let value = u32::from_str_radix(&hex[1..], 16).expect("validated theme color");
@@ -188,9 +236,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         .ok()
         .and_then(|path| path.parent().map(|path| path.to_path_buf()))
         .unwrap_or_default();
-    let (layout, layout_notice) = config::load_layout(&root, &settings.layout);
+    let (keymap, layout_notice) = config::load_keymap(&root, &settings.layout);
+    let (form_factor, form_factor_notice) = config::load_form_factor(&root, &settings.form_factor);
     let (theme, theme_notice) = config::load_theme(&root, &settings.theme);
-    let notices: Vec<_> = [notice, layout_notice, theme_notice]
+    let notices: Vec<_> = [notice, layout_notice, form_factor_notice, theme_notice]
         .into_iter()
         .flatten()
         .collect();
@@ -203,13 +252,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     ui.set_opacity_value(settings.opacity as f32);
     ui.set_volume_value(settings.volume as f32);
     platform::apply_settings(&settings);
-    let mut initial = State {
-        settings,
-        store,
-        root,
-        ..State::default()
-    };
-    set_layout(&ui, &mut initial, layout);
+    let mut initial = State::new(settings, store, root, form_factor, keymap);
+    rebuild_board(&ui, &mut initial);
     let state = Rc::new(RefCell::new(initial));
     let repeat = Rc::new(slint::Timer::default());
     let hide_timer = Rc::new(slint::Timer::default());
@@ -237,6 +281,12 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 Action::ToggleModifier { modifier } => {
                     state_mut.keyboard.toggle_modifier(modifier);
                     report(&ui, "modifier", &state_mut, Ok(()));
+                    return;
+                }
+                Action::ToggleFn => {
+                    state_mut.fn_active = !state_mut.fn_active;
+                    rebuild_board(&ui, &mut state_mut);
+                    report(&ui, "fn", &state_mut, Ok(()));
                     return;
                 }
             };
@@ -304,12 +354,47 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 if failed {
                     return;
                 }
-                let (layout, notice) = config::load_layout(&state.root, id);
-                set_layout(&ui, &mut state, layout);
+                let (keymap, notice) = config::load_keymap(&state.root, id);
+                state.keymap = keymap;
+                rebuild_board(&ui, &mut state);
                 ui.set_status(
                     notice
                         .unwrap_or_else(|| {
                             format!("Labels changed. Select the matching {} input source before typing.", platform::OS_NAME)
+                        })
+                        .into(),
+                );
+            }
+        }
+    });
+    ui.on_form_factor_selected({
+        let weak = ui.as_weak();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move |index| {
+            let Some(id) = usize::try_from(index)
+                .ok()
+                .and_then(|index| config::FORM_FACTOR_IDS.get(index))
+            else {
+                return;
+            };
+            timer.stop();
+            let mut state = state.borrow_mut();
+            let result = state.cancel();
+            if let Some(ui) = weak.upgrade() {
+                let failed = result.is_err();
+                report(&ui, "form-factor", &state, result);
+                if failed {
+                    return;
+                }
+                let (form_factor, notice) = config::load_form_factor(&state.root, id);
+                layout::reset_fn_for_form_factor(&form_factor, &mut state.fn_active);
+                state.form_factor = form_factor;
+                rebuild_board(&ui, &mut state);
+                ui.set_status(
+                    notice
+                        .unwrap_or_else(|| {
+                            "Keyboard size changed. Click Save to keep it for next launch.".into()
                         })
                         .into(),
                 );
@@ -328,8 +413,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             };
             timer.stop();
             let mut state = state.borrow_mut();
-            let result = state.cancel();
             if let Some(ui) = weak.upgrade() {
+                let result = cancel_ui(&ui, &mut state);
                 let failed = result.is_err();
                 report(&ui, "theme", &state, result);
                 if failed {
@@ -355,9 +440,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         move |value| {
             timer.stop();
             let mut state = state.borrow_mut();
-            let result = state.cancel();
             state.settings.opacity = (value as f64).clamp(0.3, 1.0);
             if let Some(ui) = weak.upgrade() {
+                let result = cancel_ui(&ui, &mut state);
                 report(&ui, "opacity", &state, result);
                 if let Err(error) = platform::set_opacity(state.settings.opacity) {
                     ui.set_status(error.into());
@@ -372,9 +457,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         move |value| {
             timer.stop();
             let mut state = state.borrow_mut();
-            let result = state.cancel();
             state.settings.volume = (value as f64).clamp(0.0, 1.0);
             if let Some(ui) = weak.upgrade() {
+                let result = cancel_ui(&ui, &mut state);
                 report(&ui, "volume", &state, result);
             }
         }
@@ -386,8 +471,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         move |factor| {
             timer.stop();
             let mut state = state.borrow_mut();
-            let result = state.cancel();
             if let Some(ui) = weak.upgrade() {
+                let result = cancel_ui(&ui, &mut state);
                 let failed = result.is_err();
                 report(&ui, "resize", &state, result);
                 if !failed && let Err(error) = platform::resize(factor as f64) {
@@ -403,8 +488,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         move || {
             timer.stop();
             let mut state = state.borrow_mut();
-            let result = state.cancel();
             if let Some(ui) = weak.upgrade() {
+                let result = cancel_ui(&ui, &mut state);
                 let failed = result.is_err();
                 report(&ui, "save", &state, result);
                 if failed {
@@ -435,8 +520,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         move || {
             timer.stop();
             let mut state = state.borrow_mut();
-            let result = state.cancel();
             if let Some(ui) = weak.upgrade() {
+                let result = cancel_ui(&ui, &mut state);
                 report(&ui, "release", &state, result);
             }
         }
@@ -449,8 +534,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         move || {
             timer.stop();
             let mut state = state.borrow_mut();
-            let result = state.cancel();
             if let Some(ui) = weak.upgrade() {
+                let result = cancel_ui(&ui, &mut state);
                 let failed = result.is_err();
                 report(&ui, "hide", &state, result);
                 if failed {

@@ -346,6 +346,15 @@ Files: `assets/themes/*.json`, `ui/keyboard.slint`, `src/audio.rs`, approved sou
       macOS, persisted through the existing Save control. Light surfaces, thin
       key borders and pressed/modifier accent use existing JSON tokens. No schema
       changes, native blur or animation. Runtime/UI validation remains user-only.
+- [x] Redesign Stage 1 (Proportional Keyboard Layout Engine): separated 3 ANSI
+      form factors (`compact` 16u×5u, `extended` 18.25u×6.25u, `full` 22.5u×6.25u)
+      from 5 language keymaps (`primary`/`secondary` labels), added Rust
+      coordinate engine (`src/layout.rs`) with 2D non-overlap validation and
+      `Fn` layer, extended `Key` enum for full 104-key ANSI coverage, and added
+      theme-independent `KeyCap` (`ui/keyboard.slint`). Verified with 29 unit
+      tests, `cargo fmt`, and `cargo clippy -D warnings`. Runtime/UI visual
+      verification remains user-only. Next redesign stages: Stage 2 (Main
+      Window) and Stage 3 (Settings Window).
 - [ ] Implement Liquid Glass and Mechanical appearances; measure animation/
       transparency costs before enabling native effects.
 - [ ] Locate and audit Jamozy assets and notices before import; pick a decoder/

@@ -31,7 +31,7 @@ pub fn key_label(action: crate::config::Action, label: &str) -> &str {
         crate::config::Action::ToggleModifier {
             modifier: crate::keyboard::Modifier::Meta
         }
-    ) && label == "Cmd"
+    ) && (label == "Cmd" || label == "⌘")
     {
         return "Win";
     }
@@ -39,18 +39,18 @@ pub fn key_label(action: crate::config::Action, label: &str) -> &str {
     label
 }
 
-pub fn input_source_hint(layout: &crate::config::Layout) -> &str {
+pub fn input_source_hint(keymap: &crate::config::Keymap) -> &str {
     #[cfg(target_os = "windows")]
-    return match layout.id.as_str() {
+    return match keymap.id.as_str() {
         "english" => "English (US)",
         "thai" => "Thai Kedmanee",
         "korean" => "Korean Microsoft IME, 2-Set (unverified)",
         "japanese" => "Japanese Microsoft IME, Romaji (unverified)",
         "chinese" => "Chinese Microsoft Pinyin (unverified)",
-        _ => &layout.input_source,
+        _ => &keymap.input_source,
     };
     #[cfg(target_os = "macos")]
-    &layout.input_source
+    &keymap.input_source
 }
 
 #[cfg(target_os = "macos")]

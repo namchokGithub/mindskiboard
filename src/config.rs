@@ -1,7 +1,7 @@
 //! Versioned data only: JSON cannot execute commands or inject arbitrary keycodes.
-use crate::keyboard::Key;
+pub use crate::keyboard::Modifier;
+pub use crate::layout::{Action, FORM_FACTOR_IDS, FormFactor, Keymap, built_in_form_factors};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -24,21 +24,21 @@ pub fn parse<T: DeserializeOwned + Validate>(bytes: &[u8]) -> Result<T, String> 
     value.validate()?;
     Ok(value)
 }
-fn version(value: u32) -> Result<(), String> {
+pub(crate) fn version(value: u32) -> Result<(), String> {
     if value == 1 {
         Ok(())
     } else {
         Err(format!("Unsupported schema version {value}; expected 1"))
     }
 }
-fn identifier(value: &str) -> bool {
+pub(crate) fn identifier(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 64
         && value
             .bytes()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-')
 }
-fn bounded(value: f64, min: f64, max: f64) -> bool {
+pub(crate) fn bounded(value: f64, min: f64, max: f64) -> bool {
     value.is_finite() && (min..=max).contains(&value)
 }
 
@@ -106,11 +106,17 @@ impl Validate for Geometry {
     }
 }
 
+fn default_form_factor() -> String {
+    "compact".into()
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
     pub version: u32,
     pub layout: String,
+    #[serde(default = "default_form_factor")]
+    pub form_factor: String,
     pub theme: String,
     pub geometry: Geometry,
     pub opacity: f64,
@@ -122,6 +128,7 @@ impl Default for Settings {
         Self {
             version: 1,
             layout: "english".into(),
+            form_factor: default_form_factor(),
             theme: "neutral".into(),
             geometry: Geometry::default(),
             opacity: 1.0,
@@ -132,79 +139,15 @@ impl Default for Settings {
 impl Validate for Settings {
     fn validate(&self) -> Result<(), String> {
         version(self.version)?;
-        if !LAYOUT_IDS.contains(&self.layout.as_str()) || !identifier(&self.theme) {
-            return Err("Invalid layout or theme identifier".into());
+        if !LAYOUT_IDS.contains(&self.layout.as_str())
+            || !FORM_FACTOR_IDS.contains(&self.form_factor.as_str())
+            || !identifier(&self.theme)
+        {
+            return Err("Invalid layout, form factor, or theme identifier".into());
         }
         self.geometry.validate()?;
         if !bounded(self.opacity, 0.3, 1.0) || !bounded(self.volume, 0.0, 1.0) {
             return Err("Opacity must be 0.3–1.0 and volume 0.0–1.0".into());
-        }
-        Ok(())
-    }
-}
-
-pub use crate::keyboard::Modifier;
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
-pub enum Action {
-    Key { key: Key },
-    ToggleModifier { modifier: Modifier },
-}
-impl Validate for Action {
-    fn validate(&self) -> Result<(), String> {
-        Ok(())
-    }
-}
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct LayoutKey {
-    pub id: String,
-    pub label: String,
-    pub shifted_label: String,
-    pub width: f32,
-    pub action: Action,
-}
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Layout {
-    pub version: u32,
-    pub id: String,
-    pub name: String,
-    pub input_source: String,
-    pub rows: Vec<Vec<LayoutKey>>,
-}
-fn label(value: &str) -> bool {
-    !value.is_empty() && value.chars().count() <= 80 && !value.chars().any(char::is_control)
-}
-impl Validate for Layout {
-    fn validate(&self) -> Result<(), String> {
-        version(self.version)?;
-        if !identifier(&self.id)
-            || !label(&self.name)
-            || !label(&self.input_source)
-            || self.rows.is_empty()
-            || self.rows.len() > 8
-        {
-            return Err("Invalid layout identity or rows".into());
-        }
-        let mut ids = HashSet::new();
-        for row in &self.rows {
-            if row.is_empty() || row.len() > 20 || row.iter().map(|k| k.width).sum::<f32>() > 24.0 {
-                return Err("Layout row must contain 1–20 keys and at most 24 width units".into());
-            }
-            for key in row {
-                if !identifier(&key.id)
-                    || !ids.insert(&key.id)
-                    || !label(&key.label)
-                    || !label(&key.shifted_label)
-                    || !bounded(key.width as f64, 0.5, 8.0)
-                {
-                    return Err("Invalid or duplicate key ID, label or width".into());
-                }
-                if matches!(key.action, Action::Key { key } if key.is_modifier()) {
-                    return Err("Modifiers must use toggle_modifier actions".into());
-                }
-            }
         }
         Ok(())
     }
@@ -240,7 +183,7 @@ impl Validate for Theme {
     }
 }
 
-pub fn built_in_layouts() -> Result<Vec<Layout>, String> {
+pub fn built_in_keymaps() -> Result<Vec<Keymap>, String> {
     [
         include_bytes!("../assets/layouts/english.json").as_slice(),
         include_bytes!("../assets/layouts/thai.json"),
@@ -271,12 +214,12 @@ fn read(path: &Path) -> Result<Option<Vec<u8>>, String> {
     Ok(Some(bytes))
 }
 
-pub fn load_layout(root: &Path, id: &str) -> (Layout, Option<String>) {
-    let fallback = built_in_layouts()
-        .expect("embedded layouts validated by tests")
+pub fn load_keymap(root: &Path, id: &str) -> (Keymap, Option<String>) {
+    let fallback = built_in_keymaps()
+        .expect("embedded keymaps validated by tests")
         .into_iter()
-        .find(|layout| layout.id == id)
-        .unwrap_or_else(|| built_in_layouts().unwrap().remove(0));
+        .find(|keymap| keymap.id == id)
+        .unwrap_or_else(|| built_in_keymaps().unwrap().remove(0));
     if !LAYOUT_IDS.contains(&id) {
         return (fallback, Some("Unknown layout; using English".into()));
     }
@@ -285,6 +228,25 @@ pub fn load_layout(root: &Path, id: &str) -> (Layout, Option<String>) {
     }
     load_override(
         root.join("layouts").join(format!("{id}.json")),
+        id,
+        fallback,
+        |v| &v.id,
+    )
+}
+pub fn load_form_factor(root: &Path, id: &str) -> (FormFactor, Option<String>) {
+    let fallback = built_in_form_factors()
+        .expect("embedded form factors validated by tests")
+        .into_iter()
+        .find(|ff| ff.id == id)
+        .unwrap_or_else(|| built_in_form_factors().unwrap().remove(0));
+    if !FORM_FACTOR_IDS.contains(&id) {
+        return (fallback, Some("Unknown form factor; using Compact".into()));
+    }
+    if root.as_os_str().is_empty() {
+        return (fallback, None);
+    }
+    load_override(
+        root.join("form_factors").join(format!("{id}.json")),
         id,
         fallback,
         |v| &v.id,

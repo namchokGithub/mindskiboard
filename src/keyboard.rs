@@ -2,7 +2,9 @@
 
 use std::fmt;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Key {
     A,
@@ -70,6 +72,41 @@ pub enum Key {
     Right,
     Down,
     Up,
+    CapsLock,
+    F1,
+    F2,
+    F3,
+    F4,
+    F5,
+    F6,
+    F7,
+    F8,
+    F9,
+    F10,
+    F11,
+    F12,
+    Insert,
+    PrintScreen,
+    ScrollLock,
+    Pause,
+    ContextMenu,
+    NumLock,
+    NumpadDivide,
+    NumpadMultiply,
+    NumpadSubtract,
+    NumpadAdd,
+    NumpadEnter,
+    NumpadDecimal,
+    Numpad0,
+    Numpad1,
+    Numpad2,
+    Numpad3,
+    Numpad4,
+    Numpad5,
+    Numpad6,
+    Numpad7,
+    Numpad8,
+    Numpad9,
 }
 impl Key {
     pub fn is_modifier(self) -> bool {
@@ -143,6 +180,41 @@ impl Key {
             Self::Right => 0x7c,
             Self::Down => 0x7d,
             Self::Up => 0x7e,
+            Self::CapsLock => 0x39,
+            Self::F1 => 0x7a,
+            Self::F2 => 0x78,
+            Self::F3 => 0x63,
+            Self::F4 => 0x76,
+            Self::F5 => 0x60,
+            Self::F6 => 0x61,
+            Self::F7 => 0x62,
+            Self::F8 => 0x64,
+            Self::F9 => 0x65,
+            Self::F10 => 0x6d,
+            Self::F11 => 0x67,
+            Self::F12 => 0x6f,
+            Self::Insert => 0x72,
+            Self::PrintScreen => 0x69,
+            Self::ScrollLock => 0x6b,
+            Self::Pause => 0x71,
+            Self::ContextMenu => 0x6e,
+            Self::NumLock => 0x47,
+            Self::NumpadDivide => 0x4b,
+            Self::NumpadMultiply => 0x43,
+            Self::NumpadSubtract => 0x4e,
+            Self::NumpadAdd => 0x45,
+            Self::NumpadEnter => 0x4c,
+            Self::NumpadDecimal => 0x41,
+            Self::Numpad0 => 0x52,
+            Self::Numpad1 => 0x53,
+            Self::Numpad2 => 0x54,
+            Self::Numpad3 => 0x55,
+            Self::Numpad4 => 0x56,
+            Self::Numpad5 => 0x57,
+            Self::Numpad6 => 0x58,
+            Self::Numpad7 => 0x59,
+            Self::Numpad8 => 0x5b,
+            Self::Numpad9 => 0x5c,
         }
     }
     #[cfg(target_os = "windows")]
@@ -213,6 +285,41 @@ impl Key {
             Self::Digit8 => 0x09,
             Self::Digit9 => 0x0a,
             Self::Digit0 => 0x0b,
+            Self::CapsLock => 0x3a,
+            Self::F1 => 0x3b,
+            Self::F2 => 0x3c,
+            Self::F3 => 0x3d,
+            Self::F4 => 0x3e,
+            Self::F5 => 0x3f,
+            Self::F6 => 0x40,
+            Self::F7 => 0x41,
+            Self::F8 => 0x42,
+            Self::F9 => 0x43,
+            Self::F10 => 0x44,
+            Self::F11 => 0x57,
+            Self::F12 => 0x58,
+            Self::Insert => 0x52,
+            Self::PrintScreen => 0x37,
+            Self::ScrollLock => 0x46,
+            Self::Pause => 0x00,
+            Self::ContextMenu => 0x5d,
+            Self::NumLock => 0x45,
+            Self::NumpadDivide => 0x35,
+            Self::NumpadMultiply => 0x37,
+            Self::NumpadSubtract => 0x4a,
+            Self::NumpadAdd => 0x4e,
+            Self::NumpadEnter => 0x1c,
+            Self::NumpadDecimal => 0x53,
+            Self::Numpad0 => 0x52,
+            Self::Numpad1 => 0x4f,
+            Self::Numpad2 => 0x50,
+            Self::Numpad3 => 0x51,
+            Self::Numpad4 => 0x4b,
+            Self::Numpad5 => 0x4c,
+            Self::Numpad6 => 0x4d,
+            Self::Numpad7 => 0x47,
+            Self::Numpad8 => 0x48,
+            Self::Numpad9 => 0x49,
         }
     }
     #[cfg(target_os = "windows")]
@@ -229,6 +336,12 @@ impl Key {
                 | Self::Right
                 | Self::Down
                 | Self::Up
+                | Self::Insert
+                | Self::PrintScreen
+                | Self::ContextMenu
+                | Self::NumLock
+                | Self::NumpadDivide
+                | Self::NumpadEnter
         )
     }
 }
@@ -720,5 +833,48 @@ mod tests {
         keyboard.cancel(&mut input).unwrap();
         assert!(!keyboard.shifted());
         assert!(input.events.is_empty());
+    }
+
+    #[test]
+    fn extended_ansi_keys_serialize_and_map_native_codes() {
+        let keys = [
+            ("caps_lock", Key::CapsLock),
+            ("f1", Key::F1),
+            ("f12", Key::F12),
+            ("insert", Key::Insert),
+            ("print_screen", Key::PrintScreen),
+            ("scroll_lock", Key::ScrollLock),
+            ("pause", Key::Pause),
+            ("context_menu", Key::ContextMenu),
+            ("num_lock", Key::NumLock),
+            ("numpad_divide", Key::NumpadDivide),
+            ("numpad_multiply", Key::NumpadMultiply),
+            ("numpad_subtract", Key::NumpadSubtract),
+            ("numpad_add", Key::NumpadAdd),
+            ("numpad_enter", Key::NumpadEnter),
+            ("numpad_decimal", Key::NumpadDecimal),
+            ("numpad0", Key::Numpad0),
+            ("numpad9", Key::Numpad9),
+        ];
+        for (name, key) in keys {
+            let parsed: Key = serde_json::from_str(&format!("\"{name}\"")).unwrap();
+            assert_eq!(parsed, key);
+            assert!(!key.is_modifier());
+            assert_ne!(key.native_code(), u16::MAX);
+        }
+        #[cfg(target_os = "macos")]
+        {
+            assert_eq!(Key::CapsLock.native_code(), 0x39);
+            assert_eq!(Key::F1.native_code(), 0x7a);
+            assert_eq!(Key::F12.native_code(), 0x6f);
+            assert_eq!(Key::Insert.native_code(), 0x72);
+            assert_eq!(Key::PrintScreen.native_code(), 0x69);
+            assert_eq!(Key::ScrollLock.native_code(), 0x6b);
+            assert_eq!(Key::Pause.native_code(), 0x71);
+            assert_eq!(Key::ContextMenu.native_code(), 0x6e);
+            assert_eq!(Key::NumLock.native_code(), 0x47);
+            assert_eq!(Key::NumpadAdd.native_code(), 0x45);
+            assert_eq!(Key::NumpadEnter.native_code(), 0x4c);
+        }
     }
 }

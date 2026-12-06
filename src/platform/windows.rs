@@ -15,8 +15,8 @@ use windows_sys::Win32::Graphics::Gdi::{
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
-    KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, SendInput, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
-    VK_SHIFT,
+    KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, SendInput, VK_CONTROL, VK_LWIN, VK_MENU, VK_PAUSE,
+    VK_RWIN, VK_SHIFT,
 };
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -400,24 +400,33 @@ impl Input for NativeInput {
         let inputs: Vec<_> = events
             .iter()
             .map(|event| {
-                let flags = KEYEVENTF_SCANCODE
-                    | if event.key.extended() {
-                        KEYEVENTF_EXTENDEDKEY
-                    } else {
-                        0
+                let ki = if event.key == crate::keyboard::Key::Pause {
+                    KEYBDINPUT {
+                        wVk: VK_PAUSE,
+                        wScan: 0,
+                        dwFlags: if event.down { 0 } else { KEYEVENTF_KEYUP },
+                        time: 0,
+                        dwExtraInfo: 0,
                     }
-                    | if event.down { 0 } else { KEYEVENTF_KEYUP };
+                } else {
+                    let flags = KEYEVENTF_SCANCODE
+                        | if event.key.extended() {
+                            KEYEVENTF_EXTENDEDKEY
+                        } else {
+                            0
+                        }
+                        | if event.down { 0 } else { KEYEVENTF_KEYUP };
+                    KEYBDINPUT {
+                        wVk: 0,
+                        wScan: event.key.native_code(),
+                        dwFlags: flags,
+                        time: 0,
+                        dwExtraInfo: 0,
+                    }
+                };
                 INPUT {
                     r#type: INPUT_KEYBOARD,
-                    Anonymous: INPUT_0 {
-                        ki: KEYBDINPUT {
-                            wVk: 0,
-                            wScan: event.key.native_code(),
-                            dwFlags: flags,
-                            time: 0,
-                            dwExtraInfo: 0,
-                        },
-                    },
+                    Anonymous: INPUT_0 { ki },
                 }
             })
             .collect();

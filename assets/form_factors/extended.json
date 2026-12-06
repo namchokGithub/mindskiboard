@@ -1,0 +1,132 @@
+{
+  "version": 1,
+  "id": "extended",
+  "name": "Extended",
+  "rows": [
+    {
+      "y_gap": 0.0,
+      "items": [
+        {"id": "escape", "w": 1.0, "label": "Esc", "action": {"type": "key", "key": "escape"}},
+        {"gap": 1.0},
+        {"id": "f1", "w": 1.0, "label": "F1", "action": {"type": "key", "key": "f1"}},
+        {"id": "f2", "w": 1.0, "label": "F2", "action": {"type": "key", "key": "f2"}},
+        {"id": "f3", "w": 1.0, "label": "F3", "action": {"type": "key", "key": "f3"}},
+        {"id": "f4", "w": 1.0, "label": "F4", "action": {"type": "key", "key": "f4"}},
+        {"gap": 0.5},
+        {"id": "f5", "w": 1.0, "label": "F5", "action": {"type": "key", "key": "f5"}},
+        {"id": "f6", "w": 1.0, "label": "F6", "action": {"type": "key", "key": "f6"}},
+        {"id": "f7", "w": 1.0, "label": "F7", "action": {"type": "key", "key": "f7"}},
+        {"id": "f8", "w": 1.0, "label": "F8", "action": {"type": "key", "key": "f8"}},
+        {"gap": 0.5},
+        {"id": "f9", "w": 1.0, "label": "F9", "action": {"type": "key", "key": "f9"}},
+        {"id": "f10", "w": 1.0, "label": "F10", "action": {"type": "key", "key": "f10"}},
+        {"id": "f11", "w": 1.0, "label": "F11", "action": {"type": "key", "key": "f11"}},
+        {"id": "f12", "w": 1.0, "label": "F12", "action": {"type": "key", "key": "f12"}},
+        {"gap": 0.25},
+        {"id": "print_screen", "w": 1.0, "label": "PrtSc", "action": {"type": "key", "key": "print_screen"}},
+        {"id": "scroll_lock", "w": 1.0, "label": "ScrLk", "action": {"type": "key", "key": "scroll_lock"}},
+        {"id": "pause", "w": 1.0, "label": "Pause", "action": {"type": "key", "key": "pause"}}
+      ]
+    },
+    {
+      "y_gap": 0.25,
+      "items": [
+        {"id": "backquote", "w": 1.0, "label": "`", "action": {"type": "key", "key": "backquote"}},
+        {"id": "digit1", "w": 1.0, "label": "1", "action": {"type": "key", "key": "digit1"}},
+        {"id": "digit2", "w": 1.0, "label": "2", "action": {"type": "key", "key": "digit2"}},
+        {"id": "digit3", "w": 1.0, "label": "3", "action": {"type": "key", "key": "digit3"}},
+        {"id": "digit4", "w": 1.0, "label": "4", "action": {"type": "key", "key": "digit4"}},
+        {"id": "digit5", "w": 1.0, "label": "5", "action": {"type": "key", "key": "digit5"}},
+        {"id": "digit6", "w": 1.0, "label": "6", "action": {"type": "key", "key": "digit6"}},
+        {"id": "digit7", "w": 1.0, "label": "7", "action": {"type": "key", "key": "digit7"}},
+        {"id": "digit8", "w": 1.0, "label": "8", "action": {"type": "key", "key": "digit8"}},
+        {"id": "digit9", "w": 1.0, "label": "9", "action": {"type": "key", "key": "digit9"}},
+        {"id": "digit0", "w": 1.0, "label": "0", "action": {"type": "key", "key": "digit0"}},
+        {"id": "minus", "w": 1.0, "label": "-", "action": {"type": "key", "key": "minus"}},
+        {"id": "equal", "w": 1.0, "label": "=", "action": {"type": "key", "key": "equal"}},
+        {"id": "backspace", "w": 2.0, "label": "⌫", "action": {"type": "key", "key": "backspace"}},
+        {"gap": 0.25},
+        {"id": "insert", "w": 1.0, "label": "Ins", "action": {"type": "key", "key": "insert"}},
+        {"id": "home", "w": 1.0, "label": "Home", "action": {"type": "key", "key": "home"}},
+        {"id": "page_up", "w": 1.0, "label": "PgUp", "action": {"type": "key", "key": "page_up"}}
+      ]
+    },
+    {
+      "y_gap": 0.0,
+      "items": [
+        {"id": "tab", "w": 1.5, "label": "Tab", "action": {"type": "key", "key": "tab"}},
+        {"id": "q", "w": 1.0, "label": "Q", "action": {"type": "key", "key": "q"}},
+        {"id": "w", "w": 1.0, "label": "W", "action": {"type": "key", "key": "w"}},
+        {"id": "e", "w": 1.0, "label": "E", "action": {"type": "key", "key": "e"}},
+        {"id": "r", "w": 1.0, "label": "R", "action": {"type": "key", "key": "r"}},
+        {"id": "t", "w": 1.0, "label": "T", "action": {"type": "key", "key": "t"}},
+        {"id": "y", "w": 1.0, "label": "Y", "action": {"type": "key", "key": "y"}},
+        {"id": "u", "w": 1.0, "label": "U", "action": {"type": "key", "key": "u"}},
+        {"id": "i", "w": 1.0, "label": "I", "action": {"type": "key", "key": "i"}},
+        {"id": "o", "w": 1.0, "label": "O", "action": {"type": "key", "key": "o"}},
+        {"id": "p", "w": 1.0, "label": "P", "action": {"type": "key", "key": "p"}},
+        {"id": "left_bracket", "w": 1.0, "label": "[", "action": {"type": "key", "key": "left_bracket"}},
+        {"id": "right_bracket", "w": 1.0, "label": "]", "action": {"type": "key", "key": "right_bracket"}},
+        {"id": "backslash", "w": 1.5, "label": "\\", "action": {"type": "key", "key": "backslash"}},
+        {"gap": 0.25},
+        {"id": "delete", "w": 1.0, "label": "Del", "action": {"type": "key", "key": "delete"}},
+        {"id": "end", "w": 1.0, "label": "End", "action": {"type": "key", "key": "end"}},
+        {"id": "page_down", "w": 1.0, "label": "PgDn", "action": {"type": "key", "key": "page_down"}}
+      ]
+    },
+    {
+      "y_gap": 0.0,
+      "items": [
+        {"id": "caps_lock", "w": 1.75, "label": "Caps", "action": {"type": "key", "key": "caps_lock"}},
+        {"id": "a", "w": 1.0, "label": "A", "action": {"type": "key", "key": "a"}},
+        {"id": "s", "w": 1.0, "label": "S", "action": {"type": "key", "key": "s"}},
+        {"id": "d", "w": 1.0, "label": "D", "action": {"type": "key", "key": "d"}},
+        {"id": "f", "w": 1.0, "label": "F", "action": {"type": "key", "key": "f"}},
+        {"id": "g", "w": 1.0, "label": "G", "action": {"type": "key", "key": "g"}},
+        {"id": "h", "w": 1.0, "label": "H", "action": {"type": "key", "key": "h"}},
+        {"id": "j", "w": 1.0, "label": "J", "action": {"type": "key", "key": "j"}},
+        {"id": "k", "w": 1.0, "label": "K", "action": {"type": "key", "key": "k"}},
+        {"id": "l", "w": 1.0, "label": "L", "action": {"type": "key", "key": "l"}},
+        {"id": "semicolon", "w": 1.0, "label": ";", "action": {"type": "key", "key": "semicolon"}},
+        {"id": "quote", "w": 1.0, "label": "'", "action": {"type": "key", "key": "quote"}},
+        {"id": "enter", "w": 2.25, "label": "Enter", "action": {"type": "key", "key": "enter"}}
+      ]
+    },
+    {
+      "y_gap": 0.0,
+      "items": [
+        {"id": "left_shift", "w": 2.25, "label": "Shift", "action": {"type": "toggle_modifier", "modifier": "shift"}},
+        {"id": "z", "w": 1.0, "label": "Z", "action": {"type": "key", "key": "z"}},
+        {"id": "x", "w": 1.0, "label": "X", "action": {"type": "key", "key": "x"}},
+        {"id": "c", "w": 1.0, "label": "C", "action": {"type": "key", "key": "c"}},
+        {"id": "v", "w": 1.0, "label": "V", "action": {"type": "key", "key": "v"}},
+        {"id": "b", "w": 1.0, "label": "B", "action": {"type": "key", "key": "b"}},
+        {"id": "n", "w": 1.0, "label": "N", "action": {"type": "key", "key": "n"}},
+        {"id": "m", "w": 1.0, "label": "M", "action": {"type": "key", "key": "m"}},
+        {"id": "comma", "w": 1.0, "label": ",", "action": {"type": "key", "key": "comma"}},
+        {"id": "period", "w": 1.0, "label": ".", "action": {"type": "key", "key": "period"}},
+        {"id": "slash", "w": 1.0, "label": "/", "action": {"type": "key", "key": "slash"}},
+        {"id": "right_shift", "w": 2.75, "label": "Shift", "action": {"type": "toggle_modifier", "modifier": "shift"}},
+        {"gap": 1.25},
+        {"id": "up", "w": 1.0, "label": "↑", "action": {"type": "key", "key": "up"}}
+      ]
+    },
+    {
+      "y_gap": 0.0,
+      "items": [
+        {"id": "left_control", "w": 1.25, "label": "Ctrl", "action": {"type": "toggle_modifier", "modifier": "control"}},
+        {"id": "left_meta", "w": 1.25, "label": "⌘", "action": {"type": "toggle_modifier", "modifier": "meta"}},
+        {"id": "left_alt", "w": 1.25, "label": "Alt", "action": {"type": "toggle_modifier", "modifier": "alt"}},
+        {"id": "space", "w": 6.25, "label": "Space", "action": {"type": "key", "key": "space"}},
+        {"id": "right_alt", "w": 1.25, "label": "Alt", "action": {"type": "toggle_modifier", "modifier": "alt"}},
+        {"id": "right_meta", "w": 1.25, "label": "⌘", "action": {"type": "toggle_modifier", "modifier": "meta"}},
+        {"id": "context_menu", "w": 1.25, "label": "Menu", "action": {"type": "key", "key": "context_menu"}},
+        {"id": "right_control", "w": 1.25, "label": "Ctrl", "action": {"type": "toggle_modifier", "modifier": "control"}},
+        {"gap": 0.25},
+        {"id": "left", "w": 1.0, "label": "←", "action": {"type": "key", "key": "left"}},
+        {"id": "down", "w": 1.0, "label": "↓", "action": {"type": "key", "key": "down"}},
+        {"id": "right", "w": 1.0, "label": "→", "action": {"type": "key", "key": "right"}}
+      ]
+    }
+  ]
+}

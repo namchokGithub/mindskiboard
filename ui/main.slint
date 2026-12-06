@@ -1,11 +1,24 @@
-import { KeyboardKey } from "keyboard.slint";
+import { KeyCap, KeyboardKey } from "keyboard.slint";
 import { Slider } from "std-widgets.slint";
 
-export struct KeyItem { id: int, label: string, shifted-label: string, units: float, modifier: int }
-export struct KeyRow { keys: [KeyItem] }
+export struct KeyItem {
+    id: int,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    primary: string,
+    secondary: string,
+    dual: bool,
+    modifier: int,
+    is-fn: bool,
+}
 
 export component MainWindow inherits Window {
-    in property <[KeyRow]> rows;
+    in property <[KeyItem]> keys;
+    in property <float> board-cols: 16.0;
+    in property <float> board-rows: 5.0;
+    in property <string> current-form-factor: "compact";
     in property <string> source-hint;
     in property <string> config-notice;
     in property <string> status: "Focus a text field in another app, then click a key.";
@@ -14,6 +27,7 @@ export component MainWindow inherits Window {
     in property <bool> control-active;
     in property <bool> alt-active;
     in property <bool> meta-active;
+    in property <bool> fn-active;
     in property <bool> ready;
     in property <color> surface: #20242b;
     in property <color> key-color: #394351;
@@ -26,6 +40,7 @@ export component MainWindow inherits Window {
     callback key-pressed(int);
     callback key-released;
     callback layout-selected(int);
+    callback form-factor-selected(int);
     callback theme-selected(int);
     callback opacity-changed(float);
     callback volume-changed(float);
@@ -61,6 +76,27 @@ export component MainWindow inherits Window {
                 press => { root.layout-selected(index); }
             }
             KeyboardKey {
+                label: "Compact"; latched: root.current-form-factor == "compact";
+                key-color: root.key-color; text-color: root.text-color;
+                pressed-color: root.pressed-color; radius: root.key-radius;
+                fluent: root.current-theme == "fluent";
+                press => { root.form-factor-selected(0); }
+            }
+            KeyboardKey {
+                label: "Extended"; latched: root.current-form-factor == "extended";
+                key-color: root.key-color; text-color: root.text-color;
+                pressed-color: root.pressed-color; radius: root.key-radius;
+                fluent: root.current-theme == "fluent";
+                press => { root.form-factor-selected(1); }
+            }
+            KeyboardKey {
+                label: "Full"; latched: root.current-form-factor == "full";
+                key-color: root.key-color; text-color: root.text-color;
+                pressed-color: root.pressed-color; radius: root.key-radius;
+                fluent: root.current-theme == "fluent";
+                press => { root.form-factor-selected(2); }
+            }
+            KeyboardKey {
                 label: "Neutral"; latched: root.current-theme == "neutral";
                 key-color: root.key-color; text-color: root.text-color;
                 pressed-color: root.pressed-color; radius: root.key-radius;
@@ -77,23 +113,36 @@ export component MainWindow inherits Window {
         }
         Text { text: root.source-hint; color: root.text-color; height: 20px; font-size: 12px; overflow: elide; }
         Text { text: root.config-notice; color: root.text-color; height: 32px; font-size: 11px; wrap: word-wrap; }
-        VerticalLayout {
-            spacing: 5px;
+        board := Rectangle {
             vertical-stretch: 1;
-            for row in root.rows : HorizontalLayout {
-                spacing: 4px;
-                for key in row.keys : KeyboardKey {
-                    enabled: root.ready;
-                    label: root.shift-active ? key.shifted-label : key.label;
-                    horizontal-stretch: key.units;
-                    key-color: root.key-color; pressed-color: root.pressed-color; text-color: root.text-color;
-                    radius: root.key-radius;
-                    fluent: root.current-theme == "fluent";
-                    latched: (key.modifier == 1 && root.shift-active) || (key.modifier == 2 && root.control-active)
-                        || (key.modifier == 3 && root.alt-active) || (key.modifier == 4 && root.meta-active);
-                    press => { root.key-pressed(key.id); }
-                    release => { root.key-released(); }
-                }
+            property <length> unit-px: min(self.width / max(root.board-cols, 1), self.height / max(root.board-rows, 1));
+            property <length> key-gap: clamp(self.unit-px * 0.08, 2px, 5px);
+            property <length> origin-x: (self.width - self.unit-px * root.board-cols) / 2;
+            property <length> origin-y: (self.height - self.unit-px * root.board-rows) / 2;
+
+            for key in root.keys : KeyCap {
+                x: board.origin-x + key.x * board.unit-px + board.key-gap / 2;
+                y: board.origin-y + key.y * board.unit-px + board.key-gap / 2;
+                width: max(key.w * board.unit-px - board.key-gap, 4px);
+                height: max(key.h * board.unit-px - board.key-gap, 4px);
+                unit-px: board.unit-px;
+                enabled: root.ready;
+                primary: key.primary;
+                secondary: key.secondary;
+                dual: key.dual;
+                shift-active: root.shift-active;
+                key-color: root.key-color;
+                pressed-color: root.pressed-color;
+                text-color: root.text-color;
+                radius: root.key-radius;
+                fluent: root.current-theme == "fluent";
+                latched: (key.modifier == 1 && root.shift-active)
+                    || (key.modifier == 2 && root.control-active)
+                    || (key.modifier == 3 && root.alt-active)
+                    || (key.modifier == 4 && root.meta-active)
+                    || (key.is-fn && root.fn-active);
+                press => { root.key-pressed(key.id); }
+                release => { root.key-released(); }
             }
         }
         Text { text: root.status; color: root.text-color; height: 28px; font-size: 12px; wrap: word-wrap; }

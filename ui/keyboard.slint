@@ -75,3 +75,83 @@ export component KeyboardKey inherits Rectangle {
         }
     }
 }
+
+export component KeyCap inherits Rectangle {
+    in property <string> primary;
+    in property <string> secondary;
+    in property <bool> dual: false;
+    in property <bool> shift-active: false;
+    in property <bool> latched: false;
+    in property <bool> enabled: true;
+    in property <length> unit-px: 48px;
+    in property <color> key-color: #394351;
+    in property <color> pressed-color: #5277b0;
+    in property <color> text-color: #f1f3f5;
+    in property <float> radius: 6;
+    in property <bool> fluent: false;
+    callback press;
+    callback release;
+
+    property <length> primary-font: clamp(root.unit-px * 0.28, 10px, 18px);
+    property <length> secondary-font: clamp(root.unit-px * 0.20, 8px, 12px);
+    property <length> pad: clamp(root.unit-px * 0.10, 3px, 6px);
+
+    border-radius: root.radius * 1px;
+    border-width: root.fluent ? 1px : 0px;
+    border-color: root.key-color.darker(0.15);
+    background: touch.pressed || root.latched ? root.pressed-color
+        : root.fluent && touch.has-hover ? root.key-color.darker(0.04) : root.key-color;
+    accessible-role: button;
+    accessible-label: root.shift-active ? root.secondary : root.primary;
+    accessible-action-default => { root.press(); root.release(); }
+
+    if !root.dual : Text {
+        x: root.pad;
+        y: 0px;
+        width: max(parent.width - root.pad * 2, 1px);
+        height: parent.height;
+        text: root.shift-active ? root.secondary : root.primary;
+        color: root.text-color;
+        font-size: root.primary-font;
+        overflow: elide;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    if root.dual : Text {
+        x: root.pad;
+        y: root.pad * 0.75;
+        width: max(parent.width - root.pad * 2, 1px);
+        text: root.secondary;
+        color: root.text-color;
+        opacity: root.shift-active ? 1.0 : 0.55;
+        font-size: root.secondary-font;
+        overflow: elide;
+        horizontal-alignment: left;
+    }
+
+    if root.dual : Text {
+        x: root.pad;
+        y: parent.height * 0.34;
+        width: max(parent.width - root.pad * 2, 1px);
+        height: max(parent.height * 0.62, 1px);
+        text: root.primary;
+        color: root.text-color;
+        opacity: root.shift-active ? 0.55 : 1.0;
+        font-size: root.primary-font;
+        overflow: elide;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down { root.press(); }
+            if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel { root.release(); }
+        }
+        moved => {
+            if self.mouse-x < 0px || self.mouse-y < 0px || self.mouse-x >= self.width || self.mouse-y >= self.height { root.release(); }
+        }
+    }
+}
