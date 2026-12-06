@@ -7,8 +7,9 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 const MAX_FILE_BYTES: u64 = 1024 * 1024;
-pub const MIN_WIDTH: f64 = 640.0;
-pub const MIN_HEIGHT: f64 = 480.0;
+pub const MIN_WIDTH: f64 = 480.0;
+pub const MIN_HEIGHT: f64 = 220.0;
+pub const COLLAPSED_HEIGHT: f64 = 44.0;
 pub const MAX_WIDTH: f64 = 2560.0;
 pub const MAX_HEIGHT: f64 = 1600.0;
 pub const LAYOUT_IDS: [&str; 5] = ["english", "thai", "korean", "japanese", "chinese"];
@@ -57,8 +58,8 @@ impl Default for Geometry {
         Self {
             x: 160.0,
             y: 160.0,
-            width: 960.0,
-            height: 540.0,
+            width: 820.0,
+            height: 310.0,
         }
     }
 }
@@ -69,6 +70,36 @@ impl Geometry {
         Self {
             width: self.width.clamp(MIN_WIDTH, MAX_WIDTH),
             height: self.height.clamp(MIN_HEIGHT, MAX_HEIGHT),
+            ..self
+        }
+    }
+    #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+    pub fn collapse_bottom_left(self, collapsed_height: f64) -> Self {
+        Self {
+            y: self.y + (self.height - collapsed_height),
+            height: collapsed_height,
+            ..self
+        }
+    }
+    #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+    pub fn expand_bottom_left(self, expanded_height: f64) -> Self {
+        Self {
+            y: self.y - (expanded_height - self.height),
+            height: expanded_height,
+            ..self
+        }
+    }
+    #[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
+    pub fn collapse_top_left(self, collapsed_height: f64) -> Self {
+        Self {
+            height: collapsed_height,
+            ..self
+        }
+    }
+    #[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
+    pub fn expand_top_left(self, expanded_height: f64) -> Self {
+        Self {
+            height: expanded_height,
             ..self
         }
     }
@@ -100,7 +131,7 @@ impl Validate for Geometry {
             || !bounded(self.width, MIN_WIDTH, MAX_WIDTH)
             || !bounded(self.height, MIN_HEIGHT, MAX_HEIGHT)
         {
-            return Err("Geometry is outside supported point bounds (640–2560 × 480–1600)".into());
+            return Err("Geometry is outside supported point bounds (480–2560 × 220–1600)".into());
         }
         Ok(())
     }
@@ -108,6 +139,9 @@ impl Validate for Geometry {
 
 fn default_form_factor() -> String {
     "compact".into()
+}
+fn default_true() -> bool {
+    true
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -122,6 +156,10 @@ pub struct Settings {
     pub opacity: f64,
     /// Persisted for P3; no audio is played in P2.
     pub volume: f64,
+    #[serde(default)]
+    pub muted: bool,
+    #[serde(default = "default_true")]
+    pub always_on_top: bool,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -133,6 +171,8 @@ impl Default for Settings {
             geometry: Geometry::default(),
             opacity: 1.0,
             volume: 0.5,
+            muted: false,
+            always_on_top: true,
         }
     }
 }

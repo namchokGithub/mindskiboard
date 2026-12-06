@@ -10,7 +10,9 @@ use objc2_app_kit::NSWorkspace;
 use objc2_foundation::NSString;
 
 use crate::keyboard::{Input, InputError, KeyEvent, Modifiers};
-pub use host::{apply_settings, geometry, initialize, quit, resize, set_opacity};
+pub use host::{
+    apply_settings, geometry, initialize, quit, set_always_on_top, set_collapsed, set_opacity,
+};
 
 #[link(name = "ApplicationServices", kind = "framework")]
 unsafe extern "C" {

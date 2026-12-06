@@ -1,4 +1,6 @@
-use crate::config::{self, Action, FormFactor, Keymap, Modifier, Settings, Store};
+use crate::config::{
+    self, Action, FormFactor, Keymap, MAX_HEIGHT, MIN_HEIGHT, Modifier, Settings, Store,
+};
 use crate::keyboard::{Input, InputError, Key, KeyEvent, Keyboard};
 use crate::layout;
 use crate::platform::{self, NativeInput};
@@ -17,15 +19,14 @@ struct State {
     form_factor: FormFactor,
     keymap: Keymap,
     fn_active: bool,
+    collapsed: bool,
+    expanded_height: f64,
     actions: Vec<Action>,
     input: TimedInput,
     clicks: u64,
     attempts: u64,
     posted: u64,
     errors: u64,
-    elapsed: Duration,
-    focus_time: Duration,
-    post_time: Duration,
     repeat: Option<(Key, u64, Instant)>,
 }
 
@@ -37,6 +38,7 @@ impl State {
         form_factor: FormFactor,
         keymap: Keymap,
     ) -> Self {
+        let expanded_height = settings.geometry.height.clamp(MIN_HEIGHT, MAX_HEIGHT);
         Self {
             keyboard: Keyboard::default(),
             settings,
@@ -45,15 +47,14 @@ impl State {
             form_factor,
             keymap,
             fn_active: false,
+            collapsed: false,
+            expanded_height,
             actions: Vec::new(),
             input: TimedInput::default(),
             clicks: 0,
             attempts: 0,
             posted: 0,
             errors: 0,
-            elapsed: Duration::ZERO,
-            focus_time: Duration::ZERO,
-            post_time: Duration::ZERO,
             repeat: None,
         }
     }
@@ -66,11 +67,7 @@ impl State {
         self.input.focus.set(Duration::ZERO);
         self.input.post = Duration::ZERO;
         self.attempts += 1;
-        let started = Instant::now();
         let result = self.keyboard.tap(key, target, &mut self.input);
-        self.elapsed = started.elapsed();
-        self.focus_time = self.input.focus.get();
-        self.post_time = self.input.post;
         if result.is_ok() {
             self.posted += 1;
         } else {
@@ -124,26 +121,35 @@ fn log_error(context: &str, state: &State, error: &InputError) {
 }
 
 fn report(ui: &MainWindow, context: &str, state: &State, result: Result<(), InputError>) {
-    if let Err(error) = &result {
-        log_error(context, state, error);
-    }
     let modifiers = state.keyboard.modifiers();
     ui.set_shift_active(modifiers.shift);
     ui.set_control_active(modifiers.control);
     ui.set_alt_active(modifiers.alt);
     ui.set_meta_active(modifiers.meta);
     ui.set_fn_active(state.fn_active);
-    ui.set_diagnostics(format!(
-        "Clicks {} | Attempts {} | Posted {} | Errors {}\nLast: focus {:.1} ms | post {:.1} ms | total {:.1} ms",
-        state.clicks, state.attempts, state.posted, state.errors,
-        state.focus_time.as_secs_f64() * 1000.0,
-        state.post_time.as_secs_f64() * 1000.0,
-        state.elapsed.as_secs_f64() * 1000.0,
-    ).into());
-    ui.set_status(match result {
-        Ok(()) => "Key events posted. Verify the result in the target app.".into(),
-        Err(error) => error.to_string().into(),
-    });
+    match result {
+        Ok(()) => ui.set_notice("".into()),
+        Err(error) => {
+            log_error(context, state, &error);
+            ui.set_notice(error.to_string().into());
+        }
+    }
+}
+
+fn persist_settings(ui: &MainWindow, state: &mut State) {
+    if !state.collapsed
+        && let Some(geometry) = platform::geometry()
+    {
+        state.settings.geometry = geometry.for_settings();
+        state.expanded_height = state.settings.geometry.height;
+    }
+    let settings = state.settings.clone();
+    if let Some(store) = state.store.as_mut()
+        && let Err(error) = store.save(&settings)
+    {
+        crate::log::error(&format!("auto-save {error}"));
+        ui.set_notice(error.into());
+    }
 }
 
 fn rebuild_board(ui: &MainWindow, state: &mut State) {
@@ -192,22 +198,13 @@ fn rebuild_board(ui: &MainWindow, state: &mut State) {
     ui.set_board_cols(board.cols);
     ui.set_board_rows(board.rows);
     ui.set_keys(Rc::new(slint::VecModel::from(keys)).into());
-    ui.set_current_form_factor(state.form_factor.id.clone().into());
+    ui.set_current_layout_name(state.keymap.name.clone().into());
+    ui.set_current_form_factor_name(state.form_factor.name.clone().into());
     ui.set_fn_active(state.fn_active);
-    let source_hint = platform::input_source_hint(&state.keymap);
-    ui.set_source_hint(
-        format!(
-            "{} · {} · Select {} in {}; layout buttons change labels only.",
-            state.keymap.name,
-            state.form_factor.name,
-            source_hint,
-            platform::OS_NAME
-        )
-        .into(),
-    );
     state.settings.layout = state.keymap.id.clone();
     state.settings.form_factor = state.form_factor.id.clone();
 }
+
 fn color(hex: &str) -> slint::Color {
     let value = u32::from_str_radix(&hex[1..], 16).expect("validated theme color");
     slint::Color::from_rgb_u8((value >> 16) as u8, (value >> 8) as u8, value as u8)
@@ -220,6 +217,11 @@ fn apply_theme(ui: &MainWindow, theme: &config::Theme) {
     ui.set_text_color(color(&theme.text));
     ui.set_key_radius(theme.radius);
     ui.set_current_theme(theme.id.clone().into());
+}
+
+fn next_id<'a>(ids: &[&'a str], current: &str) -> &'a str {
+    let index = ids.iter().position(|id| *id == current).unwrap_or(0);
+    ids[(index + 1) % ids.len()]
 }
 
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
@@ -243,20 +245,17 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         .into_iter()
         .flatten()
         .collect();
-    ui.set_config_notice(if notices.is_empty() {
-        "Settings changes are saved only with Save. Volume is reserved for P3.".into()
-    } else {
-        notices.join(" | ").into()
-    });
+    if !notices.is_empty() {
+        ui.set_notice(notices.join(" | ").into());
+    }
     apply_theme(&ui, &theme);
-    ui.set_opacity_value(settings.opacity as f32);
-    ui.set_volume_value(settings.volume as f32);
+    ui.set_muted(settings.muted);
+    ui.set_pinned(settings.always_on_top);
     platform::apply_settings(&settings);
     let mut initial = State::new(settings, store, root, form_factor, keymap);
     rebuild_board(&ui, &mut initial);
     let state = Rc::new(RefCell::new(initial));
     let repeat = Rc::new(slint::Timer::default());
-    let hide_timer = Rc::new(slint::Timer::default());
 
     ui.on_key_pressed({
         let weak = ui.as_weak();
@@ -334,234 +333,188 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             state.borrow_mut().repeat = None;
         }
     });
-    ui.on_layout_selected({
-        let weak = ui.as_weak();
-        let state = state.clone();
-        let timer = repeat.clone();
-        move |index| {
-            let Some(id) = usize::try_from(index)
-                .ok()
-                .and_then(|index| config::LAYOUT_IDS.get(index))
-            else {
-                return;
-            };
-            timer.stop();
-            let mut state = state.borrow_mut();
-            let result = state.cancel();
-            if let Some(ui) = weak.upgrade() {
-                let failed = result.is_err();
-                report(&ui, "layout", &state, result);
-                if failed {
-                    return;
-                }
-                let (keymap, notice) = config::load_keymap(&state.root, id);
-                state.keymap = keymap;
-                rebuild_board(&ui, &mut state);
-                ui.set_status(
-                    notice
-                        .unwrap_or_else(|| {
-                            format!("Labels changed. Select the matching {} input source before typing.", platform::OS_NAME)
-                        })
-                        .into(),
-                );
-            }
-        }
-    });
-    ui.on_form_factor_selected({
-        let weak = ui.as_weak();
-        let state = state.clone();
-        let timer = repeat.clone();
-        move |index| {
-            let Some(id) = usize::try_from(index)
-                .ok()
-                .and_then(|index| config::FORM_FACTOR_IDS.get(index))
-            else {
-                return;
-            };
-            timer.stop();
-            let mut state = state.borrow_mut();
-            let result = state.cancel();
-            if let Some(ui) = weak.upgrade() {
-                let failed = result.is_err();
-                report(&ui, "form-factor", &state, result);
-                if failed {
-                    return;
-                }
-                let (form_factor, notice) = config::load_form_factor(&state.root, id);
-                layout::reset_fn_for_form_factor(&form_factor, &mut state.fn_active);
-                state.form_factor = form_factor;
-                rebuild_board(&ui, &mut state);
-                ui.set_status(
-                    notice
-                        .unwrap_or_else(|| {
-                            "Keyboard size changed. Click Save to keep it for next launch.".into()
-                        })
-                        .into(),
-                );
-            }
-        }
-    });
-    ui.on_theme_selected({
-        let weak = ui.as_weak();
-        let state = state.clone();
-        let timer = repeat.clone();
-        move |index| {
-            let id = match index {
-                0 => "neutral",
-                1 => "fluent",
-                _ => return,
-            };
-            timer.stop();
-            let mut state = state.borrow_mut();
-            if let Some(ui) = weak.upgrade() {
-                let result = cancel_ui(&ui, &mut state);
-                let failed = result.is_err();
-                report(&ui, "theme", &state, result);
-                if failed {
-                    return;
-                }
-                let (theme, notice) = config::load_theme(&state.root, id);
-                apply_theme(&ui, &theme);
-                state.settings.theme = theme.id;
-                ui.set_status(
-                    notice
-                        .unwrap_or_else(|| {
-                            "Theme changed. Click Save to keep it for next launch.".into()
-                        })
-                        .into(),
-                );
-            }
-        }
-    });
-    ui.on_opacity_changed({
-        let state = state.clone();
-        let weak = ui.as_weak();
-        let timer = repeat.clone();
-        move |value| {
-            timer.stop();
-            let mut state = state.borrow_mut();
-            state.settings.opacity = (value as f64).clamp(0.3, 1.0);
-            if let Some(ui) = weak.upgrade() {
-                let result = cancel_ui(&ui, &mut state);
-                report(&ui, "opacity", &state, result);
-                if let Err(error) = platform::set_opacity(state.settings.opacity) {
-                    ui.set_status(error.into());
-                }
-            }
-        }
-    });
-    ui.on_volume_changed({
-        let state = state.clone();
-        let weak = ui.as_weak();
-        let timer = repeat.clone();
-        move |value| {
-            timer.stop();
-            let mut state = state.borrow_mut();
-            state.settings.volume = (value as f64).clamp(0.0, 1.0);
-            if let Some(ui) = weak.upgrade() {
-                let result = cancel_ui(&ui, &mut state);
-                report(&ui, "volume", &state, result);
-            }
-        }
-    });
-    ui.on_resize_requested({
-        let state = state.clone();
-        let weak = ui.as_weak();
-        let timer = repeat.clone();
-        move |factor| {
-            timer.stop();
-            let mut state = state.borrow_mut();
-            if let Some(ui) = weak.upgrade() {
-                let result = cancel_ui(&ui, &mut state);
-                let failed = result.is_err();
-                report(&ui, "resize", &state, result);
-                if !failed && let Err(error) = platform::resize(factor as f64) {
-                    ui.set_status(error.into());
-                }
-            }
-        }
-    });
-    ui.on_save_requested({
+    ui.on_cycle_layout({
         let weak = ui.as_weak();
         let state = state.clone();
         let timer = repeat.clone();
         move || {
             timer.stop();
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
             let mut state = state.borrow_mut();
-            if let Some(ui) = weak.upgrade() {
-                let result = cancel_ui(&ui, &mut state);
-                let failed = result.is_err();
-                report(&ui, "save", &state, result);
-                if failed {
-                    return;
-                }
+            let result = cancel_ui(&ui, &mut state);
+            let failed = result.is_err();
+            report(&ui, "layout", &state, result);
+            if failed {
+                return;
+            }
+            let next = next_id(&config::LAYOUT_IDS, &state.keymap.id);
+            let (keymap, notice) = config::load_keymap(&state.root, next);
+            state.keymap = keymap;
+            rebuild_board(&ui, &mut state);
+            persist_settings(&ui, &mut state);
+            if let Some(notice) = notice {
+                ui.set_notice(notice.into());
+            }
+        }
+    });
+    ui.on_cycle_form_factor({
+        let weak = ui.as_weak();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move || {
+            timer.stop();
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut state = state.borrow_mut();
+            let result = cancel_ui(&ui, &mut state);
+            let failed = result.is_err();
+            report(&ui, "form-factor", &state, result);
+            if failed {
+                return;
+            }
+            let next = next_id(&config::FORM_FACTOR_IDS, &state.form_factor.id);
+            let (form_factor, notice) = config::load_form_factor(&state.root, next);
+            layout::reset_fn_for_form_factor(&form_factor, &mut state.fn_active);
+            state.form_factor = form_factor;
+            rebuild_board(&ui, &mut state);
+            persist_settings(&ui, &mut state);
+            if let Some(notice) = notice {
+                ui.set_notice(notice.into());
+            }
+        }
+    });
+    ui.on_toggle_theme({
+        let weak = ui.as_weak();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move || {
+            timer.stop();
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut state = state.borrow_mut();
+            let result = cancel_ui(&ui, &mut state);
+            let failed = result.is_err();
+            report(&ui, "theme", &state, result);
+            if failed {
+                return;
+            }
+            let next = if state.settings.theme == "fluent" {
+                "neutral"
+            } else {
+                "fluent"
+            };
+            let (theme, notice) = config::load_theme(&state.root, next);
+            apply_theme(&ui, &theme);
+            state.settings.theme = theme.id;
+            persist_settings(&ui, &mut state);
+            if let Some(notice) = notice {
+                ui.set_notice(notice.into());
+            }
+        }
+    });
+    ui.on_toggle_mute({
+        let weak = ui.as_weak();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move || {
+            timer.stop();
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut state = state.borrow_mut();
+            let result = cancel_ui(&ui, &mut state);
+            let failed = result.is_err();
+            report(&ui, "mute", &state, result);
+            if failed {
+                return;
+            }
+            state.settings.muted = !state.settings.muted;
+            ui.set_muted(state.settings.muted);
+            persist_settings(&ui, &mut state);
+        }
+    });
+    ui.on_toggle_always_on_top({
+        let weak = ui.as_weak();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move || {
+            timer.stop();
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut state = state.borrow_mut();
+            let result = cancel_ui(&ui, &mut state);
+            let failed = result.is_err();
+            report(&ui, "always-on-top", &state, result);
+            if failed {
+                return;
+            }
+            let next = !state.settings.always_on_top;
+            if let Err(error) = platform::set_always_on_top(next) {
+                ui.set_notice(error.into());
+                return;
+            }
+            state.settings.always_on_top = next;
+            ui.set_pinned(next);
+            persist_settings(&ui, &mut state);
+        }
+    });
+    ui.on_toggle_collapse({
+        let weak = ui.as_weak();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move || {
+            timer.stop();
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut state = state.borrow_mut();
+            let result = cancel_ui(&ui, &mut state);
+            let failed = result.is_err();
+            report(&ui, "collapse", &state, result);
+            if failed {
+                return;
+            }
+            if !state.collapsed {
                 if let Some(geometry) = platform::geometry() {
                     state.settings.geometry = geometry.for_settings();
+                    state.expanded_height = state.settings.geometry.height;
                 }
-                let settings = state.settings.clone();
-                let result = state
-                    .store
-                    .as_mut()
-                    .ok_or_else(|| "Settings directory unavailable".to_string())
-                    .and_then(|store| store.save(&settings));
-                ui.set_status(match result {
-                    Ok(()) => {
-                        "Settings saved. Window geometry will be restored next launch.".into()
-                    }
-                    Err(error) => error.into(),
-                });
+                state.collapsed = true;
+                ui.set_collapsed(true);
+                if let Err(error) = platform::set_collapsed(true, state.expanded_height) {
+                    state.collapsed = false;
+                    ui.set_collapsed(false);
+                    ui.set_notice(error.into());
+                }
+            } else {
+                state.collapsed = false;
+                ui.set_collapsed(false);
+                if let Err(error) = platform::set_collapsed(false, state.expanded_height) {
+                    state.collapsed = true;
+                    ui.set_collapsed(true);
+                    ui.set_notice(error.into());
+                }
             }
         }
     });
-    ui.on_release_requested({
+    ui.on_open_settings({
         let weak = ui.as_weak();
-        let state = state.clone();
-        let timer = repeat.clone();
         move || {
-            timer.stop();
-            let mut state = state.borrow_mut();
             if let Some(ui) = weak.upgrade() {
-                let result = cancel_ui(&ui, &mut state);
-                report(&ui, "release", &state, result);
+                ui.set_notice("Settings window coming in Stage 3.".into());
             }
         }
     });
-    ui.on_hide_requested({
+    ui.on_open_quick_settings({
         let weak = ui.as_weak();
-        let state = state.clone();
-        let timer = repeat.clone();
-        let hide_timer = hide_timer.clone();
         move || {
-            timer.stop();
-            let mut state = state.borrow_mut();
             if let Some(ui) = weak.upgrade() {
-                let result = cancel_ui(&ui, &mut state);
-                let failed = result.is_err();
-                report(&ui, "hide", &state, result);
-                if failed {
-                    return;
-                }
-                if let Err(error) = ui.hide() {
-                    crate::log::error(&format!("hide-window {error}"));
-                    ui.set_status(error.to_string().into());
-                    return;
-                }
-                let weak = weak.clone();
-                hide_timer.start(
-                    slint::TimerMode::SingleShot,
-                    Duration::from_secs(2),
-                    move || {
-                        if let Some(ui) = weak.upgrade()
-                            && let Err(error) = ui.show().and_then(|()| {
-                                platform::configure_window(&ui)
-                                    .map_err(|error| slint::PlatformError::from(error.to_string()))
-                            })
-                        {
-                            crate::log::error(&format!("show-window {error}"));
-                            ui.set_status(error.to_string().into());
-                        }
-                    },
-                );
+                ui.set_notice("Quick Settings is deferred.".into());
             }
         }
     });
@@ -572,11 +525,18 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         move || {
             timer.stop();
             let mut state = state.borrow_mut();
-            let result = state.cancel();
+            let result = if let Some(ui) = weak.upgrade() {
+                let result = cancel_ui(&ui, &mut state);
+                if result.is_ok() {
+                    persist_settings(&ui, &mut state);
+                }
+                report(&ui, "quit", &state, result.clone());
+                result
+            } else {
+                state.cancel()
+            };
             if result.is_ok() {
                 platform::quit();
-            } else if let Some(ui) = weak.upgrade() {
-                report(&ui, "quit", &state, result);
             }
         }
     });
@@ -587,26 +547,26 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         move || {
             timer.stop();
             let mut state = state.borrow_mut();
-            let result = state.cancel();
+            let result = if let Some(ui) = weak.upgrade() {
+                let result = cancel_ui(&ui, &mut state);
+                if result.is_ok() {
+                    persist_settings(&ui, &mut state);
+                }
+                report(&ui, "close", &state, result.clone());
+                result
+            } else {
+                state.cancel()
+            };
             if result.is_ok() {
                 platform::quit();
-            } else if let Some(ui) = weak.upgrade() {
-                report(&ui, "close", &state, result);
+                slint::CloseRequestResponse::HideWindow
+            } else {
+                slint::CloseRequestResponse::KeepWindowShown
             }
-            slint::CloseRequestResponse::KeepWindowShown
         }
     });
     ui.show()?;
     platform::configure_window(&ui)?;
-    let outcome = slint::run_event_loop_until_quit();
-    repeat.stop();
-    hide_timer.stop();
-    let cleanup = state.borrow_mut().cancel();
-    if let Err(error) = &cleanup {
-        log_error("shutdown", &state.borrow(), error);
-    }
-    ui.hide()?;
-    cleanup.map_err(|error| error.to_string())?;
-    outcome?;
+    slint::run_event_loop()?;
     Ok(())
 }

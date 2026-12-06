@@ -1,5 +1,4 @@
-import { KeyCap, KeyboardKey } from "keyboard.slint";
-import { Slider } from "std-widgets.slint";
+import { ChromeButton, KeyCap, ToolbarChip } from "keyboard.slint";
 
 export struct KeyItem {
     id: int,
@@ -18,152 +17,235 @@ export component MainWindow inherits Window {
     in property <[KeyItem]> keys;
     in property <float> board-cols: 16.0;
     in property <float> board-rows: 5.0;
-    in property <string> current-form-factor: "compact";
-    in property <string> source-hint;
-    in property <string> config-notice;
-    in property <string> status: "Focus a text field in another app, then click a key.";
-    in property <string> diagnostics;
+    in property <string> current-layout-name: "English";
+    in property <string> current-form-factor-name: "Compact";
+    in property <string> current-theme: "neutral";
+    in property <string> notice: "";
     in property <bool> shift-active;
     in property <bool> control-active;
     in property <bool> alt-active;
     in property <bool> meta-active;
     in property <bool> fn-active;
+    in property <bool> muted;
+    in property <bool> pinned: true;
+    in property <bool> collapsed: false;
     in property <bool> ready;
     in property <color> surface: #20242b;
     in property <color> key-color: #394351;
     in property <color> pressed-color: #5277b0;
     in property <color> text-color: #f1f3f5;
     in property <float> key-radius: 6;
-    in property <string> current-theme: "neutral";
-    in-out property <float> opacity-value: 1;
-    in-out property <float> volume-value: 0.5;
+
     callback key-pressed(int);
     callback key-released;
-    callback layout-selected(int);
-    callback form-factor-selected(int);
-    callback theme-selected(int);
-    callback opacity-changed(float);
-    callback volume-changed(float);
-    callback resize-requested(float);
-    callback save-requested;
-    callback release-requested;
-    callback hide-requested;
+    callback cycle-layout;
+    callback cycle-form-factor;
+    callback toggle-theme;
+    callback toggle-mute;
+    callback toggle-always-on-top;
+    callback toggle-collapse;
+    callback open-settings;
+    callback open-quick-settings;
     callback quit-requested;
+
     title: "MindsKiBoard";
-    preferred-width: 960px;
-    preferred-height: 540px;
-    min-width: 640px;
-    min-height: 480px;
+    preferred-width: 820px;
+    preferred-height: 310px;
+    min-width: 480px;
+    min-height: 44px;
     max-width: 2560px;
     max-height: 1600px;
     no-frame: true;
     background: root.surface;
 
-    VerticalLayout {
-        padding: 10px;
-        spacing: 5px;
-        WindowMoveArea {
-            height: 24px;
-            Text { text: "MindsKiBoard · drag here · resize at edges"; color: root.text-color; font-size: 15px; }
-        }
-        HorizontalLayout {
-            height: 28px;
-            spacing: 5px;
-            for name[index] in ["English", "ไทย", "한국어", "日本語", "中文"] : KeyboardKey {
-                label: name; key-color: root.key-color; text-color: root.text-color;
-                pressed-color: root.pressed-color; radius: root.key-radius;
-                fluent: root.current-theme == "fluent";
-                press => { root.layout-selected(index); }
-            }
-            KeyboardKey {
-                label: "Compact"; latched: root.current-form-factor == "compact";
-                key-color: root.key-color; text-color: root.text-color;
-                pressed-color: root.pressed-color; radius: root.key-radius;
-                fluent: root.current-theme == "fluent";
-                press => { root.form-factor-selected(0); }
-            }
-            KeyboardKey {
-                label: "Extended"; latched: root.current-form-factor == "extended";
-                key-color: root.key-color; text-color: root.text-color;
-                pressed-color: root.pressed-color; radius: root.key-radius;
-                fluent: root.current-theme == "fluent";
-                press => { root.form-factor-selected(1); }
-            }
-            KeyboardKey {
-                label: "Full"; latched: root.current-form-factor == "full";
-                key-color: root.key-color; text-color: root.text-color;
-                pressed-color: root.pressed-color; radius: root.key-radius;
-                fluent: root.current-theme == "fluent";
-                press => { root.form-factor-selected(2); }
-            }
-            KeyboardKey {
-                label: "Neutral"; latched: root.current-theme == "neutral";
-                key-color: root.key-color; text-color: root.text-color;
-                pressed-color: root.pressed-color; radius: root.key-radius;
-                fluent: root.current-theme == "fluent";
-                press => { root.theme-selected(0); }
-            }
-            KeyboardKey {
-                label: "Fluent"; latched: root.current-theme == "fluent";
-                key-color: root.key-color; text-color: root.text-color;
-                pressed-color: root.pressed-color; radius: root.key-radius;
-                fluent: root.current-theme == "fluent";
-                press => { root.theme-selected(1); }
-            }
-        }
-        Text { text: root.source-hint; color: root.text-color; height: 20px; font-size: 12px; overflow: elide; }
-        Text { text: root.config-notice; color: root.text-color; height: 32px; font-size: 11px; wrap: word-wrap; }
-        board := Rectangle {
-            vertical-stretch: 1;
-            property <length> unit-px: min(self.width / max(root.board-cols, 1), self.height / max(root.board-rows, 1));
-            property <length> key-gap: clamp(self.unit-px * 0.08, 2px, 5px);
-            property <length> origin-x: (self.width - self.unit-px * root.board-cols) / 2;
-            property <length> origin-y: (self.height - self.unit-px * root.board-rows) / 2;
+    property <color> tray-color: root.current-theme == "fluent"
+        ? root.surface.darker(0.08)
+        : root.surface.darker(0.35);
+    property <color> hover-color: root.current-theme == "fluent"
+        ? root.surface.darker(0.08)
+        : root.key-color;
 
-            for key in root.keys : KeyCap {
-                x: board.origin-x + key.x * board.unit-px + board.key-gap / 2;
-                y: board.origin-y + key.y * board.unit-px + board.key-gap / 2;
-                width: max(key.w * board.unit-px - board.key-gap, 4px);
-                height: max(key.h * board.unit-px - board.key-gap, 4px);
-                unit-px: board.unit-px;
-                enabled: root.ready;
-                primary: key.primary;
-                secondary: key.secondary;
-                dual: key.dual;
-                shift-active: root.shift-active;
-                key-color: root.key-color;
-                pressed-color: root.pressed-color;
+    VerticalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        spacing: 6px;
+
+        // Minimal title bar with drag handle and window controls
+        HorizontalLayout {
+            height: 28px;
+            spacing: 4px;
+
+            WindowMoveArea {
+                horizontal-stretch: 1;
+                height: 28px;
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: "⌨  MindsKiBoard";
+                        color: root.text-color;
+                        font-size: 13px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        Text {
+                            text: "⋮⋮";
+                            color: root.text-color;
+                            opacity: 0.45;
+                            font-size: 13px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+
+            ChromeButton {
+                label: "⚙";
+                accessible-name: "Settings";
                 text-color: root.text-color;
-                radius: root.key-radius;
-                fluent: root.current-theme == "fluent";
-                latched: (key.modifier == 1 && root.shift-active)
-                    || (key.modifier == 2 && root.control-active)
-                    || (key.modifier == 3 && root.alt-active)
-                    || (key.modifier == 4 && root.meta-active)
-                    || (key.is-fn && root.fn-active);
-                press => { root.key-pressed(key.id); }
-                release => { root.key-released(); }
+                hover-color: root.hover-color;
+                active-color: root.pressed-color;
+                clicked => { root.open-settings(); }
+            }
+            ChromeButton {
+                label: root.collapsed ? "▢" : "—";
+                accessible-name: root.collapsed ? "Expand keyboard" : "Collapse keyboard";
+                text-color: root.text-color;
+                hover-color: root.hover-color;
+                active-color: root.pressed-color;
+                clicked => { root.toggle-collapse(); }
+            }
+            ChromeButton {
+                label: "×";
+                accessible-name: "Close";
+                font-size: 15px;
+                text-color: root.text-color;
+                hover-color: root.hover-color;
+                active-color: root.pressed-color;
+                clicked => { root.quit-requested(); }
             }
         }
-        Text { text: root.status; color: root.text-color; height: 28px; font-size: 12px; wrap: word-wrap; }
-        Text { text: root.diagnostics; color: root.text-color; height: 28px; font-size: 11px; wrap: word-wrap; }
-        HorizontalLayout {
-            height: 28px;
-            spacing: 6px;
-            Text { text: "Opacity"; color: root.text-color; vertical-alignment: center; }
-            Slider { minimum: 0.3; maximum: 1; value <=> root.opacity-value; changed(value) => { root.opacity-changed(value); } }
-            Text { text: "Volume (P3)"; color: root.text-color; vertical-alignment: center; }
-            Slider { minimum: 0; maximum: 1; value <=> root.volume-value; changed(value) => { root.volume-changed(value); } }
+
+        // Proportional keyboard board tray
+        if !root.collapsed : Rectangle {
+            vertical-stretch: 1;
+            border-radius: 10px;
+            background: root.tray-color;
+
+            board := Rectangle {
+                x: 6px;
+                y: 6px;
+                width: max(parent.width - 12px, 1px);
+                height: max(parent.height - 12px, 1px);
+
+                property <length> unit-px: min(self.width / max(root.board-cols, 1), self.height / max(root.board-rows, 1));
+                property <length> key-gap: clamp(self.unit-px * 0.08, 2px, 5px);
+                property <length> origin-x: (self.width - self.unit-px * root.board-cols) / 2;
+                property <length> origin-y: (self.height - self.unit-px * root.board-rows) / 2;
+
+                for key in root.keys : KeyCap {
+                    x: board.origin-x + key.x * board.unit-px + board.key-gap / 2;
+                    y: board.origin-y + key.y * board.unit-px + board.key-gap / 2;
+                    width: max(key.w * board.unit-px - board.key-gap, 4px);
+                    height: max(key.h * board.unit-px - board.key-gap, 4px);
+                    unit-px: board.unit-px;
+                    enabled: root.ready;
+                    primary: key.primary;
+                    secondary: key.secondary;
+                    dual: key.dual;
+                    shift-active: root.shift-active;
+                    key-color: root.key-color;
+                    pressed-color: root.pressed-color;
+                    text-color: root.text-color;
+                    radius: root.key-radius;
+                    fluent: root.current-theme == "fluent";
+                    latched: (key.modifier == 1 && root.shift-active)
+                        || (key.modifier == 2 && root.control-active)
+                        || (key.modifier == 3 && root.alt-active)
+                        || (key.modifier == 4 && root.meta-active)
+                        || (key.is-fn && root.fn-active);
+                    press => { root.key-pressed(key.id); }
+                    release => { root.key-released(); }
+                }
+            }
         }
-        HorizontalLayout {
+
+        // Compact bottom toolbar
+        if !root.collapsed : HorizontalLayout {
             height: 28px;
-            spacing: 5px;
-            KeyboardKey { label: "Smaller"; key-color: root.key-color; text-color: root.text-color; pressed-color: root.pressed-color; radius: root.key-radius; fluent: root.current-theme == "fluent"; press => { root.resize-requested(0.9); } }
-            KeyboardKey { label: "Larger"; key-color: root.key-color; text-color: root.text-color; pressed-color: root.pressed-color; radius: root.key-radius; fluent: root.current-theme == "fluent"; press => { root.resize-requested(1.1); } }
-            KeyboardKey { label: "Save"; key-color: root.key-color; text-color: root.text-color; pressed-color: root.pressed-color; radius: root.key-radius; fluent: root.current-theme == "fluent"; press => { root.save-requested(); } }
-            KeyboardKey { label: "Reset keys"; key-color: root.key-color; text-color: root.text-color; pressed-color: root.pressed-color; radius: root.key-radius; fluent: root.current-theme == "fluent"; press => { root.release-requested(); } }
-            KeyboardKey { label: "Hide for 2s"; key-color: root.key-color; text-color: root.text-color; pressed-color: root.pressed-color; radius: root.key-radius; fluent: root.current-theme == "fluent"; press => { root.hide-requested(); } }
-            KeyboardKey { label: "Exit"; key-color: root.key-color; text-color: root.text-color; pressed-color: root.pressed-color; radius: root.key-radius; fluent: root.current-theme == "fluent"; press => { root.quit-requested(); } }
+            spacing: 4px;
+
+            ToolbarChip {
+                label: "🌐 " + root.current-layout-name + " ▾";
+                accessible-name: "Switch language layout";
+                text-color: root.text-color;
+                hover-color: root.hover-color;
+                clicked => { root.cycle-layout(); }
+            }
+            ToolbarChip {
+                label: root.current-form-factor-name + " ▾";
+                accessible-name: "Switch keyboard size";
+                text-color: root.text-color;
+                hover-color: root.hover-color;
+                clicked => { root.cycle-form-factor(); }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                if root.notice != "" : Text {
+                    x: 4px;
+                    width: max(parent.width - 8px, 1px);
+                    height: parent.height;
+                    text: root.notice;
+                    color: root.text-color;
+                    opacity: 0.78;
+                    font-size: 11px;
+                    overflow: elide;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            ChromeButton {
+                label: "🎨";
+                accessible-name: "Switch theme";
+                active: root.current-theme == "fluent";
+                text-color: root.text-color;
+                hover-color: root.hover-color;
+                active-color: root.pressed-color;
+                clicked => { root.toggle-theme(); }
+            }
+            ChromeButton {
+                label: root.muted ? "🔇" : "🔊";
+                accessible-name: root.muted ? "Unmute sound" : "Mute sound";
+                active: !root.muted;
+                text-color: root.text-color;
+                hover-color: root.hover-color;
+                active-color: root.pressed-color;
+                clicked => { root.toggle-mute(); }
+            }
+            ChromeButton {
+                label: "📌";
+                accessible-name: "Toggle always on top";
+                active: root.pinned;
+                text-color: root.text-color;
+                hover-color: root.hover-color;
+                active-color: root.pressed-color;
+                clicked => { root.toggle-always-on-top(); }
+            }
+            ChromeButton {
+                label: "⋯";
+                accessible-name: "Quick settings";
+                text-color: root.text-color;
+                hover-color: root.hover-color;
+                active-color: root.pressed-color;
+                clicked => { root.open-quick-settings(); }
+            }
         }
     }
 }

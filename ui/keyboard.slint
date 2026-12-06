@@ -1,81 +1,3 @@
-export component PocKey inherits Rectangle {
-    in property <string> label;
-    in property <bool> latched: false;
-    in property <bool> enabled: true;
-    callback press;
-    callback release;
-    min-width: 90px;
-    height: 64px;
-    border-radius: 8px;
-    background: touch.pressed || root.latched ? #5277b0 : #394351;
-    accessible-role: button;
-    accessible-label: root.label;
-
-    Text {
-        text: root.label;
-        color: white;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-    touch := TouchArea {
-        enabled: root.enabled;
-        pointer-event(event) => {
-            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
-                root.press();
-            }
-            if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
-                root.release();
-            }
-        }
-        moved => {
-            if self.mouse-x < 0px || self.mouse-y < 0px || self.mouse-x >= self.width || self.mouse-y >= self.height {
-                root.release();
-            }
-        }
-    }
-}
-
-export component KeyboardKey inherits Rectangle {
-    in property <string> label;
-    in property <bool> latched: false;
-    in property <bool> enabled: true;
-    in property <color> key-color: #394351;
-    in property <color> pressed-color: #5277b0;
-    in property <color> text-color: #f1f3f5;
-    in property <float> radius: 6;
-    in property <bool> fluent: false;
-    callback press;
-    callback release;
-    min-width: 24px;
-    min-height: 28px;
-    border-radius: root.radius * 1px;
-    border-width: root.fluent ? 1px : 0px;
-    border-color: root.key-color.darker(0.15);
-    background: touch.pressed || root.latched ? root.pressed-color
-        : root.fluent && touch.has-hover ? root.key-color.darker(0.04) : root.key-color;
-    accessible-role: button;
-    accessible-label: root.label;
-    accessible-action-default => { root.press(); root.release(); }
-    Text {
-        text: root.label;
-        color: root.text-color;
-        font-size: 13px;
-        overflow: elide;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-    touch := TouchArea {
-        enabled: root.enabled;
-        pointer-event(event) => {
-            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down { root.press(); }
-            if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel { root.release(); }
-        }
-        moved => {
-            if self.mouse-x < 0px || self.mouse-y < 0px || self.mouse-x >= self.width || self.mouse-y >= self.height { root.release(); }
-        }
-    }
-}
-
 export component KeyCap inherits Rectangle {
     in property <string> primary;
     in property <string> secondary;
@@ -103,7 +25,12 @@ export component KeyCap inherits Rectangle {
         : root.fluent && touch.has-hover ? root.key-color.darker(0.04) : root.key-color;
     accessible-role: button;
     accessible-label: root.shift-active ? root.secondary : root.primary;
-    accessible-action-default => { root.press(); root.release(); }
+    accessible-action-default => {
+        if (root.enabled) {
+            root.press();
+            root.release();
+        }
+    }
 
     if !root.dual : Text {
         x: root.pad;
@@ -153,5 +80,67 @@ export component KeyCap inherits Rectangle {
         moved => {
             if self.mouse-x < 0px || self.mouse-y < 0px || self.mouse-x >= self.width || self.mouse-y >= self.height { root.release(); }
         }
+    }
+}
+
+export component ChromeButton inherits Rectangle {
+    in property <string> label;
+    in property <string> accessible-name: root.label;
+    in property <bool> active: false;
+    in property <color> text-color: #f1f3f5;
+    in property <color> hover-color: #394351;
+    in property <color> active-color: #5277b0;
+    in property <length> font-size: 13px;
+    callback clicked;
+
+    min-width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    background: touch.pressed || root.active ? root.active-color
+        : touch.has-hover ? root.hover-color : transparent;
+    accessible-role: button;
+    accessible-label: root.accessible-name;
+    accessible-action-default => { root.clicked(); }
+
+    Text {
+        text: root.label;
+        color: root.text-color;
+        font-size: root.font-size;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+export component ToolbarChip inherits Rectangle {
+    in property <string> label;
+    in property <string> accessible-name: root.label;
+    in property <color> text-color: #f1f3f5;
+    in property <color> hover-color: #394351;
+    callback clicked;
+
+    height: 26px;
+    border-radius: 6px;
+    background: touch.pressed || touch.has-hover ? root.hover-color : transparent;
+    accessible-role: button;
+    accessible-label: root.accessible-name;
+    accessible-action-default => { root.clicked(); }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        Text {
+            text: root.label;
+            color: root.text-color;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
     }
 }

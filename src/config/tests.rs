@@ -62,8 +62,38 @@ fn legacy_v1_settings_without_form_factor_defaults_to_compact() {
     }"#;
     let settings = parse::<Settings>(legacy).unwrap();
     assert_eq!(settings.form_factor, "compact");
+    assert!(settings.always_on_top);
+    assert!(!settings.muted);
     assert_eq!(settings.layout, "thai");
     assert_eq!(settings.theme, "fluent");
+}
+
+#[test]
+fn compact_geometry_bounds_and_collapse_preserve_top_edge() {
+    let compact = Geometry {
+        x: 100.0,
+        y: 200.0,
+        width: 480.0,
+        height: 220.0,
+    };
+    assert!(compact.validate().is_ok());
+
+    // macOS bottom-left origin: collapsing shifts y up by (expanded - collapsed)
+    let mac_collapsed = compact.collapse_bottom_left(COLLAPSED_HEIGHT);
+    assert_eq!(mac_collapsed.height, COLLAPSED_HEIGHT);
+    assert_eq!(
+        mac_collapsed.y + mac_collapsed.height,
+        compact.y + compact.height
+    );
+    let mac_expanded = mac_collapsed.expand_bottom_left(compact.height);
+    assert_eq!(mac_expanded, compact);
+
+    // Windows top-left origin: collapsing keeps y anchored at top edge
+    let win_collapsed = compact.collapse_top_left(COLLAPSED_HEIGHT);
+    assert_eq!(win_collapsed.y, compact.y);
+    assert_eq!(win_collapsed.height, COLLAPSED_HEIGHT);
+    let win_expanded = win_collapsed.expand_top_left(compact.height);
+    assert_eq!(win_expanded, compact);
 }
 
 #[test]
@@ -237,8 +267,8 @@ fn recovered_small_screen_can_still_save_settings() {
     let screen = Geometry {
         x: 0.0,
         y: 0.0,
-        width: 600.0,
-        height: 300.0,
+        width: 400.0,
+        height: 180.0,
     };
     settings.geometry = settings.geometry.fit(&[screen]).for_settings();
     store.save(&settings).unwrap();

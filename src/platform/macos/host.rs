@@ -9,7 +9,8 @@ use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy,
     NSApplicationDidChangeScreenParametersNotification, NSAutoresizingMaskOptions,
     NSBackingStoreType, NSBitmapImageRep, NSCompositingOperation, NSDeviceRGBColorSpace, NSEvent,
-    NSEventMask, NSFloatingWindowLevel, NSPanel, NSScreen, NSView, NSWindowStyleMask,
+    NSEventMask, NSFloatingWindowLevel, NSNormalWindowLevel, NSPanel, NSScreen, NSView,
+    NSWindowStyleMask,
 };
 use objc2_foundation::{
     MainThreadMarker, NSDate, NSDefaultRunLoopMode, NSNotification, NSNotificationCenter, NSObject,
@@ -19,7 +20,9 @@ use slint::platform::software_renderer::{RepaintBufferType, SoftwareRenderer};
 use slint::platform::{Platform, PointerEventButton, Renderer, WindowAdapter, WindowEvent};
 use slint::{LogicalPosition, LogicalSize, PhysicalSize, PlatformError, Rgb8Pixel, Window};
 
-use crate::config::{Geometry, MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, Settings};
+use crate::config::{
+    COLLAPSED_HEIGHT, Geometry, MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, Settings,
+};
 thread_local! {
     static QUIT: Cell<bool> = const { Cell::new(false) };
     static PANEL: RefCell<Weak<PanelAdapter>> = const { RefCell::new(Weak::new()) };
@@ -30,26 +33,46 @@ pub fn apply_settings(settings: &Settings) {
         if let Some(adapter) = weak.upgrade() {
             adapter.set_geometry(settings.geometry);
             adapter.panel.setAlphaValue(settings.opacity);
+            adapter.panel.setLevel(if settings.always_on_top {
+                NSFloatingWindowLevel
+            } else {
+                NSNormalWindowLevel
+            });
+        }
+    });
+}
+pub fn set_always_on_top(always_on_top: bool) {
+    PANEL.with_borrow(|weak| {
+        if let Some(adapter) = weak.upgrade() {
+            adapter.panel.setLevel(if always_on_top {
+                NSFloatingWindowLevel
+            } else {
+                NSNormalWindowLevel
+            });
+        }
+    });
+}
+pub fn set_collapsed(collapsed: bool, expanded_height: f64) {
+    PANEL.with_borrow(|weak| {
+        if let Some(adapter) = weak.upgrade() {
+            let current = adapter.geometry();
+            let target = if collapsed {
+                current.collapse_bottom_left(COLLAPSED_HEIGHT)
+            } else {
+                current.expand_bottom_left(expanded_height.clamp(MIN_HEIGHT, MAX_HEIGHT))
+            };
+            adapter.set_geometry(target);
         }
     });
 }
 pub fn geometry() -> Option<Geometry> {
     PANEL.with_borrow(|weak| weak.upgrade().map(|adapter| adapter.geometry()))
 }
+#[allow(dead_code)]
 pub fn set_opacity(opacity: f64) {
     PANEL.with_borrow(|weak| {
         if let Some(adapter) = weak.upgrade() {
             adapter.panel.setAlphaValue(opacity.clamp(0.3, 1.0));
-        }
-    });
-}
-pub fn resize(factor: f64) {
-    PANEL.with_borrow(|weak| {
-        if let Some(adapter) = weak.upgrade() {
-            let mut geometry = adapter.geometry();
-            geometry.width = (geometry.width * factor).clamp(MIN_WIDTH, MAX_WIDTH);
-            geometry.height = (geometry.height * factor).clamp(MIN_HEIGHT, MAX_HEIGHT);
-            adapter.set_geometry(geometry);
         }
     });
 }
@@ -376,7 +399,8 @@ define_class!(
         fn mouse_down(&self, event: &NSEvent) {
             if let Some(adapter) = self.ivars().upgrade() {
                 let point = self.convertPoint_fromView(event.locationInWindow(), None);
-                if point.y < 34.0 {
+                let width = self.bounds().size.width;
+                if crate::platform::is_title_drag_point(point.x, point.y, width) {
                     adapter.panel.performWindowDragWithEvent(event);
                 } else {
                     adapter.pointer(self, event, Some(true));

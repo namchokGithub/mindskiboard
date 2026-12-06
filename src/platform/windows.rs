@@ -1,6 +1,8 @@
 //! Windows window ownership stays with Winit. Native controls never activate it.
 use crate::MainWindow;
-use crate::config::{Geometry, MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, Settings};
+use crate::config::{
+    COLLAPSED_HEIGHT, Geometry, MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, Settings,
+};
 use crate::keyboard::{Input, InputError, KeyEvent, Modifiers};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::ComponentHandle;
@@ -22,11 +24,12 @@ use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWi
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     GUITHREADINFO, GWL_EXSTYLE, GetClientRect, GetForegroundWindow, GetGUIThreadInfo,
     GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, HTBOTTOM, HTBOTTOMLEFT,
-    HTBOTTOMRIGHT, HTCAPTION, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_TOPMOST,
-    LWA_ALPHA, MA_NOACTIVATE, STYLESTRUCT, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SWP_NOZORDER, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos,
-    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_MOUSEACTIVATE, WM_NCDESTROY, WM_NCHITTEST,
-    WM_STYLECHANGING, WM_WINDOWPOSCHANGED, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    HTBOTTOMRIGHT, HTCAPTION, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_NOTOPMOST,
+    HWND_TOPMOST, LWA_ALPHA, MA_NOACTIVATE, MINMAXINFO, STYLESTRUCT, SWP_FRAMECHANGED,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetLayeredWindowAttributes,
+    SetWindowLongPtrW, SetWindowPos, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_GETMINMAXINFO,
+    WM_MOUSEACTIVATE, WM_NCDESTROY, WM_NCHITTEST, WM_STYLECHANGING, WM_WINDOWPOSCHANGED,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 
 // This handle is only used on the owning UI thread, and cleared on NCDESTROY.
@@ -35,16 +38,14 @@ thread_local! {
     static HANDLE: Cell<HWND> = const { Cell::new(std::ptr::null_mut()) };
     static SETTINGS: RefCell<Settings> = RefCell::new(Settings::default());
     static APPLYING: Cell<bool> = const { Cell::new(false) };
+    static COLLAPSED: Cell<bool> = const { Cell::new(false) };
 }
 
 pub fn initialize() -> Result<(), Box<dyn std::error::Error>> {
     slint::BackendSelector::new()
         .backend_name("winit".into())
         .with_winit_window_attributes_hook(|attributes| {
-            attributes
-                .with_active(false)
-                .with_resizable(true)
-                .with_window_level(winit::window::WindowLevel::AlwaysOnTop)
+            attributes.with_active(false).with_resizable(true)
         })
         .select()?;
     Ok(())
@@ -71,7 +72,7 @@ pub fn configure_window(ui: &MainWindow) -> Result<(), Box<dyn std::error::Error
         match result {
             Ok(()) => ui.set_ready(true),
             Err(error) => {
-                ui.set_status(format!("Native window setup failed; input disabled: {error}").into())
+                ui.set_notice(format!("Native window setup failed; input disabled: {error}").into())
             }
         }
     })?;
@@ -109,9 +110,14 @@ fn configure_native(window: &winit::window::Window) -> Result<(), String> {
         {
             return Err(last_error("Cannot configure window style"));
         }
+        let z_order = if settings.always_on_top {
+            HWND_TOPMOST
+        } else {
+            HWND_NOTOPMOST
+        };
         if SetWindowPos(
             hwnd,
-            HWND_TOPMOST,
+            z_order,
             0,
             0,
             0,
@@ -238,11 +244,46 @@ fn apply_geometry(hwnd: HWND, desired: Geometry) -> Result<(), String> {
     result
 }
 
-pub fn resize(factor: f64) -> Result<(), String> {
-    let mut desired = geometry().ok_or("Native window is not ready")?;
-    desired.width = (desired.width * factor).clamp(MIN_WIDTH, MAX_WIDTH);
-    desired.height = (desired.height * factor).clamp(MIN_HEIGHT, MAX_HEIGHT);
-    apply_geometry(HANDLE.get(), desired)
+pub fn set_always_on_top(always_on_top: bool) -> Result<(), String> {
+    let hwnd = HANDLE.get();
+    if hwnd.is_null() {
+        return Err("Native window is not ready".into());
+    }
+    let z_order = if always_on_top {
+        HWND_TOPMOST
+    } else {
+        HWND_NOTOPMOST
+    };
+    // SAFETY: live HWND on UI thread; preserves activation, position, and size.
+    if unsafe {
+        SetWindowPos(
+            hwnd,
+            z_order,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        )
+    } == 0
+    {
+        return Err(last_error("Cannot update always-on-top state"));
+    }
+    Ok(())
+}
+pub fn set_collapsed(collapsed: bool, expanded_height: f64) -> Result<(), String> {
+    let current = geometry().ok_or("Native window is not ready")?;
+    let previous = COLLAPSED.replace(collapsed);
+    let target = if collapsed {
+        current.collapse_top_left(COLLAPSED_HEIGHT)
+    } else {
+        current.expand_top_left(expanded_height.clamp(MIN_HEIGHT, MAX_HEIGHT))
+    };
+    let result = apply_geometry(HANDLE.get(), target);
+    if result.is_err() {
+        COLLAPSED.set(previous);
+    }
+    result
 }
 pub fn set_opacity(value: f64) -> Result<(), String> {
     let hwnd = HANDLE.get();
@@ -289,7 +330,14 @@ fn hit_test(hwnd: HWND, lparam: LPARAM) -> Option<LRESULT> {
         (_, true, _, _) => HTRIGHT,
         (_, _, true, _) => HTTOP,
         (_, _, _, true) => HTBOTTOM,
-        _ if y >= rect.top && y < rect.top + (34.0 * scale) as i32 => HTCAPTION,
+        _ if crate::platform::is_title_drag_point(
+            (x - rect.left) as f64 / scale,
+            (y - rect.top) as f64 / scale,
+            (rect.right - rect.left) as f64 / scale,
+        ) =>
+        {
+            HTCAPTION
+        }
         _ => return None,
     };
     Some(hit as LRESULT)
@@ -313,6 +361,22 @@ unsafe extern "system" fn nonactivating_window(
             if let Some(hit) = hit_test(hwnd, lparam) {
                 return hit;
             }
+        }
+        if message == WM_GETMINMAXINFO && lparam != 0 {
+            let result = DefSubclassProc(hwnd, message, wparam, lparam);
+            let dpi = GetDpiForWindow(hwnd);
+            if dpi != 0 {
+                let scale = dpi as f64 / 96.0;
+                let info = &mut *(lparam as *mut MINMAXINFO);
+                let min_h = if COLLAPSED.get() {
+                    COLLAPSED_HEIGHT
+                } else {
+                    MIN_HEIGHT
+                };
+                info.ptMinTrackSize.x = (MIN_WIDTH * scale).round() as i32;
+                info.ptMinTrackSize.y = (min_h * scale).round() as i32;
+            }
+            return result;
         }
         if message == WM_STYLECHANGING && wparam as i32 == GWL_EXSTYLE && lparam != 0 {
             // Add required bits after Winit has processed its proposed style.

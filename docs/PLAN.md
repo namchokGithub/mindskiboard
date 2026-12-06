@@ -355,6 +355,14 @@ Files: `assets/themes/*.json`, `ui/keyboard.slint`, `src/audio.rs`, approved sou
       tests, `cargo fmt`, and `cargo clippy -D warnings`. Runtime/UI visual
       verification remains user-only. Next redesign stages: Stage 2 (Main
       Window) and Stage 3 (Settings Window).
+- [x] Redesign Stage 2 (Production Compact Main Window): replaced prototype
+      chrome with a 28px minimal title bar (drag handle, Settings, Collapse/Shade,
+      Close), rounded board tray, compact 28px bottom toolbar (language cycle,
+      form factor cycle, error-only notice pill, theme toggle, mute toggle,
+      always-on-top toggle, Quick Settings placeholder), compact window bounds
+      (480×220 min, 820×310 default), native always-on-top & top-anchored
+      collapse/expand, and automatic settings persistence. Runtime/UI visual
+      verification remains user-only. Next redesign stage: Stage 3 (Settings Window).
 - [ ] Implement Liquid Glass and Mechanical appearances; measure animation/
       transparency costs before enabling native effects.
 - [ ] Locate and audit Jamozy assets and notices before import; pick a decoder/

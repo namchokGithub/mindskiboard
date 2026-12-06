@@ -7,7 +7,8 @@ mod windows;
 pub use macos::{NativeInput, apply_settings, geometry, initialize, quit};
 #[cfg(target_os = "windows")]
 pub use windows::{
-    NativeInput, apply_settings, configure_window, geometry, initialize, quit, resize, set_opacity,
+    NativeInput, apply_settings, configure_window, geometry, initialize, quit, set_always_on_top,
+    set_collapsed, set_opacity,
 };
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -20,8 +21,10 @@ pub fn configure_window(ui: &crate::MainWindow) -> Result<(), Box<dyn std::error
 }
 
 #[cfg(target_os = "macos")]
+#[allow(dead_code)]
 pub const OS_NAME: &str = "macOS";
 #[cfg(target_os = "windows")]
+#[allow(dead_code)]
 pub const OS_NAME: &str = "Windows";
 
 pub fn key_label(action: crate::config::Action, label: &str) -> &str {
@@ -39,6 +42,7 @@ pub fn key_label(action: crate::config::Action, label: &str) -> &str {
     label
 }
 
+#[allow(dead_code)]
 pub fn input_source_hint(keymap: &crate::config::Keymap) -> &str {
     #[cfg(target_os = "windows")]
     return match keymap.id.as_str() {
@@ -54,12 +58,45 @@ pub fn input_source_hint(keymap: &crate::config::Keymap) -> &str {
 }
 
 #[cfg(target_os = "macos")]
+#[allow(dead_code)]
 pub fn set_opacity(value: f64) -> Result<(), String> {
     macos::set_opacity(value);
     Ok(())
 }
 #[cfg(target_os = "macos")]
-pub fn resize(factor: f64) -> Result<(), String> {
-    macos::resize(factor);
+pub fn set_always_on_top(always_on_top: bool) -> Result<(), String> {
+    macos::set_always_on_top(always_on_top);
     Ok(())
+}
+/// Logical title-bar drag region: top 36 pt/dp excluding the 3 right-side
+/// chrome buttons (`padding-right: 10` + 3×26 + 2×4 = 96, plus 8pt buffer).
+pub(crate) fn is_title_drag_point(x: f64, y: f64, width: f64) -> bool {
+    (0.0..36.0).contains(&y) && x >= 0.0 && x < (width - 104.0).max(0.0)
+}
+
+#[cfg(target_os = "macos")]
+pub fn set_collapsed(collapsed: bool, expanded_height: f64) -> Result<(), String> {
+    macos::set_collapsed(collapsed, expanded_height);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn title_drag_excludes_right_chrome_buttons() {
+        let width = 820.0;
+        // Center drag handle and title are draggable
+        assert!(is_title_drag_point(40.0, 20.0, width));
+        assert!(is_title_drag_point(410.0, 20.0, width));
+        assert!(is_title_drag_point(700.0, 35.0, width));
+        // Right-side Settings / Collapse / Close buttons (x >= width - 104) are NOT dragged
+        assert!(!is_title_drag_point(720.0, 20.0, width));
+        assert!(!is_title_drag_point(760.0, 20.0, width));
+        assert!(!is_title_drag_point(800.0, 20.0, width));
+        // Below the title bar (y >= 36) is NOT dragged
+        assert!(!is_title_drag_point(200.0, 36.0, width));
+        assert!(!is_title_drag_point(200.0, 120.0, width));
+    }
 }
