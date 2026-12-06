@@ -74,10 +74,11 @@ pub fn set_always_on_top(always_on_top: bool) -> Result<(), String> {
     macos::set_always_on_top(always_on_top);
     Ok(())
 }
-/// Logical title-bar drag region: top 36 pt/dp excluding the 3 right-side
-/// chrome buttons (`padding-right: 10` + 3×26 + 2×4 = 96, plus 8pt buffer).
-pub(crate) fn is_title_drag_point(x: f64, y: f64, width: f64) -> bool {
-    (0.0..36.0).contains(&y) && x >= 0.0 && x < (width - 104.0).max(0.0)
+/// Logical title-bar drag region: top 36 pt/dp excluding `right_reserved`
+/// pixels occupied by right-side chrome buttons (104 for MainWindow's 3 buttons,
+/// 44 for SettingsWindow's single Close button).
+pub(crate) fn is_title_drag_point(x: f64, y: f64, width: f64, right_reserved: f64) -> bool {
+    (0.0..36.0).contains(&y) && x >= 0.0 && x < (width - right_reserved).max(0.0)
 }
 
 #[cfg(target_os = "macos")]
@@ -94,15 +95,18 @@ mod tests {
     fn title_drag_excludes_right_chrome_buttons() {
         let width = 820.0;
         // Center drag handle and title are draggable
-        assert!(is_title_drag_point(40.0, 20.0, width));
-        assert!(is_title_drag_point(410.0, 20.0, width));
-        assert!(is_title_drag_point(700.0, 35.0, width));
+        assert!(is_title_drag_point(40.0, 20.0, width, 104.0));
+        assert!(is_title_drag_point(410.0, 20.0, width, 104.0));
+        assert!(is_title_drag_point(700.0, 35.0, width, 104.0));
         // Right-side Settings / Collapse / Close buttons (x >= width - 104) are NOT dragged
-        assert!(!is_title_drag_point(720.0, 20.0, width));
-        assert!(!is_title_drag_point(760.0, 20.0, width));
-        assert!(!is_title_drag_point(800.0, 20.0, width));
+        assert!(!is_title_drag_point(720.0, 20.0, width, 104.0));
+        assert!(!is_title_drag_point(760.0, 20.0, width, 104.0));
+        assert!(!is_title_drag_point(800.0, 20.0, width, 104.0));
+        // Settings window (single right Close button, right_reserved = 44)
+        assert!(is_title_drag_point(620.0, 18.0, 680.0, 44.0));
+        assert!(!is_title_drag_point(650.0, 18.0, 680.0, 44.0));
         // Below the title bar (y >= 36) is NOT dragged
-        assert!(!is_title_drag_point(200.0, 36.0, width));
-        assert!(!is_title_drag_point(200.0, 120.0, width));
+        assert!(!is_title_drag_point(200.0, 36.0, width, 104.0));
+        assert!(!is_title_drag_point(200.0, 120.0, width, 104.0));
     }
 }

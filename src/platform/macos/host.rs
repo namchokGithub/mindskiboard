@@ -200,11 +200,7 @@ impl PanelAdapter {
         };
         // SAFETY: Main-thread allocation, valid AppKit frame/style; panel ownership
         // is retained by the adapter and released normally, never by close().
-        let panel = if is_main {
-            KeyboardPanel::new_borderless(mtm, frame)
-        } else {
-            KeyboardPanel::new_titled(mtm, frame)
-        };
+        let panel = KeyboardPanel::new_borderless(mtm, frame);
         unsafe {
             panel.setReleasedWhenClosed(false);
         }
@@ -212,7 +208,7 @@ impl PanelAdapter {
         panel.setBecomesKeyOnlyIfNeeded(true);
         panel.setHidesOnDeactivate(false);
         panel.setLevel(NSFloatingWindowLevel);
-        panel.setMovableByWindowBackground(is_main);
+        panel.setMovableByWindowBackground(true);
         panel.setAcceptsMouseMovedEvents(true);
         if !is_main {
             panel.setTitle(&NSString::from_str("MindsKiBoard Settings"));
@@ -447,8 +443,8 @@ define_class!(
                 adapter.panel.orderFrontRegardless();
                 let point = self.convertPoint_fromView(event.locationInWindow(), None);
                 let width = self.bounds().size.width;
-                if adapter.is_main && crate::platform::is_title_drag_point(point.x, point.y, width)
-                {
+                let right_reserved = if adapter.is_main { 104.0 } else { 44.0 };
+                if crate::platform::is_title_drag_point(point.x, point.y, width, right_reserved) {
                     adapter.panel.performWindowDragWithEvent(event);
                 } else {
                     adapter.pointer(self, event, Some(true));
@@ -517,18 +513,6 @@ impl KeyboardPanel {
         let this = Self::alloc(mtm).set_ivars(());
         let style = NSWindowStyleMask::NonactivatingPanel
             | NSWindowStyleMask::Borderless
-            | NSWindowStyleMask::Resizable;
-        // SAFETY: designated NSPanel initializer with valid frame/style on main thread.
-        unsafe {
-            msg_send![super(this), initWithContentRect: frame, styleMask: style,
-            backing: NSBackingStoreType::Buffered, defer: false]
-        }
-    }
-    fn new_titled(mtm: MainThreadMarker, frame: NSRect) -> Retained<Self> {
-        let this = Self::alloc(mtm).set_ivars(());
-        let style = NSWindowStyleMask::NonactivatingPanel
-            | NSWindowStyleMask::Titled
-            | NSWindowStyleMask::Closable
             | NSWindowStyleMask::Resizable;
         // SAFETY: designated NSPanel initializer with valid frame/style on main thread.
         unsafe {

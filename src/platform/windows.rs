@@ -344,6 +344,7 @@ fn hit_test(hwnd: HWND, lparam: LPARAM) -> Option<LRESULT> {
             (x - rect.left) as f64 / scale,
             (y - rect.top) as f64 / scale,
             (rect.right - rect.left) as f64 / scale,
+            104.0,
         ) =>
         {
             HTCAPTION

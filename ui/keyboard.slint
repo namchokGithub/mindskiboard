@@ -1,3 +1,5 @@
+import { VectorIcon } from "icons.slint";
+
 export component KeyCap inherits Rectangle {
     in property <string> primary;
     in property <string> secondary;
@@ -84,16 +86,16 @@ export component KeyCap inherits Rectangle {
 }
 
 export component ChromeButton inherits Rectangle {
-    in property <string> label;
-    in property <string> accessible-name: root.label;
+    in property <string> icon;
+    in property <string> accessible-name;
     in property <bool> active: false;
     in property <color> text-color: #f1f3f5;
     in property <color> hover-color: #394351;
     in property <color> active-color: #5277b0;
-    in property <length> font-size: 13px;
+    in property <length> icon-size: 15px;
     callback clicked;
 
-    min-width: 26px;
+    width: 26px;
     height: 26px;
     border-radius: 6px;
     background: touch.pressed || root.active ? root.active-color
@@ -102,12 +104,12 @@ export component ChromeButton inherits Rectangle {
     accessible-label: root.accessible-name;
     accessible-action-default => { root.clicked(); }
 
-    Text {
-        text: root.label;
-        color: root.text-color;
-        font-size: root.font-size;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    VectorIcon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        name: root.icon;
+        icon-color: root.text-color;
+        icon-size: root.icon-size;
     }
 
     touch := TouchArea {
@@ -116,6 +118,7 @@ export component ChromeButton inherits Rectangle {
 }
 
 export component ToolbarChip inherits Rectangle {
+    in property <string> icon: "";
     in property <string> label;
     in property <string> accessible-name: root.label;
     in property <color> text-color: #f1f3f5;
@@ -132,6 +135,19 @@ export component ToolbarChip inherits Rectangle {
     HorizontalLayout {
         padding-left: 8px;
         padding-right: 8px;
+        spacing: 5px;
+        alignment: center;
+        if root.icon != "" : Rectangle {
+            width: 14px;
+            height: 26px;
+            VectorIcon {
+                x: 0px;
+                y: (parent.height - self.height) / 2;
+                name: root.icon;
+                icon-color: root.text-color;
+                icon-size: 14px;
+            }
+        }
         Text {
             text: root.label;
             color: root.text-color;

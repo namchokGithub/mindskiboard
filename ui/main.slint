@@ -1,4 +1,5 @@
 import { ChromeButton, KeyCap, ToolbarChip } from "keyboard.slint";
+import { VectorIcon } from "icons.slint";
 export { SettingsWindow } from "settings.slint";
 
 export struct KeyItem {
@@ -84,8 +85,19 @@ export component MainWindow inherits Window {
 
                 HorizontalLayout {
                     spacing: 6px;
+                    Rectangle {
+                        width: 16px;
+                        height: 28px;
+                        VectorIcon {
+                            x: 0px;
+                            y: (parent.height - self.height) / 2;
+                            name: "keyboard";
+                            icon-color: root.text-color;
+                            icon-size: 16px;
+                        }
+                    }
                     Text {
-                        text: "⌨  MindsKiBoard";
+                        text: "MindsKiBoard";
                         color: root.text-color;
                         font-size: 13px;
                         font-weight: 600;
@@ -106,7 +118,7 @@ export component MainWindow inherits Window {
             }
 
             ChromeButton {
-                label: "⚙";
+                icon: "gear";
                 accessible-name: "Settings";
                 text-color: root.text-color;
                 hover-color: root.hover-color;
@@ -114,7 +126,7 @@ export component MainWindow inherits Window {
                 clicked => { root.open-settings(); }
             }
             ChromeButton {
-                label: root.collapsed ? "▢" : "—";
+                icon: root.collapsed ? "expand" : "collapse";
                 accessible-name: root.collapsed ? "Expand keyboard" : "Collapse keyboard";
                 text-color: root.text-color;
                 hover-color: root.hover-color;
@@ -122,9 +134,8 @@ export component MainWindow inherits Window {
                 clicked => { root.toggle-collapse(); }
             }
             ChromeButton {
-                label: "×";
+                icon: "close";
                 accessible-name: "Close";
-                font-size: 15px;
                 text-color: root.text-color;
                 hover-color: root.hover-color;
                 active-color: root.pressed-color;
@@ -182,7 +193,8 @@ export component MainWindow inherits Window {
             spacing: 4px;
 
             ToolbarChip {
-                label: "🌐 " + root.current-layout-name + " ▾";
+                icon: "globe";
+                label: root.current-layout-name + " ▾";
                 accessible-name: "Switch language layout";
                 text-color: root.text-color;
                 hover-color: root.hover-color;
@@ -213,7 +225,7 @@ export component MainWindow inherits Window {
             }
 
             ChromeButton {
-                label: "🎨";
+                icon: "palette";
                 accessible-name: "Switch theme";
                 active: root.current-theme == "fluent";
                 text-color: root.text-color;
@@ -222,7 +234,7 @@ export component MainWindow inherits Window {
                 clicked => { root.toggle-theme(); }
             }
             ChromeButton {
-                label: root.muted ? "🔇" : "🔊";
+                icon: root.muted ? "sound-off" : "sound-on";
                 accessible-name: root.muted ? "Unmute sound" : "Mute sound";
                 active: !root.muted;
                 text-color: root.text-color;
@@ -231,7 +243,7 @@ export component MainWindow inherits Window {
                 clicked => { root.toggle-mute(); }
             }
             ChromeButton {
-                label: "📌";
+                icon: "pin";
                 accessible-name: "Toggle always on top";
                 active: root.pinned;
                 text-color: root.text-color;
@@ -240,7 +252,7 @@ export component MainWindow inherits Window {
                 clicked => { root.toggle-always-on-top(); }
             }
             ChromeButton {
-                label: "⋯";
+                icon: "more";
                 accessible-name: "Quick settings";
                 text-color: root.text-color;
                 hover-color: root.hover-color;

@@ -591,6 +591,14 @@ fn create_settings_window(
             sync_if_open(&settings_ui, &state);
         }
     });
+    win.on_close_requested({
+        let win_weak = win.as_weak();
+        move || {
+            if let Some(win) = win_weak.upgrade() {
+                let _ = win.hide();
+            }
+        }
+    });
     win.window()
         .on_close_requested(|| slint::CloseRequestResponse::HideWindow);
 

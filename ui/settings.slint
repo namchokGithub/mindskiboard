@@ -1,6 +1,9 @@
 import { Slider } from "std-widgets.slint";
+import { ChromeButton } from "keyboard.slint";
+import { VectorIcon } from "icons.slint";
 
 component NavItem inherits Rectangle {
+    in property <string> icon;
     in property <string> label;
     in property <bool> selected: false;
     in property <color> text-color: #f1f3f5;
@@ -19,6 +22,18 @@ component NavItem inherits Rectangle {
     HorizontalLayout {
         padding-left: 10px;
         padding-right: 10px;
+        spacing: 8px;
+        Rectangle {
+            width: 15px;
+            height: 32px;
+            VectorIcon {
+                x: 0px;
+                y: (parent.height - self.height) / 2;
+                name: root.icon;
+                icon-color: root.text-color;
+                icon-size: 15px;
+            }
+        }
         Text {
             text: root.label;
             color: root.text-color;
@@ -105,12 +120,14 @@ export component SettingsWindow inherits Window {
     callback resize-requested(float);
     callback reset-geometry-requested;
     callback reset-defaults-requested;
+    callback close-requested;
 
     title: "MindsKiBoard Settings";
     preferred-width: 680px;
     preferred-height: 440px;
     min-width: 560px;
     min-height: 380px;
+    no-frame: true;
     background: root.surface;
 
     property <color> sidebar-color: root.current-theme == "fluent"
@@ -119,37 +136,104 @@ export component SettingsWindow inherits Window {
     property <color> card-color: root.current-theme == "fluent"
         ? root.surface.darker(0.04)
         : root.surface.darker(0.18);
+    property <color> hover-color: root.current-theme == "fluent"
+        ? root.surface.darker(0.08)
+        : root.key-color;
 
-    HorizontalLayout {
-        // Left navigation sidebar
+    VerticalLayout {
+        // Custom frameless title bar matching MainWindow
         Rectangle {
-            width: 164px;
+            height: 36px;
             background: root.sidebar-color;
 
-            VerticalLayout {
-                padding: 10px;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 8px;
+                padding-top: 4px;
+                padding-bottom: 4px;
                 spacing: 4px;
-                alignment: start;
 
-                for item[idx] in [
-                    "⚙  General",
-                    "⌨  Keyboard",
-                    "🌐  Languages",
-                    "🎨  Appearance",
-                    "🔊  Sound",
-                    "⌘  Shortcuts",
-                    "▢  Window",
-                    "ℹ  About",
-                ] : NavItem {
-                    label: item;
-                    selected: root.active-section == idx;
+                WindowMoveArea {
+                    horizontal-stretch: 1;
+                    height: 28px;
+
+                    HorizontalLayout {
+                        spacing: 7px;
+                        Rectangle {
+                            width: 15px;
+                            height: 28px;
+                            VectorIcon {
+                                x: 0px;
+                                y: (parent.height - self.height) / 2;
+                                name: "gear";
+                                icon-color: root.text-color;
+                                icon-size: 15px;
+                            }
+                        }
+                        Text {
+                            text: "MindsKiBoard Settings";
+                            color: root.text-color;
+                            font-size: 13px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            Text {
+                                text: "⋮⋮";
+                                color: root.text-color;
+                                opacity: 0.45;
+                                font-size: 13px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+
+                ChromeButton {
+                    icon: "close";
+                    accessible-name: "Close Settings";
                     text-color: root.text-color;
-                    accent-color: root.pressed-color;
-                    hover-color: root.key-color;
-                    clicked => { root.active-section = idx; }
+                    hover-color: root.hover-color;
+                    active-color: root.pressed-color;
+                    clicked => { root.close-requested(); }
                 }
             }
         }
+
+        HorizontalLayout {
+            vertical-stretch: 1;
+            // Left navigation sidebar
+            Rectangle {
+                width: 164px;
+                background: root.sidebar-color;
+
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 4px;
+                    alignment: start;
+
+                    for item[idx] in [
+                        { icon: "gear", label: "General" },
+                        { icon: "keyboard", label: "Keyboard" },
+                        { icon: "globe", label: "Languages" },
+                        { icon: "palette", label: "Appearance" },
+                        { icon: "sound-on", label: "Sound" },
+                        { icon: "shortcuts", label: "Shortcuts" },
+                        { icon: "window", label: "Window" },
+                        { icon: "info", label: "About" },
+                    ] : NavItem {
+                        icon: item.icon;
+                        label: item.label;
+                        selected: root.active-section == idx;
+                        text-color: root.text-color;
+                        accent-color: root.pressed-color;
+                        hover-color: root.key-color;
+                        clicked => { root.active-section = idx; }
+                    }
+                }
+            }
 
         // Right content pane
         Rectangle {
@@ -333,7 +417,7 @@ export component SettingsWindow inherits Window {
                         spacing: 8px;
                         alignment: start;
                         OptionButton {
-                            label: root.muted ? "🔇 Muted (Click to Unmute)" : "🔊 Sound Enabled (Click to Mute)";
+                            label: root.muted ? "Muted (Click to Unmute)" : "Sound Enabled (Click to Mute)";
                             selected: !root.muted;
                             key-color: root.key-color; accent-color: root.pressed-color; text-color: root.text-color;
                             clicked => { root.toggle-mute(); }
@@ -394,7 +478,7 @@ export component SettingsWindow inherits Window {
                         spacing: 8px;
                         alignment: start;
                         OptionButton {
-                            label: root.pinned ? "📌 Always on Top: On" : "📌 Always on Top: Off";
+                            label: root.pinned ? "Always on Top: On" : "Always on Top: Off";
                             selected: root.pinned;
                             key-color: root.key-color; accent-color: root.pressed-color; text-color: root.text-color;
                             clicked => { root.toggle-always-on-top(); }
@@ -446,6 +530,7 @@ export component SettingsWindow inherits Window {
                     }
                 }
             }
+        }
         }
     }
 }
