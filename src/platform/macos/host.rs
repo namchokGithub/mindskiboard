@@ -33,22 +33,30 @@ pub fn apply_settings(settings: &Settings) {
         if let Some(adapter) = weak.upgrade() {
             adapter.set_geometry(settings.geometry);
             adapter.panel.setAlphaValue(settings.opacity);
+            adapter.panel.setFloatingPanel(settings.always_on_top);
             adapter.panel.setLevel(if settings.always_on_top {
                 NSFloatingWindowLevel
             } else {
                 NSNormalWindowLevel
             });
+            if settings.always_on_top {
+                adapter.panel.orderFrontRegardless();
+            }
         }
     });
 }
 pub fn set_always_on_top(always_on_top: bool) {
     PANEL.with_borrow(|weak| {
         if let Some(adapter) = weak.upgrade() {
+            adapter.panel.setFloatingPanel(always_on_top);
             adapter.panel.setLevel(if always_on_top {
                 NSFloatingWindowLevel
             } else {
                 NSNormalWindowLevel
             });
+            if always_on_top {
+                adapter.panel.orderFrontRegardless();
+            }
         }
     });
 }
@@ -398,6 +406,7 @@ define_class!(
         #[unsafe(method(mouseDown:))]
         fn mouse_down(&self, event: &NSEvent) {
             if let Some(adapter) = self.ivars().upgrade() {
+                adapter.panel.orderFrontRegardless();
                 let point = self.convertPoint_fromView(event.locationInWindow(), None);
                 let width = self.bounds().size.width;
                 if crate::platform::is_title_drag_point(point.x, point.y, width) {

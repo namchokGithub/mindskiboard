@@ -227,13 +227,16 @@ fn next_id<'a>(ids: &[&'a str], current: &str) -> &'a str {
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     platform::initialize()?;
     let ui = MainWindow::new()?;
-    let (store, settings, notice) = match config::settings_path() {
+    let (store, mut settings, notice) = match config::settings_path() {
         Ok(path) => {
             let (store, settings, notice) = Store::load(path);
             (Some(store), settings, notice)
         }
         Err(error) => (None, Settings::default(), Some(error)),
     };
+    // Until System Tray / Menu Bar exists, always launch pinned on top so an
+    // Accessory/non-activating keyboard cannot start hidden behind other windows.
+    settings.always_on_top = true;
     let root = config::settings_path()
         .ok()
         .and_then(|path| path.parent().map(|path| path.to_path_buf()))
