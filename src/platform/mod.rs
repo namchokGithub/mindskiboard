@@ -24,7 +24,7 @@ pub const OS_NAME: &str = "macOS";
 #[cfg(target_os = "windows")]
 pub const OS_NAME: &str = "Windows";
 
-pub fn key_label<'a>(action: crate::config::Action, label: &'a str) -> &'a str {
+pub fn key_label(action: crate::config::Action, label: &str) -> &str {
     #[cfg(target_os = "windows")]
     if matches!(
         action,

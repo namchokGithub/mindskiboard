@@ -102,11 +102,12 @@ impl Platform for Host {
                 }
                 if let Some(adapter) = self.adapter.borrow().as_ref() {
                     adapter.sync_geometry();
-                    if adapter.dirty.replace(false) && adapter.panel.isVisible() {
-                        if let Some(view) = adapter.view.borrow().as_ref() {
-                            view.setNeedsDisplay(true);
-                            view.displayIfNeeded();
-                        }
+                    if adapter.dirty.replace(false)
+                        && adapter.panel.isVisible()
+                        && let Some(view) = adapter.view.borrow().as_ref()
+                    {
+                        view.setNeedsDisplay(true);
+                        view.displayIfNeeded();
                     }
                 }
                 // Sleep in AppKit until an OS event or the next actual Slint timer.
@@ -283,8 +284,8 @@ impl PanelAdapter {
         // SAFETY: bitmap owns this contiguous RGB allocation for the duration
         // of the draw; there is no other alias while bytes are being written.
         let bytes = unsafe { std::slice::from_raw_parts_mut(data, width * height * 3) };
-        for (dst, pixel) in bytes.chunks_exact_mut(3).zip(pixels.iter()) {
-            dst.copy_from_slice(&[pixel.r, pixel.g, pixel.b]);
+        for (dst, pixel) in bytes.as_chunks_mut::<3>().0.iter_mut().zip(pixels.iter()) {
+            *dst = [pixel.r, pixel.g, pixel.b];
         }
         // SAFETY: bitmap and rectangles are valid; no hint dictionary is passed.
         // Slint and this NSView use a top-left origin. Ask AppKit to respect it.

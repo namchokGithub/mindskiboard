@@ -260,17 +260,17 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                         return;
                     };
                     let mut state = state.borrow_mut();
-                    if let Some((key, target, started)) = state.repeat {
-                        if started.elapsed() >= Duration::from_millis(400) {
-                            let result = state.stroke(key, Some(target)).map(|_| ());
-                            if result.is_err() {
-                                state.repeat = None;
-                                if let Some(timer) = weak_timer.upgrade() {
-                                    timer.stop();
-                                }
+                    if let Some((key, target, started)) = state.repeat
+                        && started.elapsed() >= Duration::from_millis(400)
+                    {
+                        let result = state.stroke(key, Some(target)).map(|_| ());
+                        if result.is_err() {
+                            state.repeat = None;
+                            if let Some(timer) = weak_timer.upgrade() {
+                                timer.stop();
                             }
-                            report(&ui, "repeat", &state, result);
                         }
+                        report(&ui, "repeat", &state, result);
                     }
                 },
             );
@@ -390,10 +390,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             if let Some(ui) = weak.upgrade() {
                 let failed = result.is_err();
                 report(&ui, "resize", &state, result);
-                if !failed {
-                    if let Err(error) = platform::resize(factor as f64) {
-                        ui.set_status(error.into());
-                    }
+                if !failed && let Err(error) = platform::resize(factor as f64) {
+                    ui.set_status(error.into());
                 }
             }
         }
@@ -468,14 +466,14 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     slint::TimerMode::SingleShot,
                     Duration::from_secs(2),
                     move || {
-                        if let Some(ui) = weak.upgrade() {
-                            if let Err(error) = ui.show().and_then(|()| {
+                        if let Some(ui) = weak.upgrade()
+                            && let Err(error) = ui.show().and_then(|()| {
                                 platform::configure_window(&ui)
                                     .map_err(|error| slint::PlatformError::from(error.to_string()))
-                            }) {
-                                crate::log::error(&format!("show-window {error}"));
-                                ui.set_status(error.to_string().into());
-                            }
+                            })
+                        {
+                            crate::log::error(&format!("show-window {error}"));
+                            ui.set_status(error.to_string().into());
                         }
                     },
                 );

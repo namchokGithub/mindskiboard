@@ -219,8 +219,8 @@ macOS P1 checks (all runtime checks are performed by the user):
 
 - [ ] Runtime check of the PoC error log (`~/Library/Logs/MindsKiBoard/poc.log`).
 - [ ] Record the exact Thai input source name used for the IME check.
-- Pre-existing `cargo clippy` warnings remain in `src/app.rs` and
-  `src/platform/macos/host.rs`.
+- [x] Resolved pre-existing `cargo clippy` warnings in `src/app.rs`,
+  `src/platform/macos/host.rs`, and `src/platform/mod.rs`.
 
 #### P1 investigation: macOS window ownership (2026-12-04, resolved)
 
