@@ -31,8 +31,12 @@ It did fail on macOS, so macOS now uses a small native host (see phase 1).
 ## Existing skeleton and planned structure
 
 Existing: `Cargo.toml`, `build.rs`, `src/main.rs`, `src/app.rs`, `src/keyboard.rs`,
-`src/platform/` (Windows prototype, macOS native host and input), `ui/main.slint`,
-`ui/keyboard.slint`, and the project documentation. macOS P1 is closed; macOS P2 is implemented pending user runtime acceptance. Windows P1 remains open.
+`src/layout.rs`, `src/config.rs`, `src/log.rs`, `src/platform/` (Windows Win32/Winit
+backend and macOS native AppKit host), `ui/{main,keyboard,settings,icons}.slint`,
+`assets/{form_factors,layouts,themes}/*.json`, and the project documentation.
+Both macOS P1 (2026-12-04) and Windows P1 (2026-12-07) are closed by user decision.
+Core keyboard, settings, tray/menu bar, quick settings, and all four themes are
+implemented; release validation, resource benchmarks, CJK IMEs, and packaging remain.
 
 Add the following as the corresponding features are approved:
 
@@ -99,7 +103,7 @@ focus, IME, packaging, and resource measurements were not performed.
 No automated tests are added for this placeholder; retain the existing policy
 requiring approval before adding/updating tests. No native events are sent.
 
-### 1 — Native feasibility PoC (macOS closed 2026-12-04; Windows open)
+### 1 — Native feasibility PoC (macOS closed 2026-12-04; Windows closed 2026-12-07)
 
 Files: `src/app.rs`, `src/keyboard.rs`, `src/platform/{mod,windows,macos}.rs`,
 `ui/keyboard.slint`, target-specific dependencies in `Cargo.toml`.
@@ -140,10 +144,12 @@ Files: `src/app.rs`, `src/keyboard.rs`, `src/platform/{mod,windows,macos}.rs`,
       candidate interaction; Unicode insertion is not a substitute for this evidence.
 - [ ] Measure resource cases in REQUIREMENTS.md with release builds, recording
       machine, toolchain, process metric units, renderer, warm-up and sample interval.
-- [ ] Record pass/fail evidence and approve the next scope only after feasibility
+- [x] Record pass/fail evidence and approve the next scope only after feasibility
       is demonstrated on both platforms; one-platform success leaves the gate open.
       Amended by user decision (2026-12-04): the gate is per OS (see
-      REQUIREMENTS.md). macOS is closed; Windows remains open.
+      REQUIREMENTS.md). macOS closed 2026-12-04; Windows closed 2026-12-07 by
+      user decision (no critical issues reported on English/Thai Windows runs).
+      CJK IMEs and 60 s release-build resource benchmarks remain open for later gates.
 
 #### P1 macOS progress log (2026-12-04)
 
@@ -338,9 +344,10 @@ repeat on layout/control changes; recover windows after monitor/DPI changes.
 Volume is persisted only until audio arrives in P3. Korean/Japanese/Chinese IME
 acceptance, all native runtime checks and Windows validation remain open.
 
-### 3 — Themes, audio, and usability
+### 3 — Themes and daily-driver usability (implemented 2026-12-07; runtime/macOS checks pending)
 
-Files: `assets/themes/*.json`, `ui/keyboard.slint`, `src/audio.rs`, approved sounds.
+Files: `assets/themes/*.json`, `ui/{main,keyboard,settings,icons}.slint`,
+`src/app.rs`, `src/config.rs`, `src/platform/{mod,windows,macos/host}.rs`.
 
 - [x] Add basic Fluent appearance and immediate Fluent/Neutral selection on
       macOS, persisted through the existing Save control. Light surfaces, thin
@@ -359,23 +366,32 @@ Files: `assets/themes/*.json`, `ui/keyboard.slint`, `src/audio.rs`, approved sou
       chrome with a 28px minimal title bar (drag handle, Settings, Collapse/Shade,
       Close), rounded board tray, compact 28px bottom toolbar (language cycle,
       form factor cycle, error-only notice pill, theme toggle, mute toggle,
-      always-on-top toggle, Quick Settings placeholder), compact window bounds
+      always-on-top toggle, Quick Settings), compact window bounds
       (480×220 min, 820×310 default), native always-on-top & top-anchored
-      collapse/expand, and automatic settings persistence. Runtime/UI visual
-      verification remains user-only. Next redesign stage: Stage 3 (Settings Window).
+      collapse/expand, and automatic settings persistence.
 - [x] Redesign Stage 3 (Separate Settings Window): added `ui/settings.slint`
       with 8 sections (General, Keyboard, Languages, Appearance, Sound, Shortcuts,
       Window, About), real-time two-way sync with `MainWindow`, live opacity &
       window scale/reset controls, Reset to Defaults, auto-save, and multi-window
-      macOS AppKit host support (`src/platform/macos/host.rs`). Runtime/UI
-      verification remains user-only. Quick Settings popover and System Tray /
-      Menu Bar remain deferred.
-- [ ] Implement Liquid Glass and Mechanical appearances; measure animation/
-      transparency costs before enabling native effects.
-- [ ] Locate and audit Jamozy assets and notices before import; pick a decoder/
-      playback approach for actual formats, preload bounded samples, support mute.
-- [ ] Verify readability, pointer targets, screen-reader names, settings focus,
-      repeated playback, device failures and zero background work while muted/idle.
+      macOS AppKit host support (`src/platform/macos/host.rs`).
+- [x] Windows `SettingsWindow` parity (`2026-12-07`): added frameless title-bar
+      `WM_NCHITTEST` dragging, fixed-size enforcement, and window activation on
+      show (`src/platform/windows.rs`); cleared Windows `dead_code` warning.
+- [x] Daily-driver UX (`2026-12-07`): added native System Tray (`Shell_NotifyIconW`
+      on Windows) and Menu Bar (`NSStatusBar`/`NSMenu` on macOS) with Show/Hide,
+      Settings, Reset Position, and Quit; changed main-window Close (`×`) to
+      Hide-to-Tray; implemented inline Quick Settings popover (live opacity,
+      Reset Modifiers, Reset Window Position, All Settings, Quit).
+- [x] Liquid Glass and Mechanical themes (`2026-12-07`): added embedded
+      `assets/themes/liquid_glass.json` and `assets/themes/mechanical.json`,
+      4-theme cycling and Settings selection, and software-renderer keycap styling
+      (frosted specular highlight for Liquid Glass; sculpted depressing keycap
+      for Mechanical) with zero native blur or idle animation.
+- [ ] Verify macOS compilation and runtime behavior for the Menu Bar status item,
+      Hide-to-Tray, Quick Settings popover, and Liquid Glass / Mechanical themes.
+- [ ] Verify Windows runtime behavior for System Tray, Hide-to-Tray, Quick Settings
+      popover, and all 4 themes (readability, contrast, pointer targets, screen-reader
+      names, and settings focus).
 
 #### Windows prototype parity (approved 2026-12-04)
 
@@ -399,24 +415,34 @@ Windows compilation could not run offline: `accesskit_windows` is not cached
 and only the macOS Rust target is installed. See README for Windows build and
 manual acceptance steps.
 
-### 4 — Portable release validation
+### 4 — Portable release validation & remaining MVP gates
 
-Files: packaging configuration and release documentation, scoped after the PoC.
+Files: packaging configuration and release documentation, scoped after Stage 3 verification.
 
 - [ ] Establish supported Windows/macOS versions and CPU architectures from evidence.
-- [ ] Validate Windows portable folder and macOS app bundle on clean machines,
-      relocation, read-only installation and explicit writable data directories.
-- [ ] Document permission denial/revocation, limitations, and third-party notices;
-      plan signing/notarization without changing external services in this task.
+- [ ] Run release-build resource benchmarks (visible-idle 60 s average, hidden-idle
+      via Hide-to-Tray, rapid typing, resizing) against the provisional targets
+      (idle CPU < 1%, idle resident memory ≤ 100 MiB) on both OSes.
+- [ ] Validate Windows portable folder and macOS `.app` bundle on clean machines,
+      relocation, read-only installation, and explicit writable data directories
+      (plus optional portable-data mode decision).
+- [ ] Document permission denial/revocation, limitations, Slint license choice,
+      and third-party notices; plan signing/notarization without changing external
+      services in this task.
 - [ ] Repeat input/IME/focus and performance acceptance on packaged release builds.
       Provide artifacts for review; publishing remains outside agent authority.
 
-### After MVP
+### After MVP / Future Features
 
 Deferred by user decision; not part of the MVP gates.
 
-- [ ] Hidden-idle resource measurement. The PoC Hide button hides for only 2 s,
-  so a 60 s hidden case needs a persistent hide/show control first.
+- [ ] **Jamozy keyboard sounds (moved to Future Feature 2026-12-07):** locate and
+      audit Jamozy assets and redistribution rights before import; add `src/audio.rs`
+      with bounded preloaded samples, mute/volume wiring, and zero idle work.
+- [ ] **Korean, Japanese, and Chinese IME validation:** test native IME composition,
+      candidates, commit/cancel, and backspace in native editors and Chrome on both
+      Windows and macOS, recording exact tested input-source names.
+- [ ] **Custom keyboard shortcuts / global hotkey** to toggle keyboard visibility.
 - [ ] Startup time measurement method and baseline.
 
 ## Review focus and technical risks

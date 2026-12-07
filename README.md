@@ -6,14 +6,21 @@ or Electron.
 
 ## Current status
 
-Both platforms now use one keyboard UI and coordinator: five label layouts,
-local Shift/Ctrl/Alt/Cmd-or-Win latches, repeat, JSON configuration, Fluent/Neutral,
-Save, opacity and resizable/restored geometry. Native input/window backends stay
-separate: AppKit/CoreGraphics on macOS and Winit/Win32 on Windows.
-macOS P1 was closed by user decision. Windows parity is implemented but its
-compile/runtime acceptance is still unverified; Windows P1 remains open.
-Korean/Japanese/Chinese IMEs, resource budgets, full themes and audio remain
-unverified or planned. See `docs/PLAN.md` for the validation gates.
+Both platforms share one Slint UI and Rust coordinator: proportional ANSI layout
+engine with three form factors (`compact`, `extended`, `full`), five language
+keymaps, local Shift/Ctrl/Alt/Cmd-or-Win latches, `Fn` layer, held-key repeat,
+compact frameless main window with collapse/expand and Quick Settings popover,
+separate 8-section Settings window with auto-save, native System Tray (Windows)
+and Menu Bar (macOS) with Hide-to-Tray close behavior, and four built-in themes
+(`neutral`, `fluent`, `liquid_glass`, `mechanical`). Native input/window backends
+stay separate: AppKit/CoreGraphics on macOS and Winit/Win32 on Windows.
+
+Both macOS P1 (2026-12-04) and Windows P1 (2026-12-07) were closed by user
+decision for English and Thai input. Remaining work: macOS compile/runtime checks
+for the latest Menu Bar and theme updates, Windows runtime verification of tray/
+Quick Settings/themes, release-build resource benchmarks, and portable packaging
+and license review. Korean/Japanese/Chinese IMEs and Jamozy keyboard sounds are
+deferred to future features. See `docs/PLAN.md` for the updated roadmap.
 
 ## Planned features
 
@@ -85,9 +92,10 @@ Settings locations:
 - macOS: `~/Library/Application Support/MindsKiBoard/settings.json`
 - Windows: `%LOCALAPPDATA%\MindsKiBoard\settings.json`
 
-No file is created until you click **Save**. It saves the current layout, theme
-ID, panel position/size, opacity and volume. Exit does not save automatically.
-Volume is stored for P3; no sounds are played yet. Portable-data mode is deferred.
+No file is created until a setting changes or the window hides/exits. Changes
+auto-save the current layout, form factor, theme ID, panel position/size,
+opacity, pin state, mute state, and volume. Volume/mute are stored for future
+audio support; no sounds are played yet. Portable-data mode is deferred.
 
 Version 1 settings example. macOS geometry uses AppKit logical points and a
 bottom-left origin. Windows stores the outer top-left desktop position in
@@ -112,12 +120,13 @@ original; repair the file and restart. Save also refuses symlinks and files
 changed externally since loading. Replacement uses a synced same-directory
 temporary file and rename. Configuration reads are limited to 1 MiB per file.
 
-Built-in files are in `assets/layouts/` and `assets/themes/`. To customize, copy a
-layout to `layouts/<id>.json` or a theme to `themes/<id>.json` beside settings.
-The file's ID must match its filename. Fluent and Neutral buttons apply themes
-immediately; Save keeps the selection for next launch. Fluent provides light
-surfaces, rounded keys, thin borders and a pressed/modifier accent without native
-blur or animation. Selecting a language reloads its layout. Invalid overrides use built-ins without modifying
+Built-in files are in `assets/form_factors/`, `assets/layouts/`, and `assets/themes/`.
+To customize, copy a layout to `layouts/<id>.json`, a form factor to
+`form_factors/<id>.json`, or a theme to `themes/<id>.json` beside settings.
+The file's ID must match its filename. Built-in themes are `neutral`, `fluent`,
+`liquid_glass`, and `mechanical`, selectable immediately from Settings or cycled
+from the toolbar palette button without native blur or idle animation. Selecting
+a language reloads its keymap. Invalid overrides use built-ins without modifying
 the original. Theme colors use `#RRGGBB`; radius is 0–20.
 Layout IDs are `english`, `thai`, `korean`, `japanese`, `chinese`. Each versioned
 layout has a name, input-source hint and rows of keys with unique IDs, labels,
@@ -186,14 +195,20 @@ existing user-only checks above. No application was launched by the agent.
 ## Structure
 
 ```text
-src/app.rs            Shared keyboard coordination and configuration controls
-src/keyboard.rs        Physical keys, modifier latches and paired events
-src/config.rs         Versioned JSON validation, fallback and safe persistence
-src/platform/         Target-specific native input/window implementations
-ui/main.slint         Shared keyboard and controls
-assets/layouts/       Embedded five-language layout definitions
-assets/themes/        Neutral and basic Fluent visual tokens
-docs/PLAN.md          Architecture, phase status and validation gates
+src/app.rs             Shared keyboard, tray, Quick Settings, and Settings coordinator
+src/keyboard.rs        Physical keys, modifier latches, and paired events
+src/layout.rs          Proportional ANSI coordinate layout engine and Fn layer
+src/config.rs          Versioned JSON validation, fallback, and safe persistence
+src/log.rs             Privacy-safe PoC error logging
+src/platform/          Target-specific native input, window, and tray/menu bar backends
+ui/main.slint          Compact frameless main window and Quick Settings popover
+ui/keyboard.slint      Theme-aware KeyCap, ChromeButton, and ToolbarChip components
+ui/settings.slint      Separate 8-section Settings window
+ui/icons.slint         Vector icons
+assets/form_factors/   Embedded compact, extended, and full ANSI geometry definitions
+assets/layouts/        Embedded five-language keymap definitions
+assets/themes/         Embedded Neutral, Fluent, Liquid Glass, and Mechanical themes
+docs/PLAN.md           Architecture, phase status, and updated roadmap
 ```
 
 ## Documentation and licensing

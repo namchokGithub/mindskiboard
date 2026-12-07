@@ -15,8 +15,8 @@ Shared instructions for AI coding agents working in this repository, regardless 
 
 - **Project:** MindsKiBoard.
 - **Description:** A lightweight, customizable, portable virtual keyboard for Windows and macOS.
-- **Current implementation:** macOS native non-activating AppKit host, physical-key keyboard, local modifier latches, versioned JSON configuration and resizable/restored geometry. Both OSes now share the keyboard/settings/theme UI. Windows native parity is implemented but compile/runtime acceptance and its P1 gate remain open.
-- **Planned features:** Non-activating always-on-top keyboard, native input and IME integration for English/Thai/Korean/Japanese/Chinese, JSON customization, three visual themes, Jamozy sounds, geometry/opacity/volume controls, and portable distribution.
+- **Current implementation:** Shared Rust/Slint coordinator with proportional ANSI layout engine (`compact`, `extended`, `full` form factors), five language keymaps, local modifier latches, compact frameless main window with collapse/expand and Quick Settings popover, separate 8-section Settings window with auto-save, native System Tray (Windows) / Menu Bar (macOS) with Hide-to-Tray close behavior, and four built-in themes (`neutral`, `fluent`, `liquid_glass`, `mechanical`). Both macOS P1 and Windows P1 gates are closed by user decision (English/Thai).
+- **Remaining / Planned:** macOS compile/runtime verification of Menu Bar and latest theme updates, Windows runtime verification of tray/Quick Settings/themes, release-build resource benchmarks, and portable packaging/licensing. Korean/Japanese/Chinese IME validation and Jamozy audio are deferred to future features.
 - **Requirements:** `docs/REQUIREMENTS.md`.
 - **Plan and architecture:** `docs/PLAN.md`.
 
@@ -24,9 +24,9 @@ Shared instructions for AI coding agents working in this repository, regardless 
 
 - **Language and tooling:** Rust 2024 edition, Cargo. Initialization environment: Rust/Cargo 1.100.0; minimum supported toolchain is not yet established.
 - **UI:** Slint/slint-build 1.19.1, software renderer; native AppKit host on macOS, Winit with accessibility on Windows. Defaults disabled; no WebView or Electron.
-- **Platform integration:** Target-specific windows-sys on Windows; objc2/AppKit and CoreGraphics on macOS. Windows runtime validation remains open.
-- **Data format:** serde/serde_json typed version 1 settings, layouts/actions and theme tokens. Explicit Save uses guarded replacement writes. Settings live in macOS user Application Support or Windows LOCALAPPDATA.
-- **Audio:** Planned reuse of Jamozy assets; no assets or audio dependency currently present.
+- **Platform integration:** Target-specific `windows-sys` (Win32 input, non-activating subclassing, `Shell_NotifyIconW` tray) on Windows; `objc2`/`objc2-app-kit` (`NSPanel` host, `NSStatusBar` menu bar) and `core-graphics` on macOS.
+- **Data format:** `serde`/`serde_json` typed version 1 settings, form factors, layouts/actions, and theme tokens with auto-save via guarded replacement writes. Settings live in macOS user Application Support or Windows `LOCALAPPDATA`.
+- **Audio:** Deferred to future features; no audio assets or audio dependency currently present.
 - **Distribution:** Planned Windows portable folder and macOS app bundle; no packaging or CI configured.
 - **License:** Existing project source is MIT. Dependency and asset licenses require separate review before distribution.
 
@@ -49,15 +49,21 @@ cargo run --locked         # User-only: launch the app for manual testing
 ```text
 Cargo.toml             # Single application package and direct dependencies
 build.rs               # Compile ui/main.slint
-src/main.rs            # Entry point; src/app.rs coordinates the shared UI
-ui/main.slint          # Shared macOS/Windows keyboard and controls
-docs/REQUIREMENTS.md   # Planned features and acceptance criteria
-docs/PLAN.md           # Architecture, dependencies, phases, risks and PoC gates
+src/main.rs            # Entry point; src/app.rs coordinates UI, settings, and tray
+src/keyboard.rs        # Physical keys, modifier latches, and paired events
+src/layout.rs          # Proportional ANSI coordinate layout engine and Fn layer
+src/config.rs          # Versioned JSON validation, fallback, and safe persistence
+src/log.rs             # Privacy-safe error log
+src/platform/          # Target-specific Windows (Win32/Winit) and macOS (AppKit/CG) backends
+ui/                    # Shared Slint UI: main.slint, keyboard.slint, settings.slint, icons.slint
+assets/                # Embedded form_factors/, layouts/, and themes/ JSON assets
+docs/REQUIREMENTS.md   # Target features and acceptance criteria
+docs/PLAN.md           # Architecture, phase status, and updated roadmap
 README.md              # Status and development entry point
 LICENSE                # Existing MIT license
 ```
 
-`src/keyboard.rs`, `src/config.rs`, `src/platform/`, and embedded layout/theme assets are implemented. Audio and full themes remain planned in `docs/PLAN.md`.
+Audio (`src/audio.rs`) and packaging configuration remain planned/future in `docs/PLAN.md`.
 
 ## Architecture Rules
 
