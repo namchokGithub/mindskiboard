@@ -410,10 +410,11 @@ fn create_settings_window(
         let state = state.clone();
         let timer = repeat.clone();
         move |index| {
-            let id = match index {
-                0 => "neutral",
-                1 => "fluent",
-                _ => return,
+            let Some(id) = usize::try_from(index)
+                .ok()
+                .and_then(|i| config::THEME_IDS.get(i))
+            else {
+                return;
             };
             timer.stop();
             if let Some(ui) = main_weak.upgrade() {
@@ -774,11 +775,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 return;
             };
             let mut state = state.borrow_mut();
-            let next = if state.settings.theme == "fluent" {
-                "neutral"
-            } else {
-                "fluent"
-            };
+            let pos = config::THEME_IDS
+                .iter()
+                .position(|&id| id == state.settings.theme)
+                .unwrap_or(0);
+            let next = config::THEME_IDS[(pos + 1) % config::THEME_IDS.len()];
             select_theme(&ui, &settings_ui, &mut state, next);
         }
     });

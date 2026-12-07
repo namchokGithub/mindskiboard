@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "id": "liquid_glass",
+  "background": "#16202e",
+  "key": "#293b52",
+  "pressed": "#4da6ff",
+  "text": "#f4f9ff",
+  "radius": 10
+}

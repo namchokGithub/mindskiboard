@@ -12,19 +12,35 @@ export component KeyCap inherits Rectangle {
     in property <color> pressed-color: #5277b0;
     in property <color> text-color: #f1f3f5;
     in property <float> radius: 6;
-    in property <bool> fluent: false;
+    in property <string> theme-style: "neutral";
     callback press;
     callback release;
 
+    property <bool> is-fluent: root.theme-style == "fluent";
+    property <bool> is-glass: root.theme-style == "liquid_glass";
+    property <bool> is-mech: root.theme-style == "mechanical";
+    property <bool> down: touch.pressed || root.latched;
+    property <length> press-offset: root.is-mech && root.down ? 1.5px : 0px;
     property <length> primary-font: clamp(root.unit-px * 0.28, 10px, 18px);
     property <length> secondary-font: clamp(root.unit-px * 0.20, 8px, 12px);
     property <length> pad: clamp(root.unit-px * 0.10, 3px, 6px);
 
     border-radius: root.radius * 1px;
-    border-width: root.fluent ? 1px : 0px;
-    border-color: root.key-color.darker(0.15);
-    background: touch.pressed || root.latched ? root.pressed-color
-        : root.fluent && touch.has-hover ? root.key-color.darker(0.04) : root.key-color;
+    border-width: root.is-fluent || root.is-glass || root.is-mech ? 1px : 0px;
+    border-color: root.is-glass
+        ? (root.down ? root.pressed-color.brighter(0.35) : root.key-color.brighter(0.42))
+        : root.is-mech ? root.key-color.darker(0.55)
+        : root.key-color.darker(0.15);
+    background: root.is-mech
+        ? (root.down ? root.pressed-color.darker(0.35) : root.key-color.darker(0.38))
+        : root.is-glass
+            ? (root.down
+                ? @linear-gradient(180deg, root.pressed-color.brighter(0.20) 0%, root.pressed-color 55%, root.pressed-color.darker(0.12) 100%)
+                : touch.has-hover
+                    ? @linear-gradient(180deg, root.key-color.brighter(0.30) 0%, root.key-color.brighter(0.10) 55%, root.key-color 100%)
+                    : @linear-gradient(180deg, root.key-color.brighter(0.20) 0%, root.key-color 55%, root.key-color.darker(0.10) 100%))
+            : (root.down ? root.pressed-color
+                : root.is-fluent && touch.has-hover ? root.key-color.darker(0.04) : root.key-color);
     accessible-role: button;
     accessible-label: root.shift-active ? root.secondary : root.primary;
     accessible-action-default => {
@@ -34,9 +50,35 @@ export component KeyCap inherits Rectangle {
         }
     }
 
+    // Mechanical sculpted keycap top face that physically depresses on press/latch.
+    if root.is-mech : Rectangle {
+        x: 2px;
+        y: root.down ? 2.5px : 1px;
+        width: max(parent.width - 4px, 1px);
+        height: max(parent.height - (root.down ? 4px : 5px), 1px);
+        border-radius: max(root.radius * 1px - 1px, 2px);
+        border-width: 1px;
+        border-color: root.down ? root.pressed-color.brighter(0.20) : root.key-color.brighter(0.16);
+        background: root.down
+            ? @linear-gradient(180deg, root.pressed-color.darker(0.06) 0%, root.pressed-color.brighter(0.08) 100%)
+            : touch.has-hover
+                ? @linear-gradient(180deg, root.key-color.brighter(0.14) 0%, root.key-color.brighter(0.04) 100%)
+                : @linear-gradient(180deg, root.key-color.brighter(0.08) 0%, root.key-color.darker(0.06) 100%);
+    }
+
+    // Liquid Glass top specular edge highlight.
+    if root.is-glass : Rectangle {
+        x: max(root.radius * 0.45px, 3px);
+        y: 1px;
+        width: max(parent.width - max(root.radius * 0.9px, 6px), 1px);
+        height: 1px;
+        background: #ffffff;
+        opacity: root.down ? 0.55 : 0.30;
+    }
+
     if !root.dual : Text {
         x: root.pad;
-        y: 0px;
+        y: root.press-offset - (root.is-mech ? 1px : 0px);
         width: max(parent.width - root.pad * 2, 1px);
         height: parent.height;
         text: root.shift-active ? root.secondary : root.primary;
@@ -49,7 +91,7 @@ export component KeyCap inherits Rectangle {
 
     if root.dual : Text {
         x: root.pad;
-        y: root.pad * 0.75;
+        y: root.pad * 0.75 + root.press-offset;
         width: max(parent.width - root.pad * 2, 1px);
         text: root.secondary;
         color: root.text-color;
@@ -61,7 +103,7 @@ export component KeyCap inherits Rectangle {
 
     if root.dual : Text {
         x: root.pad;
-        y: parent.height * 0.34;
+        y: parent.height * 0.34 + root.press-offset - (root.is-mech ? 1px : 0px);
         width: max(parent.width - root.pad * 2, 1px);
         height: max(parent.height * 0.62, 1px);
         text: root.primary;

@@ -235,8 +235,21 @@ pub fn built_in_keymaps() -> Result<Vec<Keymap>, String> {
     .map(parse)
     .collect()
 }
+pub const THEME_IDS: [&str; 4] = ["neutral", "fluent", "liquid_glass", "mechanical"];
+
 pub fn built_in_theme() -> Result<Theme, String> {
     parse(include_bytes!("../assets/themes/neutral.json"))
+}
+pub fn built_in_themes() -> Result<Vec<Theme>, String> {
+    [
+        include_bytes!("../assets/themes/neutral.json").as_slice(),
+        include_bytes!("../assets/themes/fluent.json").as_slice(),
+        include_bytes!("../assets/themes/liquid_glass.json").as_slice(),
+        include_bytes!("../assets/themes/mechanical.json").as_slice(),
+    ]
+    .into_iter()
+    .map(parse)
+    .collect()
 }
 fn read(path: &Path) -> Result<Option<Vec<u8>>, String> {
     let file = match fs::File::open(path) {
@@ -293,11 +306,11 @@ pub fn load_form_factor(root: &Path, id: &str) -> (FormFactor, Option<String>) {
     )
 }
 pub fn load_theme(root: &Path, id: &str) -> (Theme, Option<String>) {
-    let fallback = if id == "fluent" {
-        parse(include_bytes!("../assets/themes/fluent.json")).expect("valid embedded Fluent theme")
-    } else {
-        built_in_theme().expect("valid embedded neutral theme")
-    };
+    let fallback = built_in_themes()
+        .expect("embedded themes validated by tests")
+        .into_iter()
+        .find(|theme| theme.id == id)
+        .unwrap_or_else(|| built_in_theme().expect("valid embedded neutral theme"));
     if !identifier(id) {
         return (fallback, Some("Invalid theme ID; using neutral".into()));
     }

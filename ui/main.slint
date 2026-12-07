@@ -98,7 +98,9 @@ export component MainWindow inherits Window {
 
     property <color> tray-color: root.current-theme == "fluent"
         ? root.surface.darker(0.08)
-        : root.surface.darker(0.35);
+        : root.current-theme == "liquid_glass"
+            ? root.surface.brighter(0.10)
+            : root.surface.darker(0.35);
     property <color> hover-color: root.current-theme == "fluent"
         ? root.surface.darker(0.08)
         : root.key-color;
@@ -211,7 +213,7 @@ export component MainWindow inherits Window {
                     pressed-color: root.pressed-color;
                     text-color: root.text-color;
                     radius: root.key-radius;
-                    fluent: root.current-theme == "fluent";
+                    theme-style: root.current-theme;
                     latched: (key.modifier == 1 && root.shift-active)
                         || (key.modifier == 2 && root.control-active)
                         || (key.modifier == 3 && root.alt-active)
@@ -262,8 +264,8 @@ export component MainWindow inherits Window {
 
             ChromeButton {
                 icon: "palette";
-                accessible-name: "Switch theme";
-                active: root.current-theme == "fluent";
+                accessible-name: "Cycle theme";
+                active: root.current-theme != "neutral";
                 text-color: root.text-color;
                 hover-color: root.hover-color;
                 active-color: root.pressed-color;

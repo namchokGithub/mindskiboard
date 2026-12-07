@@ -381,14 +381,16 @@ export component SettingsWindow inherits Window {
                         HorizontalLayout {
                             spacing: 8px;
                             OptionButton {
-                                label: "Liquid Glass (P3)";
-                                enabled: false;
+                                label: "Liquid Glass";
+                                selected: root.current-theme == "liquid_glass";
                                 key-color: root.key-color; accent-color: root.pressed-color; text-color: root.text-color;
+                                clicked => { root.theme-selected(2); }
                             }
                             OptionButton {
-                                label: "Mechanical (P3)";
-                                enabled: false;
+                                label: "Mechanical";
+                                selected: root.current-theme == "mechanical";
                                 key-color: root.key-color; accent-color: root.pressed-color; text-color: root.text-color;
+                                clicked => { root.theme-selected(3); }
                             }
                         }
                     }

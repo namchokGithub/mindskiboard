@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "id": "mechanical",
+  "background": "#1c1b1a",
+  "key": "#3a3733",
+  "pressed": "#d97724",
+  "text": "#f5efe6",
+  "radius": 5
+}
