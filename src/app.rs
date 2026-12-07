@@ -867,6 +867,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 sync_settings_window(win, &state.borrow());
                 if let Err(error) = win.show() {
                     ui.set_notice(format!("Cannot show Settings: {error}").into());
+                } else {
+                    platform::configure_settings_window(win);
                 }
             }
         }

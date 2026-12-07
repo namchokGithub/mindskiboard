@@ -1,9 +1,9 @@
 //! Windows window ownership stays with Winit. Native controls never activate it.
-use crate::MainWindow;
 use crate::config::{
     COLLAPSED_HEIGHT, Geometry, MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, Settings,
 };
 use crate::keyboard::{Input, InputError, KeyEvent, Modifiers};
+use crate::{MainWindow, SettingsWindow};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::ComponentHandle;
 use slint::winit_030::{WinitWindowAccessor, winit};
@@ -76,6 +76,44 @@ pub fn configure_window(ui: &MainWindow) -> Result<(), Box<dyn std::error::Error
             }
         }
     })?;
+    Ok(())
+}
+
+pub fn configure_settings_window(win: &SettingsWindow) {
+    let weak = win.as_weak();
+    let _ = slint::spawn_local(async move {
+        let Some(win) = weak.upgrade() else {
+            return;
+        };
+        let result = async {
+            let native = win.window().winit_window().await?;
+            configure_settings_native(&native).map_err(slint::PlatformError::from)
+            // Drop native here: retaining it would prevent hide/show.
+        }
+        .await;
+        if let Err(error) = result {
+            crate::log::error(&format!("settings-window {error}"));
+        }
+    });
+}
+
+fn configure_settings_native(window: &winit::window::Window) -> Result<(), String> {
+    let RawWindowHandle::Win32(handle) = window
+        .window_handle()
+        .map_err(|error| error.to_string())?
+        .as_raw()
+    else {
+        return Err("Expected a Win32 window".into());
+    };
+    let hwnd = handle.hwnd.get() as HWND;
+    // SAFETY: live HWND on the owning UI thread; subclass ID 2 is dedicated to SettingsWindow.
+    unsafe {
+        if SetWindowSubclass(hwnd, Some(settings_window), 2, 0) == 0 {
+            return Err(last_error("Cannot install settings window handler"));
+        }
+    }
+    window.set_resizable(false);
+    window.focus_window();
     Ok(())
 }
 
@@ -413,6 +451,50 @@ unsafe extern "system" fn nonactivating_window(
             }
         }
         result
+    }
+}
+
+fn settings_hit_test(hwnd: HWND, lparam: LPARAM) -> Option<LRESULT> {
+    let x = lparam as i16 as i32;
+    let y = (lparam >> 16) as i16 as i32;
+    let mut rect = RECT::default();
+    // SAFETY: subclass callback owns a live HWND and valid output storage.
+    let dpi = unsafe { GetDpiForWindow(hwnd) };
+    if dpi == 0 || unsafe { GetWindowRect(hwnd, &mut rect) } == 0 {
+        return None;
+    }
+    let scale = dpi as f64 / 96.0;
+    if crate::platform::is_title_drag_point(
+        (x - rect.left) as f64 / scale,
+        (y - rect.top) as f64 / scale,
+        (rect.right - rect.left) as f64 / scale,
+        44.0,
+    ) {
+        Some(HTCAPTION as LRESULT)
+    } else {
+        None
+    }
+}
+
+unsafe extern "system" fn settings_window(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    id: usize,
+    _data: usize,
+) -> LRESULT {
+    // SAFETY: comctl32 invokes this for the installed live HWND only.
+    unsafe {
+        if message == WM_NCHITTEST {
+            if let Some(hit) = settings_hit_test(hwnd, lparam) {
+                return hit;
+            }
+        }
+        if message == WM_NCDESTROY {
+            RemoveWindowSubclass(hwnd, Some(settings_window), id);
+        }
+        DefSubclassProc(hwnd, message, wparam, lparam)
     }
 }
 

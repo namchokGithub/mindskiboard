@@ -399,10 +399,14 @@ pub struct KeyEvent {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InputError {
+    #[cfg_attr(target_os = "windows", allow(dead_code))]
     PermissionDenied,
     NoTarget,
     TargetChanged,
-    DeliveryFailed { message: String, accepted: usize },
+    DeliveryFailed {
+        message: String,
+        accepted: usize,
+    },
 }
 
 impl fmt::Display for InputError {

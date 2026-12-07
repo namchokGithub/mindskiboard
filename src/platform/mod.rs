@@ -7,8 +7,8 @@ mod windows;
 pub use macos::{NativeInput, apply_settings, geometry, initialize, quit};
 #[cfg(target_os = "windows")]
 pub use windows::{
-    NativeInput, apply_settings, configure_window, geometry, initialize, quit, reset_geometry,
-    resize_by, set_always_on_top, set_collapsed, set_opacity,
+    NativeInput, apply_settings, configure_settings_window, configure_window, geometry, initialize,
+    quit, reset_geometry, resize_by, set_always_on_top, set_collapsed, set_opacity,
 };
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -19,6 +19,9 @@ pub fn configure_window(ui: &crate::MainWindow) -> Result<(), Box<dyn std::error
     ui.set_ready(true);
     Ok(())
 }
+
+#[cfg(target_os = "macos")]
+pub fn configure_settings_window(_win: &crate::SettingsWindow) {}
 
 #[cfg(target_os = "macos")]
 pub const OS_NAME: &str = "macOS";

@@ -81,6 +81,7 @@ in Accessibility and enable it again before reopening.
 ## Configuration (P2)
 
 Settings locations:
+
 - macOS: `~/Library/Application Support/MindsKiBoard/settings.json`
 - Windows: `%LOCALAPPDATA%\MindsKiBoard\settings.json`
 
@@ -164,6 +165,7 @@ established. macOS cross-checking was unavailable because Windows dependencies
 were not cached and the Windows Rust target is not installed.
 
 In Notepad and Chrome verify these expected results:
+
 1. Launch/click/drag/resize/Hide for 2s preserves the editor's focus; the keyboard
    stays topmost and returns with its size, position and opacity.
 2. Letters, digits, punctuation, Space, Backspace, Enter, arrows and navigation
