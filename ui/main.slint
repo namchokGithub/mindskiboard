@@ -1,6 +1,36 @@
+import { Slider } from "std-widgets.slint";
 import { ChromeButton, KeyCap, ToolbarChip } from "keyboard.slint";
 import { VectorIcon } from "icons.slint";
 export { SettingsWindow } from "settings.slint";
+
+component QuickMenuItem inherits Rectangle {
+    in property <string> label;
+    in property <color> text-color: #f1f3f5;
+    in property <color> hover-color: #394351;
+    callback clicked;
+
+    height: 28px;
+    border-radius: 5px;
+    background: touch.has-hover ? root.hover-color : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        Text {
+            text: root.label;
+            color: root.text-color;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
 
 export struct KeyItem {
     id: int,
@@ -31,6 +61,8 @@ export component MainWindow inherits Window {
     in property <bool> muted;
     in property <bool> pinned: true;
     in property <bool> collapsed: false;
+    in-out property <bool> quick-settings-open: false;
+    in-out property <float> opacity-value: 1.0;
     in property <bool> ready;
     in property <color> surface: #20242b;
     in property <color> key-color: #394351;
@@ -47,7 +79,11 @@ export component MainWindow inherits Window {
     callback toggle-always-on-top;
     callback toggle-collapse;
     callback open-settings;
-    callback open-quick-settings;
+    callback opacity-changed(float);
+    callback opacity-committed(float);
+    callback reset-modifiers;
+    callback reset-geometry;
+    callback hide-requested;
     callback quit-requested;
 
     title: "MindsKiBoard";
@@ -135,11 +171,11 @@ export component MainWindow inherits Window {
             }
             ChromeButton {
                 icon: "close";
-                accessible-name: "Close";
+                accessible-name: "Hide to tray";
                 text-color: root.text-color;
                 hover-color: root.hover-color;
                 active-color: root.pressed-color;
-                clicked => { root.quit-requested(); }
+                clicked => { root.hide-requested(); }
             }
         }
 
@@ -254,10 +290,120 @@ export component MainWindow inherits Window {
             ChromeButton {
                 icon: "more";
                 accessible-name: "Quick settings";
+                active: root.quick-settings-open;
                 text-color: root.text-color;
                 hover-color: root.hover-color;
                 active-color: root.pressed-color;
-                clicked => { root.open-quick-settings(); }
+                clicked => { root.quick-settings-open = !root.quick-settings-open; }
+            }
+        }
+    }
+
+    if root.quick-settings-open && !root.collapsed : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        background: transparent;
+
+        TouchArea {
+            clicked => { root.quick-settings-open = false; }
+        }
+
+        Rectangle {
+            width: 236px;
+            height: 196px;
+            x: max(parent.width - self.width - 10px, 8px);
+            y: max(parent.height - self.height - 42px, 38px);
+            border-radius: 8px;
+            background: root.surface;
+            border-width: 1px;
+            border-color: root.current-theme == "fluent"
+                ? root.surface.darker(0.22)
+                : root.key-color.brighter(0.18);
+
+            // Swallow clicks on the card background so backdrop doesn't dismiss it.
+            TouchArea {}
+
+            VerticalLayout {
+                padding: 10px;
+                spacing: 4px;
+
+                HorizontalLayout {
+                    height: 18px;
+                    Text {
+                        text: "Opacity";
+                        color: root.text-color;
+                        font-size: 11px;
+                        font-weight: 600;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: Math.round(root.opacity-value * 100) + "%";
+                        color: root.text-color;
+                        opacity: 0.78;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Slider {
+                    minimum: 0.3;
+                    maximum: 1.0;
+                    step: 0.05;
+                    value <=> root.opacity-value;
+                    changed(val) => { root.opacity-changed(val); }
+                    released(val) => { root.opacity-committed(val); }
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: root.hover-color;
+                }
+
+                QuickMenuItem {
+                    label: "Reset Modifiers";
+                    text-color: root.text-color;
+                    hover-color: root.hover-color;
+                    clicked => {
+                        root.quick-settings-open = false;
+                        root.reset-modifiers();
+                    }
+                }
+                QuickMenuItem {
+                    label: "Reset Window Position";
+                    text-color: root.text-color;
+                    hover-color: root.hover-color;
+                    clicked => {
+                        root.quick-settings-open = false;
+                        root.reset-geometry();
+                    }
+                }
+                QuickMenuItem {
+                    label: "All Settings...";
+                    text-color: root.text-color;
+                    hover-color: root.hover-color;
+                    clicked => {
+                        root.quick-settings-open = false;
+                        root.open-settings();
+                    }
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: root.hover-color;
+                }
+
+                QuickMenuItem {
+                    label: "Quit MindsKiBoard";
+                    text-color: root.text-color;
+                    hover-color: root.hover-color;
+                    clicked => {
+                        root.quick-settings-open = false;
+                        root.quit-requested();
+                    }
+                }
             }
         }
     }

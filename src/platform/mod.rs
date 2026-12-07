@@ -1,14 +1,23 @@
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrayAction {
+    ToggleVisibility,
+    OpenSettings,
+    ResetGeometry,
+    Quit,
+}
+
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "windows")]
 mod windows;
 
 #[cfg(target_os = "macos")]
-pub use macos::{NativeInput, apply_settings, geometry, initialize, quit};
+pub use macos::{NativeInput, apply_settings, geometry, initialize, install_tray, quit};
 #[cfg(target_os = "windows")]
 pub use windows::{
     NativeInput, apply_settings, configure_settings_window, configure_window, geometry, initialize,
-    quit, reset_geometry, resize_by, set_always_on_top, set_collapsed, set_opacity,
+    install_tray, quit, reset_geometry, resize_by, set_always_on_top, set_collapsed, set_opacity,
+    set_visible,
 };
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -87,6 +96,11 @@ pub(crate) fn is_title_drag_point(x: f64, y: f64, width: f64, right_reserved: f6
 #[cfg(target_os = "macos")]
 pub fn set_collapsed(collapsed: bool, expanded_height: f64) -> Result<(), String> {
     macos::set_collapsed(collapsed, expanded_height);
+    Ok(())
+}
+#[cfg(target_os = "macos")]
+pub fn set_visible(_ui: &crate::MainWindow, visible: bool) -> Result<(), String> {
+    macos::set_visible(visible);
     Ok(())
 }
 

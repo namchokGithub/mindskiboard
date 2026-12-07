@@ -22,6 +22,7 @@ struct State {
     theme: config::Theme,
     fn_active: bool,
     collapsed: bool,
+    visible: bool,
     expanded_height: f64,
     actions: Vec<Action>,
     input: TimedInput,
@@ -54,6 +55,7 @@ impl State {
             theme,
             fn_active: false,
             collapsed: false,
+            visible: true,
             expanded_height,
             actions: Vec::new(),
             input: TimedInput::default(),
@@ -435,6 +437,7 @@ fn create_settings_window(
                 return;
             }
             state.settings.opacity = clamped;
+            ui.set_opacity_value(clamped as f32);
         }
     });
     win.on_opacity_committed({
@@ -451,6 +454,7 @@ fn create_settings_window(
                 return;
             }
             state.settings.opacity = clamped;
+            ui.set_opacity_value(clamped as f32);
             persist_settings(&ui, &mut state);
         }
     });
@@ -581,6 +585,7 @@ fn create_settings_window(
             ui.set_collapsed(false);
             ui.set_muted(defaults.muted);
             ui.set_pinned(defaults.always_on_top);
+            ui.set_opacity_value(defaults.opacity as f32);
             apply_theme(&ui, &state.theme);
             platform::apply_settings(&defaults);
             let _ = platform::set_opacity(defaults.opacity);
@@ -636,6 +641,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     apply_theme(&ui, &theme);
     ui.set_muted(settings.muted);
     ui.set_pinned(settings.always_on_top);
+    ui.set_opacity_value(settings.opacity as f32);
     platform::apply_settings(&settings);
     let mut initial = State::new(
         settings,
@@ -822,6 +828,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     state.expanded_height = state.settings.geometry.height;
                 }
                 state.collapsed = true;
+                ui.set_quick_settings_open(false);
                 ui.set_collapsed(true);
                 if let Err(error) = platform::set_collapsed(true, state.expanded_height) {
                     state.collapsed = false;
@@ -839,12 +846,12 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     });
-    ui.on_open_settings({
+    let open_settings_action = {
         let weak = ui.as_weak();
         let settings_ui = settings_ui.clone();
         let state = state.clone();
         let timer = repeat.clone();
-        move || {
+        Rc::new(move || {
             timer.stop();
             let Some(ui) = weak.upgrade() else {
                 return;
@@ -871,22 +878,69 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     platform::configure_settings_window(win);
                 }
             }
-        }
-    });
-    ui.on_open_quick_settings({
+        })
+    };
+    let set_visibility_action = {
         let weak = ui.as_weak();
-        move || {
-            if let Some(ui) = weak.upgrade() {
-                ui.set_notice("Quick Settings is deferred.".into());
+        let state = state.clone();
+        let timer = repeat.clone();
+        Rc::new(move |visible: bool| {
+            timer.stop();
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut state = state.borrow_mut();
+            if !visible {
+                ui.set_quick_settings_open(false);
+                let result = cancel_ui(&ui, &mut state);
+                let failed = result.is_err();
+                report(&ui, "hide", &state, result);
+                if failed {
+                    return;
+                }
+                persist_settings(&ui, &mut state);
             }
-        }
-    });
-    ui.on_quit_requested({
+            if let Err(error) = platform::set_visible(&ui, visible) {
+                ui.set_notice(error.into());
+                return;
+            }
+            state.visible = visible;
+        })
+    };
+    let reset_geometry_action = {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        let timer = repeat.clone();
+        Rc::new(move || {
+            timer.stop();
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut state = state.borrow_mut();
+            let result = cancel_ui(&ui, &mut state);
+            let failed = result.is_err();
+            report(&ui, "reset-geometry", &state, result);
+            if failed {
+                return;
+            }
+            if !state.visible && platform::set_visible(&ui, true).is_ok() {
+                state.visible = true;
+            }
+            state.collapsed = false;
+            ui.set_collapsed(false);
+            if let Err(error) = platform::reset_geometry() {
+                ui.set_notice(error.into());
+                return;
+            }
+            persist_settings(&ui, &mut state);
+        })
+    };
+    let quit_action = {
         let weak = ui.as_weak();
         let settings_ui = settings_ui.clone();
         let state = state.clone();
         let timer = repeat.clone();
-        move || {
+        Rc::new(move || {
             timer.stop();
             let mut state = state.borrow_mut();
             let result = if let Some(ui) = weak.upgrade() {
@@ -905,37 +959,103 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 platform::quit();
             }
-        }
+        })
+    };
+
+    ui.on_open_settings({
+        let action = open_settings_action.clone();
+        move || action()
     });
-    ui.window().on_close_requested({
+    ui.on_opacity_changed({
         let weak = ui.as_weak();
         let settings_ui = settings_ui.clone();
         let state = state.clone();
         let timer = repeat.clone();
-        move || {
+        move |value| {
             timer.stop();
-            let mut state = state.borrow_mut();
-            let result = if let Some(ui) = weak.upgrade() {
-                let result = cancel_ui(&ui, &mut state);
-                if result.is_ok() {
-                    persist_settings(&ui, &mut state);
-                }
-                report(&ui, "close", &state, result.clone());
-                result
-            } else {
-                state.cancel()
+            let Some(ui) = weak.upgrade() else {
+                return;
             };
-            if result.is_ok() {
-                if let Some(win) = settings_ui.borrow().as_ref() {
-                    let _ = win.hide();
-                }
-                platform::quit();
-                slint::CloseRequestResponse::HideWindow
-            } else {
-                slint::CloseRequestResponse::KeepWindowShown
+            let mut state = state.borrow_mut();
+            let clamped = (value as f64).clamp(0.3, 1.0);
+            if let Err(error) = platform::set_opacity(clamped) {
+                ui.set_notice(error.into());
+                return;
             }
+            state.settings.opacity = clamped;
+            sync_if_open(&settings_ui, &state);
         }
     });
+    ui.on_opacity_committed({
+        let weak = ui.as_weak();
+        let settings_ui = settings_ui.clone();
+        let state = state.clone();
+        move |value| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut state = state.borrow_mut();
+            let clamped = (value as f64).clamp(0.3, 1.0);
+            if let Err(error) = platform::set_opacity(clamped) {
+                ui.set_notice(error.into());
+                return;
+            }
+            state.settings.opacity = clamped;
+            persist_settings(&ui, &mut state);
+            sync_if_open(&settings_ui, &state);
+        }
+    });
+    ui.on_reset_modifiers({
+        let weak = ui.as_weak();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move || {
+            timer.stop();
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut state = state.borrow_mut();
+            let result = cancel_ui(&ui, &mut state);
+            report(&ui, "reset-modifiers", &state, result);
+        }
+    });
+    ui.on_reset_geometry({
+        let action = reset_geometry_action.clone();
+        move || action()
+    });
+    ui.on_hide_requested({
+        let action = set_visibility_action.clone();
+        move || action(false)
+    });
+    ui.on_quit_requested({
+        let action = quit_action.clone();
+        move || action()
+    });
+    ui.window().on_close_requested({
+        let action = set_visibility_action.clone();
+        move || {
+            action(false);
+            slint::CloseRequestResponse::KeepWindowShown
+        }
+    });
+    if let Err(error) = platform::install_tray({
+        let state = state.clone();
+        let set_visibility = set_visibility_action.clone();
+        let open_settings = open_settings_action.clone();
+        let reset_geometry = reset_geometry_action.clone();
+        let quit = quit_action.clone();
+        move |action| match action {
+            platform::TrayAction::ToggleVisibility => {
+                let currently_visible = state.borrow().visible;
+                set_visibility(!currently_visible);
+            }
+            platform::TrayAction::OpenSettings => open_settings(),
+            platform::TrayAction::ResetGeometry => reset_geometry(),
+            platform::TrayAction::Quit => quit(),
+        }
+    }) {
+        ui.set_notice(format!("Tray unavailable: {error}").into());
+    }
     ui.show()?;
     platform::configure_window(&ui)?;
     slint::run_event_loop()?;

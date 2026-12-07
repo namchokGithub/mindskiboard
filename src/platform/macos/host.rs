@@ -9,8 +9,8 @@ use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy,
     NSApplicationDidChangeScreenParametersNotification, NSAutoresizingMaskOptions,
     NSBackingStoreType, NSBitmapImageRep, NSCompositingOperation, NSDeviceRGBColorSpace, NSEvent,
-    NSEventMask, NSFloatingWindowLevel, NSNormalWindowLevel, NSPanel, NSScreen, NSView,
-    NSWindowStyleMask,
+    NSEventMask, NSFloatingWindowLevel, NSMenu, NSMenuItem, NSNormalWindowLevel, NSPanel, NSScreen,
+    NSStatusBar, NSStatusItem, NSVariableStatusItemLength, NSView, NSWindowStyleMask,
 };
 use objc2_foundation::{
     MainThreadMarker, NSDate, NSDefaultRunLoopMode, NSNotification, NSNotificationCenter, NSObject,
@@ -23,9 +23,21 @@ use slint::{LogicalPosition, LogicalSize, PhysicalSize, PlatformError, Rgb8Pixel
 use crate::config::{
     COLLAPSED_HEIGHT, Geometry, MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, Settings,
 };
+use crate::platform::TrayAction;
+
+type TrayCallback = Box<dyn Fn(TrayAction)>;
+
+struct TrayState {
+    _item: Retained<NSStatusItem>,
+    _menu: Retained<NSMenu>,
+    _target: Retained<TrayTarget>,
+}
+
 thread_local! {
     static QUIT: Cell<bool> = const { Cell::new(false) };
     static PANEL: RefCell<Weak<PanelAdapter>> = const { RefCell::new(Weak::new()) };
+    static TRAY_CALLBACK: RefCell<Option<TrayCallback>> = const { RefCell::new(None) };
+    static TRAY_STATE: RefCell<Option<TrayState>> = const { RefCell::new(None) };
 }
 
 pub fn apply_settings(settings: &Settings) {
@@ -101,7 +113,70 @@ pub fn reset_geometry() {
     });
 }
 
+pub fn set_visible(visible: bool) {
+    PANEL.with_borrow(|weak| {
+        if let Some(adapter) = weak.upgrade() {
+            if visible {
+                adapter.panel.orderFrontRegardless();
+            } else {
+                adapter.panel.orderOut(None);
+            }
+        }
+    });
+}
+
+pub fn install_tray(on_action: impl Fn(TrayAction) + 'static) -> Result<(), String> {
+    let mtm = MainThreadMarker::new().ok_or("AppKit menu bar must run on the main thread")?;
+    TRAY_CALLBACK.with_borrow_mut(|slot| *slot = Some(Box::new(on_action)));
+    TRAY_STATE.with_borrow_mut(|slot| {
+        if slot.is_some() {
+            return;
+        }
+        let bar = NSStatusBar::systemStatusBar();
+        let item = bar.statusItemWithLength(NSVariableStatusItemLength);
+        if let Some(button) = item.button(mtm) {
+            button.setTitle(&NSString::from_str("⌨"));
+        }
+        let target = TrayTarget::new(mtm);
+        let menu = NSMenu::new(mtm);
+        let empty = NSString::from_str("");
+
+        let add_item = |title: &str, action: objc2::runtime::Sel| {
+            // SAFETY: target is a live main-thread TrayTarget with matching selector.
+            let menu_item = unsafe {
+                NSMenuItem::initWithTitle_action_keyEquivalent(
+                    mtm.alloc(),
+                    &NSString::from_str(title),
+                    Some(action),
+                    &empty,
+                )
+            };
+            unsafe { menu_item.setTarget(Some(&target)) };
+            menu.addItem(&menu_item);
+        };
+
+        add_item("Show / Hide Keyboard", sel!(toggleVisibility:));
+        add_item("Settings...", sel!(openSettings:));
+        add_item("Reset Position", sel!(resetGeometry:));
+        menu.addItem(&NSMenuItem::separatorItem(mtm));
+        add_item("Quit MindsKiBoard", sel!(quitApp:));
+
+        item.setMenu(Some(&menu));
+        *slot = Some(TrayState {
+            _item: item,
+            _menu: menu,
+            _target: target,
+        });
+    });
+    Ok(())
+}
+
 pub fn quit() {
+    TRAY_STATE.with_borrow_mut(|slot| {
+        if let Some(state) = slot.take() {
+            NSStatusBar::systemStatusBar().removeStatusItem(&state._item);
+        }
+    });
     QUIT.set(true);
 }
 
@@ -543,6 +618,48 @@ impl DisplayObserver {
         // SAFETY: main-thread NSObject designated initializer.
         unsafe { msg_send![super(this), init] }
     }
+}
+
+define_class!(
+    // SAFETY: selectors have standard NSMenuItem action signatures on the main thread.
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    struct TrayTarget;
+    impl TrayTarget {
+        #[unsafe(method(toggleVisibility:))]
+        fn toggle_visibility(&self, _sender: Option<&NSObject>) {
+            dispatch_tray_action(TrayAction::ToggleVisibility);
+        }
+        #[unsafe(method(openSettings:))]
+        fn open_settings(&self, _sender: Option<&NSObject>) {
+            dispatch_tray_action(TrayAction::OpenSettings);
+        }
+        #[unsafe(method(resetGeometry:))]
+        fn reset_geometry(&self, _sender: Option<&NSObject>) {
+            dispatch_tray_action(TrayAction::ResetGeometry);
+        }
+        #[unsafe(method(quitApp:))]
+        fn quit_app(&self, _sender: Option<&NSObject>) {
+            dispatch_tray_action(TrayAction::Quit);
+        }
+    }
+    unsafe impl NSObjectProtocol for TrayTarget {}
+);
+
+impl TrayTarget {
+    fn new(mtm: MainThreadMarker) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(());
+        // SAFETY: main-thread NSObject designated initializer.
+        unsafe { msg_send![super(this), init] }
+    }
+}
+
+fn dispatch_tray_action(action: TrayAction) {
+    TRAY_CALLBACK.with_borrow(|slot| {
+        if let Some(callback) = slot.as_ref() {
+            callback(action);
+        }
+    });
 }
 impl Drop for PanelAdapter {
     fn drop(&mut self) {

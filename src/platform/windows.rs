@@ -3,13 +3,14 @@ use crate::config::{
     COLLAPSED_HEIGHT, Geometry, MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, Settings,
 };
 use crate::keyboard::{Input, InputError, KeyEvent, Modifiers};
+use crate::platform::TrayAction;
 use crate::{MainWindow, SettingsWindow};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::ComponentHandle;
 use slint::winit_030::{WinitWindowAccessor, winit};
 use std::cell::{Cell, RefCell};
 use windows_sys::Win32::Foundation::{
-    GetLastError, HWND, LPARAM, LRESULT, RECT, SetLastError, WPARAM,
+    GetLastError, HWND, LPARAM, LRESULT, POINT, RECT, SetLastError, WPARAM,
 };
 use windows_sys::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
@@ -20,17 +21,32 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, SendInput, VK_CONTROL, VK_LWIN, VK_MENU, VK_PAUSE,
     VK_RWIN, VK_SHIFT,
 };
-use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
-use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GUITHREADINFO, GWL_EXSTYLE, GetClientRect, GetForegroundWindow, GetGUIThreadInfo,
-    GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, HTBOTTOM, HTBOTTOMLEFT,
-    HTBOTTOMRIGHT, HTCAPTION, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_NOTOPMOST,
-    HWND_TOPMOST, LWA_ALPHA, MA_NOACTIVATE, MINMAXINFO, STYLESTRUCT, SWP_FRAMECHANGED,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetLayeredWindowAttributes,
-    SetWindowLongPtrW, SetWindowPos, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_GETMINMAXINFO,
-    WM_MOUSEACTIVATE, WM_NCDESTROY, WM_NCHITTEST, WM_STYLECHANGING, WM_WINDOWPOSCHANGED,
-    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+use windows_sys::Win32::UI::Shell::{
+    DefSubclassProc, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW,
+    RemoveWindowSubclass, SetWindowSubclass, Shell_NotifyIconW,
 };
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    AppendMenuW, CreatePopupMenu, DestroyMenu, GUITHREADINFO, GWL_EXSTYLE, GetClientRect,
+    GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetWindowLongPtrW, GetWindowRect,
+    GetWindowThreadProcessId, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCAPTION, HTLEFT, HTRIGHT,
+    HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_NOTOPMOST, HWND_TOPMOST, IDI_APPLICATION, LWA_ALPHA,
+    LoadIconW, MA_NOACTIVATE, MF_SEPARATOR, MF_STRING, MINMAXINFO, PostMessageW, STYLESTRUCT,
+    SW_HIDE, SW_SHOWNOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SWP_NOZORDER, SetForegroundWindow, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos,
+    ShowWindow, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, WM_APP,
+    WM_CONTEXTMENU, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_GETMINMAXINFO, WM_LBUTTONUP,
+    WM_MOUSEACTIVATE, WM_NCDESTROY, WM_NCHITTEST, WM_NULL, WM_RBUTTONUP, WM_STYLECHANGING,
+    WM_WINDOWPOSCHANGED, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+};
+
+const WM_TRAY: u32 = WM_APP + 1;
+const TRAY_ID: u32 = 1;
+const CMD_TOGGLE: usize = 1;
+const CMD_SETTINGS: usize = 2;
+const CMD_RESET: usize = 3;
+const CMD_QUIT: usize = 4;
+
+type TrayCallback = Box<dyn Fn(TrayAction)>;
 
 // This handle is only used on the owning UI thread, and cleared on NCDESTROY.
 // No Arc<Window> is retained: Slint must be able to destroy its hidden window.
@@ -39,6 +55,8 @@ thread_local! {
     static SETTINGS: RefCell<Settings> = RefCell::new(Settings::default());
     static APPLYING: Cell<bool> = const { Cell::new(false) };
     static COLLAPSED: Cell<bool> = const { Cell::new(false) };
+    static TRAY_INSTALLED: Cell<bool> = const { Cell::new(false) };
+    static TRAY_CALLBACK: RefCell<Option<TrayCallback>> = RefCell::new(None);
 }
 
 pub fn initialize() -> Result<(), Box<dyn std::error::Error>> {
@@ -167,7 +185,151 @@ fn configure_native(window: &winit::window::Window) -> Result<(), String> {
         }
     }
     apply_geometry(hwnd, settings.geometry)?;
-    set_opacity(settings.opacity)
+    set_opacity(settings.opacity)?;
+    if let Err(error) = add_tray_icon(hwnd) {
+        crate::log::error(&format!("tray {error}"));
+    }
+    Ok(())
+}
+
+pub fn install_tray(on_action: impl Fn(TrayAction) + 'static) -> Result<(), String> {
+    TRAY_CALLBACK.with_borrow_mut(|slot| *slot = Some(Box::new(on_action)));
+    let hwnd = HANDLE.get();
+    if !hwnd.is_null() {
+        add_tray_icon(hwnd)?;
+    }
+    Ok(())
+}
+
+fn add_tray_icon(hwnd: HWND) -> Result<(), String> {
+    if TRAY_INSTALLED.get() {
+        return Ok(());
+    }
+    let mut nid = NOTIFYICONDATAW {
+        cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: hwnd,
+        uID: TRAY_ID,
+        uFlags: NIF_MESSAGE | NIF_ICON | NIF_TIP,
+        uCallbackMessage: WM_TRAY,
+        // SAFETY: loading the standard application icon with null HINSTANCE is valid.
+        hIcon: unsafe { LoadIconW(std::ptr::null_mut(), IDI_APPLICATION) },
+        ..Default::default()
+    };
+    for (slot, unit) in nid.szTip.iter_mut().zip("MindsKiBoard".encode_utf16()) {
+        *slot = unit;
+    }
+    // SAFETY: live HWND on UI thread and valid NOTIFYICONDATAW struct.
+    if unsafe { Shell_NotifyIconW(NIM_ADD, &nid) } == 0 {
+        return Err(last_error("Cannot add system tray icon"));
+    }
+    TRAY_INSTALLED.set(true);
+    Ok(())
+}
+
+fn remove_tray_icon(hwnd: HWND) {
+    if !TRAY_INSTALLED.replace(false) || hwnd.is_null() {
+        return;
+    }
+    let nid = NOTIFYICONDATAW {
+        cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: hwnd,
+        uID: TRAY_ID,
+        ..Default::default()
+    };
+    // SAFETY: removing our own tray icon on the owning UI thread.
+    unsafe {
+        Shell_NotifyIconW(NIM_DELETE, &nid);
+    }
+}
+
+fn dispatch_tray_action(action: TrayAction) {
+    let _ = slint::spawn_local(async move {
+        TRAY_CALLBACK.with_borrow(|slot| {
+            if let Some(callback) = slot.as_ref() {
+                callback(action);
+            }
+        });
+    });
+}
+
+fn wide_null(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+fn show_tray_menu(hwnd: HWND) {
+    // SAFETY: UI-thread Win32 popup menu lifecycle; menu handle is always destroyed.
+    unsafe {
+        let menu = CreatePopupMenu();
+        if menu.is_null() {
+            return;
+        }
+        let toggle = wide_null("Show / Hide Keyboard");
+        let settings = wide_null("Settings...");
+        let reset = wide_null("Reset Position");
+        let quit = wide_null("Quit MindsKiBoard");
+        AppendMenuW(menu, MF_STRING, CMD_TOGGLE, toggle.as_ptr());
+        AppendMenuW(menu, MF_STRING, CMD_SETTINGS, settings.as_ptr());
+        AppendMenuW(menu, MF_STRING, CMD_RESET, reset.as_ptr());
+        AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
+        AppendMenuW(menu, MF_STRING, CMD_QUIT, quit.as_ptr());
+
+        let mut pt = POINT::default();
+        GetCursorPos(&mut pt);
+        SetForegroundWindow(hwnd);
+        let cmd = TrackPopupMenu(
+            menu,
+            TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY,
+            pt.x,
+            pt.y,
+            0,
+            hwnd,
+            std::ptr::null(),
+        );
+        PostMessageW(hwnd, WM_NULL, 0, 0);
+        DestroyMenu(menu);
+
+        let action = match cmd as usize {
+            CMD_TOGGLE => Some(TrayAction::ToggleVisibility),
+            CMD_SETTINGS => Some(TrayAction::OpenSettings),
+            CMD_RESET => Some(TrayAction::ResetGeometry),
+            CMD_QUIT => Some(TrayAction::Quit),
+            _ => None,
+        };
+        if let Some(action) = action {
+            dispatch_tray_action(action);
+        }
+    }
+}
+
+pub fn set_visible(_ui: &MainWindow, visible: bool) -> Result<(), String> {
+    let hwnd = HANDLE.get();
+    if hwnd.is_null() {
+        return Err("Native window is not ready".into());
+    }
+    // SAFETY: live HWND on UI thread; SW_SHOWNOACTIVATE preserves target focus.
+    unsafe {
+        if visible {
+            ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            let always_on_top = SETTINGS.with_borrow(|settings| settings.always_on_top);
+            let z_order = if always_on_top {
+                HWND_TOPMOST
+            } else {
+                HWND_NOTOPMOST
+            };
+            SetWindowPos(
+                hwnd,
+                z_order,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+        } else {
+            ShowWindow(hwnd, SW_HIDE);
+        }
+    }
+    Ok(())
 }
 
 pub fn geometry() -> Option<Geometry> {
@@ -307,6 +469,7 @@ pub fn set_always_on_top(always_on_top: bool) -> Result<(), String> {
     {
         return Err(last_error("Cannot update always-on-top state"));
     }
+    SETTINGS.with_borrow_mut(|settings| settings.always_on_top = always_on_top);
     Ok(())
 }
 pub fn set_collapsed(collapsed: bool, expanded_height: f64) -> Result<(), String> {
@@ -434,8 +597,18 @@ unsafe extern "system" fn nonactivating_window(
             style.styleNew |= WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_LAYERED;
             return result;
         }
+        if message == WM_TRAY {
+            let event = (lparam as usize & 0xFFFF) as u32;
+            if event == WM_LBUTTONUP {
+                dispatch_tray_action(TrayAction::ToggleVisibility);
+            } else if event == WM_RBUTTONUP || event == WM_CONTEXTMENU {
+                show_tray_menu(hwnd);
+            }
+            return 0;
+        }
         if message == WM_NCDESTROY {
             remember_geometry();
+            remove_tray_icon(hwnd);
             HANDLE.set(std::ptr::null_mut());
             RemoveWindowSubclass(hwnd, Some(nonactivating_window), id);
         }
@@ -499,6 +672,7 @@ unsafe extern "system" fn settings_window(
 }
 
 pub fn quit() {
+    remove_tray_icon(HANDLE.get());
     let _ = slint::quit_event_loop();
 }
 
