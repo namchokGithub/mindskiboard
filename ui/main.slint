@@ -52,6 +52,7 @@ export component MainWindow inherits Window {
     callback open-settings;
     callback toggle-quick-settings;
     callback hide-requested;
+    callback quit-requested;
 
     title: "MindsKiBoard";
     preferred-width: 820px;
@@ -132,20 +133,20 @@ export component MainWindow inherits Window {
                 clicked => { root.open-settings(); }
             }
             ChromeButton {
-                icon: root.collapsed ? "expand" : "collapse";
-                accessible-name: root.collapsed ? "Expand keyboard" : "Collapse keyboard";
-                text-color: root.text-color;
-                hover-color: root.hover-color;
-                active-color: root.pressed-color;
-                clicked => { root.toggle-collapse(); }
-            }
-            ChromeButton {
-                icon: "close";
+                icon: "collapse";
                 accessible-name: "Hide to tray";
                 text-color: root.text-color;
                 hover-color: root.hover-color;
                 active-color: root.pressed-color;
                 clicked => { root.hide-requested(); }
+            }
+            ChromeButton {
+                icon: "close";
+                accessible-name: "Quit MindsKiBoard";
+                text-color: root.text-color;
+                hover-color: root.hover-color;
+                active-color: root.pressed-color;
+                clicked => { root.quit-requested(); }
             }
         }
 

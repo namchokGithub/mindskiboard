@@ -1421,10 +1421,14 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         let action = set_visibility_action.clone();
         move || action(false)
     });
+    ui.on_quit_requested({
+        let action = quit_action.clone();
+        move || action()
+    });
     ui.window().on_close_requested({
-        let action = set_visibility_action.clone();
+        let action = quit_action.clone();
         move || {
-            action(false);
+            action();
             slint::CloseRequestResponse::KeepWindowShown
         }
     });
