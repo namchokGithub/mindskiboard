@@ -4,7 +4,10 @@ use std::path::PathBuf;
 use std::process::Command;
 
 fn main() {
-    slint_build::compile("ui/main.slint").expect("failed to compile the MindsKiBoard UI");
+    let config = slint_build::CompilerConfiguration::new()
+        .embed_resources(slint_build::EmbedResourcesKind::EmbedForSoftwareRenderer);
+    slint_build::compile_with_config("ui/main.slint", config)
+        .expect("failed to compile the MindsKiBoard UI");
 
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         embed_windows_icon();

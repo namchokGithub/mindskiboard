@@ -138,7 +138,7 @@ export component ChromeButton inherits Rectangle {
     in property <color> text-color: #f1f3f5;
     in property <color> hover-color: #394351;
     in property <color> active-color: #5277b0;
-    in property <length> icon-size: 15px;
+    in property <length> icon-size: 16px;
     callback clicked;
 
     width: 26px;
@@ -184,14 +184,14 @@ export component ToolbarChip inherits Rectangle {
         spacing: 5px;
         alignment: center;
         if root.icon != "" : Rectangle {
-            width: 14px;
+            width: 16px;
             height: 26px;
             VectorIcon {
                 x: 0px;
                 y: (parent.height - self.height) / 2;
                 name: root.icon;
                 icon-color: root.text-color;
-                icon-size: 14px;
+                icon-size: 16px;
             }
         }
         Text {

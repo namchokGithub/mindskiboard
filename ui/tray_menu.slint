@@ -31,7 +31,7 @@ component TrayRow inherits Rectangle {
                 y: (parent.height - self.height) / 2;
                 name: root.icon;
                 icon-color: root.text-color;
-                icon-size: 15px;
+                icon-size: 16px;
             }
         }
 
@@ -45,26 +45,26 @@ component TrayRow inherits Rectangle {
         }
 
         if root.has-chevron : Rectangle {
-            width: 12px;
+            width: 16px;
             height: 32px;
             VectorIcon {
                 x: 0px;
                 y: (parent.height - self.height) / 2;
                 name: "chevron-right";
                 icon-color: root.text-color;
-                icon-size: 12px;
+                icon-size: 16px;
             }
         }
 
         if root.checked : Rectangle {
-            width: 14px;
+            width: 16px;
             height: 32px;
             VectorIcon {
                 x: 0px;
                 y: (parent.height - self.height) / 2;
                 name: "check";
                 icon-color: root.text-color;
-                icon-size: 13px;
+                icon-size: 16px;
             }
         }
     }
@@ -138,7 +138,7 @@ export component TrayMenuWindow inherits Window {
                         y: (parent.height - self.height) / 2;
                         name: "keyboard";
                         icon-color: root.text-color;
-                        icon-size: 15px;
+                        icon-size: 16px;
                     }
                 }
 
@@ -254,14 +254,14 @@ export component TrayMenuWindow inherits Window {
                     spacing: 8px;
 
                     Rectangle {
-                        width: 14px;
+                        width: 16px;
                         height: 32px;
                         VectorIcon {
                             x: 0px;
                             y: (parent.height - self.height) / 2;
                             name: "chevron-left";
                             icon-color: root.text-color;
-                            icon-size: 13px;
+                            icon-size: 16px;
                         }
                     }
 
@@ -325,14 +325,14 @@ export component TrayMenuWindow inherits Window {
                     spacing: 8px;
 
                     Rectangle {
-                        width: 14px;
+                        width: 16px;
                         height: 32px;
                         VectorIcon {
                             x: 0px;
                             y: (parent.height - self.height) / 2;
                             name: "chevron-left";
                             icon-color: root.text-color;
-                            icon-size: 13px;
+                            icon-size: 16px;
                         }
                     }
 

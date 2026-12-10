@@ -107,7 +107,7 @@ component QuickCheckbox inherits Rectangle {
                 y: (parent.height - self.height) / 2;
                 name: "check";
                 icon-color: root.check-fg;
-                icon-size: 12px;
+                icon-size: 16px;
             }
         }
 
@@ -232,7 +232,7 @@ export component QuickSettingsWindow inherits Window {
                     text-color: root.text-color;
                     hover-color: root.hover-color;
                     active-color: root.pressed-color;
-                    icon-size: 15px;
+                    icon-size: 16px;
                     clicked => {
                         root.theme-menu-open = false;
                         root.open-settings();
@@ -258,7 +258,7 @@ export component QuickSettingsWindow inherits Window {
                         y: (parent.height - self.height) / 2;
                         name: "palette";
                         icon-color: root.text-color;
-                        icon-size: 15px;
+                        icon-size: 16px;
                     }
                 }
 
@@ -293,14 +293,14 @@ export component QuickSettingsWindow inherits Window {
                         }
 
                         Rectangle {
-                            width: 12px;
+                            width: 16px;
                             height: 28px;
                             VectorIcon {
                                 x: 0px;
                                 y: (parent.height - self.height) / 2;
                                 name: "chevron-down";
                                 icon-color: root.text-color;
-                                icon-size: 11px;
+                                icon-size: 16px;
                             }
                         }
                     }
@@ -324,7 +324,7 @@ export component QuickSettingsWindow inherits Window {
                         y: (parent.height - self.height) / 2;
                         name: "resize";
                         icon-color: root.text-color;
-                        icon-size: 15px;
+                        icon-size: 16px;
                     }
                 }
 
@@ -382,7 +382,7 @@ export component QuickSettingsWindow inherits Window {
                         y: (parent.height - self.height) / 2;
                         name: "layers";
                         icon-color: root.text-color;
-                        icon-size: 15px;
+                        icon-size: 16px;
                     }
                 }
 
@@ -427,7 +427,7 @@ export component QuickSettingsWindow inherits Window {
                         y: (parent.height - self.height) / 2;
                         name: root.muted ? "sound-off" : "sound-on";
                         icon-color: root.text-color;
-                        icon-size: 15px;
+                        icon-size: 16px;
                     }
                 }
 
@@ -510,7 +510,7 @@ export component QuickSettingsWindow inherits Window {
                             y: (parent.height - self.height) / 2;
                             name: "gear";
                             icon-color: root.text-color;
-                            icon-size: 15px;
+                            icon-size: 16px;
                         }
                     }
 
@@ -523,14 +523,14 @@ export component QuickSettingsWindow inherits Window {
                     }
 
                     Rectangle {
-                        width: 12px;
+                        width: 16px;
                         height: 30px;
                         VectorIcon {
                             x: 0px;
                             y: (parent.height - self.height) / 2;
                             name: "chevron-right";
                             icon-color: root.text-color;
-                            icon-size: 12px;
+                            icon-size: 16px;
                         }
                     }
                 }
@@ -599,14 +599,14 @@ export component QuickSettingsWindow inherits Window {
                             }
 
                             if item.id == root.current-theme : Rectangle {
-                                width: 12px;
+                                width: 16px;
                                 height: 28px;
                                 VectorIcon {
                                     x: 0px;
                                     y: (parent.height - self.height) / 2;
                                     name: "check";
                                     icon-color: root.text-color;
-                                    icon-size: 12px;
+                                    icon-size: 16px;
                                 }
                             }
                         }
