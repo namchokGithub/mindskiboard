@@ -1,0 +1,535 @@
+//! Application coordinator: loads settings, builds the main window and wires
+//! its callbacks, the auxiliary windows and the tray to shared state.
+
+mod actions;
+mod board;
+mod quick_settings;
+mod settings_window;
+mod state;
+mod tray_menu;
+
+use crate::MainWindow;
+use crate::config::{self, Action, Settings, Store};
+use crate::platform;
+use actions::{
+    accepts_selection, cancel_ui, persist_settings, report, select_form_factor, select_layout,
+    select_theme, sync_if_open, toggle_always_on_top, toggle_mute,
+};
+use board::{apply_theme, layout_fonts, rebuild_board};
+use quick_settings::{hide_quick_window, toggle_quick_settings};
+use settings_window::{create_settings_window, sync_settings_window};
+use slint::ComponentHandle;
+use state::{AuxWindows, State};
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+use tray_menu::{hide_tray_menu_window, toggle_tray_menu};
+
+/// Window-level actions shared by the main window, Quick Settings and tray.
+struct WindowActions {
+    open_settings_section: Rc<dyn Fn(i32)>,
+    open_settings: Rc<dyn Fn()>,
+    set_visibility: Rc<dyn Fn(bool)>,
+    quit: Rc<dyn Fn()>,
+}
+
+pub fn run() -> Result<(), Box<dyn std::error::Error>> {
+    platform::initialize()?;
+    let ui = MainWindow::new()?;
+    ui.set_layout_fonts(layout_fonts());
+    let (store, mut settings, notice, settings_path_display) = match config::settings_path() {
+        Ok(path) => {
+            let display = path.display().to_string();
+            let (store, settings, notice) = Store::load(path);
+            (Some(store), settings, notice, display)
+        }
+        Err(error) => (None, Settings::default(), Some(error), "Unavailable".into()),
+    };
+    // Until System Tray / Menu Bar exists, always launch pinned on top so an
+    // Accessory/non-activating keyboard cannot start hidden behind other windows.
+    settings.always_on_top = true;
+    let root = config::settings_path()
+        .ok()
+        .and_then(|path| path.parent().map(|path| path.to_path_buf()))
+        .unwrap_or_default();
+    let (keymap, layout_notice) = config::load_keymap(&root, &settings.layout);
+    let (form_factor, form_factor_notice) = config::load_form_factor(&root, &settings.form_factor);
+    let (theme, theme_notice) = config::load_theme(&root, &settings.theme);
+    if let Some(notice) = join_notices([notice, layout_notice, form_factor_notice, theme_notice]) {
+        ui.set_notice(notice.into());
+    }
+    apply_theme(&ui, &theme);
+    ui.set_muted(settings.muted);
+    ui.set_pinned(settings.always_on_top);
+    platform::apply_settings(&settings);
+    let mut initial = State::new(
+        settings,
+        store,
+        root,
+        settings_path_display,
+        form_factor,
+        keymap,
+        theme,
+    );
+    rebuild_board(&ui, &mut initial);
+    let state = Rc::new(RefCell::new(initial));
+    let settings_ui: Rc<RefCell<AuxWindows>> = Rc::new(RefCell::new(AuxWindows::default()));
+    let repeat = Rc::new(slint::Timer::default());
+    let dismiss_timer = Rc::new(slint::Timer::default());
+
+    wire_keys(&ui, &state, &repeat);
+    wire_toolbar(&ui, &state, &settings_ui, &repeat);
+    wire_collapse(&ui, &state, &settings_ui, &repeat);
+    let actions = window_actions(&ui, &state, &settings_ui, &repeat);
+    wire_window_controls(&ui, &state, &settings_ui, &repeat, &dismiss_timer, &actions);
+    install_tray(&ui, &state, &settings_ui, &repeat, &dismiss_timer, &actions);
+    ui.show()?;
+    platform::configure_window(&ui)?;
+    slint::run_event_loop()?;
+    Ok(())
+}
+
+/// Joins startup notices (settings, layout, form factor, theme) into one line.
+fn join_notices(notices: impl IntoIterator<Item = Option<String>>) -> Option<String> {
+    let notices: Vec<_> = notices.into_iter().flatten().collect();
+    (!notices.is_empty()).then(|| notices.join(" | "))
+}
+
+/// Key press, auto-repeat and release.
+fn wire_keys(ui: &MainWindow, state: &Rc<RefCell<State>>, repeat: &Rc<slint::Timer>) {
+    ui.on_key_pressed({
+        let weak = ui.as_weak();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move |id| {
+            timer.stop();
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut state_mut = state.borrow_mut();
+            state_mut.repeat = None;
+            let Some(action) = usize::try_from(id)
+                .ok()
+                .and_then(|id| state_mut.actions.get(id))
+                .copied()
+            else {
+                return;
+            };
+            let key = match action {
+                Action::Key { key } => key,
+                Action::ToggleModifier { modifier } => {
+                    state_mut.keyboard.toggle_modifier(modifier);
+                    report(&ui, "modifier", &state_mut, Ok(()));
+                    return;
+                }
+                Action::ToggleFn => {
+                    state_mut.fn_active = !state_mut.fn_active;
+                    rebuild_board(&ui, &mut state_mut);
+                    report(&ui, "fn", &state_mut, Ok(()));
+                    return;
+                }
+            };
+            state_mut.clicks += 1;
+            let result = state_mut.stroke(key, None).map(|target| {
+                state_mut.repeat = Some((key, target, Instant::now()));
+            });
+            report(&ui, "tap", &state_mut, result);
+            if state_mut.repeat.is_none() {
+                return;
+            }
+            drop(state_mut);
+            let state = state.clone();
+            let weak = weak.clone();
+            let weak_timer = Rc::downgrade(&timer);
+            timer.start(
+                slint::TimerMode::Repeated,
+                Duration::from_millis(80),
+                move || {
+                    let Some(ui) = weak.upgrade() else {
+                        return;
+                    };
+                    let mut state = state.borrow_mut();
+                    if let Some((key, target, started)) = state.repeat
+                        && started.elapsed() >= Duration::from_millis(400)
+                    {
+                        let result = state.stroke(key, Some(target)).map(|_| ());
+                        if result.is_err() {
+                            state.repeat = None;
+                            if let Some(timer) = weak_timer.upgrade() {
+                                timer.stop();
+                            }
+                        }
+                        report(&ui, "repeat", &state, result);
+                    }
+                },
+            );
+        }
+    });
+    ui.on_key_released({
+        let state = state.clone();
+        let timer = repeat.clone();
+        move || {
+            timer.stop();
+            state.borrow_mut().repeat = None;
+        }
+    });
+}
+
+/// Toolbar: language and size dropdowns, theme, mute and always-on-top.
+fn wire_toolbar(
+    ui: &MainWindow,
+    state: &Rc<RefCell<State>>,
+    settings_ui: &Rc<RefCell<AuxWindows>>,
+    repeat: &Rc<slint::Timer>,
+) {
+    ui.on_layout_selected({
+        let weak = ui.as_weak();
+        let settings_ui = settings_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move |id| {
+            timer.stop();
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut state = state.borrow_mut();
+            if accepts_selection(&config::LAYOUT_IDS, &state.keymap.id, id.as_str()) {
+                select_layout(&ui, &settings_ui, &mut state, id.as_str());
+            }
+        }
+    });
+    ui.on_form_factor_selected({
+        let weak = ui.as_weak();
+        let settings_ui = settings_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move |id| {
+            timer.stop();
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut state = state.borrow_mut();
+            if accepts_selection(&config::FORM_FACTOR_IDS, &state.form_factor.id, id.as_str()) {
+                select_form_factor(&ui, &settings_ui, &mut state, id.as_str());
+            }
+        }
+    });
+    ui.on_toggle_theme({
+        let weak = ui.as_weak();
+        let settings_ui = settings_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move || {
+            timer.stop();
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut state = state.borrow_mut();
+            let pos = config::THEME_IDS
+                .iter()
+                .position(|&id| id == state.settings.theme)
+                .unwrap_or(0);
+            let next = config::THEME_IDS[(pos + 1) % config::THEME_IDS.len()];
+            select_theme(&ui, &settings_ui, &mut state, next);
+        }
+    });
+    ui.on_toggle_mute({
+        let weak = ui.as_weak();
+        let settings_ui = settings_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move || {
+            timer.stop();
+            if let Some(ui) = weak.upgrade() {
+                toggle_mute(&ui, &settings_ui, &mut state.borrow_mut());
+            }
+        }
+    });
+    ui.on_toggle_always_on_top({
+        let weak = ui.as_weak();
+        let settings_ui = settings_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move || {
+            timer.stop();
+            if let Some(ui) = weak.upgrade() {
+                toggle_always_on_top(&ui, &settings_ui, &mut state.borrow_mut());
+            }
+        }
+    });
+}
+
+/// Title-bar collapse/expand (shade).
+fn wire_collapse(
+    ui: &MainWindow,
+    state: &Rc<RefCell<State>>,
+    settings_ui: &Rc<RefCell<AuxWindows>>,
+    repeat: &Rc<slint::Timer>,
+) {
+    ui.on_toggle_collapse({
+        let weak = ui.as_weak();
+        let settings_ui = settings_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move || {
+            timer.stop();
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut state = state.borrow_mut();
+            let result = cancel_ui(&ui, &mut state);
+            let failed = result.is_err();
+            report(&ui, "collapse", &state, result);
+            if failed {
+                return;
+            }
+            if !state.collapsed {
+                if let Some(geometry) = platform::geometry() {
+                    state.settings.geometry = geometry.for_settings();
+                    state.expanded_height = state.settings.geometry.height;
+                }
+                state.collapsed = true;
+                hide_quick_window(&ui, &settings_ui);
+                ui.set_collapsed(true);
+                if let Err(error) = platform::set_collapsed(true, state.expanded_height) {
+                    state.collapsed = false;
+                    ui.set_collapsed(false);
+                    ui.set_notice(error.into());
+                }
+            } else {
+                state.collapsed = false;
+                ui.set_collapsed(false);
+                if let Err(error) = platform::set_collapsed(false, state.expanded_height) {
+                    state.collapsed = true;
+                    ui.set_collapsed(true);
+                    ui.set_notice(error.into());
+                }
+            }
+        }
+    });
+}
+
+/// Builds the open-settings, show/hide and quit actions.
+fn window_actions(
+    ui: &MainWindow,
+    state: &Rc<RefCell<State>>,
+    settings_ui: &Rc<RefCell<AuxWindows>>,
+    repeat: &Rc<slint::Timer>,
+) -> WindowActions {
+    let open_settings_section: Rc<dyn Fn(i32)> = {
+        let weak = ui.as_weak();
+        let settings_ui = settings_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        Rc::new(move |section: i32| {
+            timer.stop();
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            if settings_ui.borrow().settings.is_none() {
+                match create_settings_window(
+                    weak.clone(),
+                    settings_ui.clone(),
+                    state.clone(),
+                    timer.clone(),
+                ) {
+                    Ok(win) => settings_ui.borrow_mut().settings = Some(win),
+                    Err(error) => {
+                        ui.set_notice(format!("Cannot open Settings: {error}").into());
+                        return;
+                    }
+                }
+            }
+            if let Some(win) = settings_ui.borrow().settings.as_ref() {
+                sync_settings_window(win, &state.borrow());
+                win.set_active_section(section);
+                if let Err(error) = win.show() {
+                    ui.set_notice(format!("Cannot show Settings: {error}").into());
+                } else {
+                    platform::configure_settings_window(win);
+                }
+            }
+        })
+    };
+    let open_settings: Rc<dyn Fn()> = {
+        let open = open_settings_section.clone();
+        Rc::new(move || open(0))
+    };
+    let set_visibility: Rc<dyn Fn(bool)> = {
+        let weak = ui.as_weak();
+        let settings_ui = settings_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        Rc::new(move |visible: bool| {
+            timer.stop();
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut state = state.borrow_mut();
+            if !visible {
+                hide_quick_window(&ui, &settings_ui);
+                let result = cancel_ui(&ui, &mut state);
+                let failed = result.is_err();
+                report(&ui, "hide", &state, result);
+                if failed {
+                    return;
+                }
+                persist_settings(&ui, &mut state);
+            }
+            if let Err(error) = platform::set_visible(&ui, visible) {
+                ui.set_notice(error.into());
+                return;
+            }
+            state.visible = visible;
+            sync_if_open(&settings_ui, &state);
+        })
+    };
+    let quit: Rc<dyn Fn()> = {
+        let weak = ui.as_weak();
+        let settings_ui = settings_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        Rc::new(move || {
+            timer.stop();
+            let mut state = state.borrow_mut();
+            let result = if let Some(ui) = weak.upgrade() {
+                let result = cancel_ui(&ui, &mut state);
+                if result.is_ok() {
+                    persist_settings(&ui, &mut state);
+                }
+                report(&ui, "quit", &state, result.clone());
+                result
+            } else {
+                state.cancel()
+            };
+            if result.is_ok() {
+                let aux = settings_ui.borrow();
+                if let Some(win) = aux.settings.as_ref() {
+                    let _ = win.hide();
+                }
+                if let Some(win) = aux.quick.as_ref() {
+                    let _ = win.hide();
+                }
+                if let Some(win) = aux.tray_menu.as_ref() {
+                    let _ = win.hide();
+                }
+                platform::quit();
+            }
+        })
+    };
+    WindowActions {
+        open_settings_section,
+        open_settings,
+        set_visibility,
+        quit,
+    }
+}
+
+/// Title-bar Settings, Quick Settings, hide and quit; window close.
+fn wire_window_controls(
+    ui: &MainWindow,
+    state: &Rc<RefCell<State>>,
+    settings_ui: &Rc<RefCell<AuxWindows>>,
+    repeat: &Rc<slint::Timer>,
+    dismiss_timer: &Rc<slint::Timer>,
+    actions: &WindowActions,
+) {
+    ui.on_open_settings({
+        let action = actions.open_settings.clone();
+        move || action()
+    });
+    ui.on_toggle_quick_settings({
+        let weak = ui.as_weak();
+        let aux_ui = settings_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        let dismiss_timer = dismiss_timer.clone();
+        let open_settings = actions.open_settings.clone();
+        move || {
+            toggle_quick_settings(
+                &weak,
+                &aux_ui,
+                &state,
+                &timer,
+                &dismiss_timer,
+                &open_settings,
+            )
+        }
+    });
+    ui.on_hide_requested({
+        let action = actions.set_visibility.clone();
+        move || action(false)
+    });
+    ui.on_quit_requested({
+        let action = actions.quit.clone();
+        move || action()
+    });
+    ui.window().on_close_requested({
+        let action = actions.quit.clone();
+        move || {
+            action();
+            slint::CloseRequestResponse::KeepWindowShown
+        }
+    });
+}
+
+/// Native tray / menu bar icon: toggles the popup menu or keyboard visibility.
+fn install_tray(
+    ui: &MainWindow,
+    state: &Rc<RefCell<State>>,
+    settings_ui: &Rc<RefCell<AuxWindows>>,
+    repeat: &Rc<slint::Timer>,
+    dismiss_timer: &Rc<slint::Timer>,
+    actions: &WindowActions,
+) {
+    if let Err(error) = platform::install_tray({
+        let weak = ui.as_weak();
+        let aux_ui = settings_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        let dismiss_timer = dismiss_timer.clone();
+        let set_visibility = actions.set_visibility.clone();
+        let open_settings = actions.open_settings_section.clone();
+        let quit = actions.quit.clone();
+        move |action| match action {
+            platform::TrayAction::ToggleMenu => toggle_tray_menu(
+                &weak,
+                &aux_ui,
+                &state,
+                &timer,
+                &dismiss_timer,
+                &set_visibility,
+                &open_settings,
+                &quit,
+            ),
+            platform::TrayAction::ToggleVisibility => {
+                hide_tray_menu_window(&aux_ui);
+                let (currently_visible, always_on_top) = {
+                    let s = state.borrow();
+                    (s.visible, s.settings.always_on_top)
+                };
+                if !currently_visible || !always_on_top {
+                    set_visibility(true);
+                } else {
+                    set_visibility(false);
+                }
+            }
+        }
+    }) {
+        ui.set_notice(format!("Tray unavailable: {error}").into());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::join_notices;
+
+    #[test]
+    fn startup_notices_skip_missing_and_join_in_order() {
+        assert_eq!(join_notices([None, None]), None);
+        assert_eq!(
+            join_notices([Some("a".into()), None, Some("b".into())]).as_deref(),
+            Some("a | b")
+        );
+    }
+}

@@ -30,7 +30,7 @@ It did fail on macOS, so macOS now uses a small native host (see phase 1).
 
 ## Existing skeleton and planned structure
 
-Existing: `Cargo.toml`, `build.rs`, `src/main.rs`, `src/app.rs`, `src/keyboard.rs`,
+Existing: `Cargo.toml`, `build.rs`, `src/main.rs`, `src/app/`, `src/keyboard.rs`,
 `src/layout.rs`, `src/config.rs`, `src/log.rs`, `src/platform/` (Windows Win32/Winit
 backend and macOS native AppKit host), `ui/{main,keyboard,settings,icons}.slint`,
 `assets/{form_factors,layouts,themes}/*.json`, and the project documentation.
@@ -42,7 +42,7 @@ Add the following as the corresponding features are approved:
 
 ```text
 src/
-  app.rs                 Coordinate callbacks, key state, and lifecycle
+  app/                   Coordinate callbacks, key state, and lifecycle (split by window/concern)
   keyboard.rs            Key actions and modifier/repeat state
   platform/
     mod.rs               Small shared API with explicit errors/capabilities

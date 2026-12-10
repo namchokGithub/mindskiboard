@@ -1,0 +1,137 @@
+//! Board, theme and font presentation pushed to the Slint windows.
+
+use super::state::State;
+use crate::config::{self, Action, Modifier};
+use crate::{KeyItem, MainWindow, layout, platform};
+use std::rc::Rc;
+
+pub(super) fn rebuild_board(ui: &MainWindow, state: &mut State) {
+    state.actions.clear();
+    let board = layout::resolve_board(
+        &state.form_factor,
+        &state.keymap,
+        state.fn_active,
+        |action, label| platform::key_label(action, label).to_owned(),
+    );
+    let keys: Vec<_> = board
+        .keys
+        .into_iter()
+        .map(|key| {
+            let id = state.actions.len() as i32;
+            state.actions.push(key.action);
+            let modifier = match key.action {
+                Action::ToggleModifier {
+                    modifier: Modifier::Shift,
+                } => 1,
+                Action::ToggleModifier {
+                    modifier: Modifier::Control,
+                } => 2,
+                Action::ToggleModifier {
+                    modifier: Modifier::Alt,
+                } => 3,
+                Action::ToggleModifier {
+                    modifier: Modifier::Meta,
+                } => 4,
+                _ => 0,
+            };
+            KeyItem {
+                id,
+                x: key.x,
+                y: key.y,
+                w: key.w,
+                h: key.h,
+                primary: key.primary.into(),
+                secondary: key.secondary.into(),
+                dual: key.dual,
+                modifier,
+                is_fn: key.action == Action::ToggleFn,
+            }
+        })
+        .collect();
+    ui.set_board_cols(board.cols);
+    ui.set_board_rows(board.rows);
+    ui.set_keys(Rc::new(slint::VecModel::from(keys)).into());
+    ui.set_current_layout(state.keymap.id.clone().into());
+    ui.set_current_layout_name(state.keymap.name.clone().into());
+    ui.set_key_font_family(key_font_family(&state.keymap.id).into());
+    ui.set_current_form_factor(state.form_factor.id.clone().into());
+    ui.set_current_form_factor_name(state.form_factor.name.clone().into());
+    ui.set_fn_active(state.fn_active);
+    state.settings.layout = state.keymap.id.clone();
+    state.settings.form_factor = state.form_factor.id.clone();
+}
+
+/// Named font family for a language's labels (keycaps, toolbar chip, menus).
+///
+/// The UI is compiled with `EmbedForSoftwareRenderer`, which embeds a bitmap
+/// copy of the default font with only the glyphs seen at compile time and no
+/// fallback. Text without a named family therefore cannot draw Thai, Hangul,
+/// Kana or Han labels. A named system family is rendered with vector fonts
+/// instead. Explicit families also pick the right Han glyph forms for Japanese
+/// vs Chinese and avoid Thonburi's dotted circles on standalone Thai marks.
+pub(super) fn key_font_family(layout_id: &str) -> &'static str {
+    #[cfg(target_os = "macos")]
+    let family = match layout_id {
+        "thai" => "Sukhumvit Set",
+        "korean" => "Apple SD Gothic Neo",
+        "japanese" => "Hiragino Sans",
+        "chinese" => "Heiti SC",
+        _ => "",
+    };
+    #[cfg(target_os = "windows")]
+    let family = match layout_id {
+        "thai" => "Leelawadee UI",
+        "korean" => "Malgun Gothic",
+        "japanese" => "Yu Gothic UI",
+        "chinese" => "Microsoft YaHei UI",
+        _ => "",
+    };
+    family
+}
+
+/// Font families for every language, in `config::LAYOUT_IDS` order.
+pub(super) fn layout_fonts() -> slint::ModelRc<slint::SharedString> {
+    let fonts: Vec<slint::SharedString> = config::LAYOUT_IDS
+        .iter()
+        .map(|id| key_font_family(id).into())
+        .collect();
+    Rc::new(slint::VecModel::from(fonts)).into()
+}
+
+pub(super) fn color(hex: &str) -> slint::Color {
+    let value = u32::from_str_radix(&hex[1..], 16).expect("validated theme color");
+    slint::Color::from_rgb_u8((value >> 16) as u8, (value >> 8) as u8, value as u8)
+}
+
+pub(super) fn apply_theme(ui: &MainWindow, theme: &config::Theme) {
+    ui.set_surface(color(&theme.background));
+    ui.set_key_color(color(&theme.key));
+    ui.set_pressed_color(color(&theme.pressed));
+    ui.set_text_color(color(&theme.text));
+    ui.set_key_radius(theme.radius);
+    ui.set_current_theme(theme.id.clone().into());
+}
+
+pub(super) fn theme_display_name(id: &str) -> &'static str {
+    match id {
+        "fluent" => "Fluent",
+        "liquid_glass" => "Liquid Glass",
+        "mechanical" => "Mechanical",
+        _ => "Neutral",
+    }
+}
+
+#[cfg(test)]
+mod font_tests {
+    use super::key_font_family;
+    use crate::config::LAYOUT_IDS;
+
+    #[test]
+    fn every_non_latin_layout_has_a_named_font() {
+        // Without a named family these labels would use the embedded bitmap
+        // font, which has no Thai/Hangul/Kana/Han glyphs.
+        for id in LAYOUT_IDS {
+            assert_eq!(key_font_family(id).is_empty(), id == "english", "{id}");
+        }
+    }
+}

@@ -195,7 +195,8 @@ existing user-only checks above. No application was launched by the agent.
 ## Structure
 
 ```text
-src/app.rs             Shared keyboard, tray, Quick Settings, and Settings coordinator
+src/app/               Shared coordinator: mod.rs wiring, state, board, actions,
+                       settings_window, quick_settings, tray_menu
 src/keyboard.rs        Physical keys, modifier latches, and paired events
 src/layout.rs          Proportional ANSI coordinate layout engine and Fn layer
 src/config.rs          Versioned JSON validation, fallback, and safe persistence

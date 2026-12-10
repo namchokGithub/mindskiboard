@@ -1,0 +1,199 @@
+//! User actions shared by the main window, Settings, Quick Settings and tray.
+
+use super::board::{apply_theme, rebuild_board};
+use super::quick_settings::sync_quick_window;
+use super::settings_window::sync_settings_window;
+use super::state::{AuxWindows, State};
+use super::tray_menu::sync_tray_menu_window;
+use crate::keyboard::InputError;
+use crate::{MainWindow, config, layout, platform};
+use std::cell::RefCell;
+
+/// Whether a dropdown selection should be applied: `requested` must be a known
+/// id and differ from the active one, so re-selecting is a no-op.
+pub(super) fn accepts_selection(known: &[&str], current: &str, requested: &str) -> bool {
+    known.contains(&requested) && current != requested
+}
+
+pub(super) fn cancel_ui(ui: &MainWindow, state: &mut State) -> Result<(), InputError> {
+    let was_fn = state.fn_active;
+    let result = state.cancel();
+    if was_fn {
+        rebuild_board(ui, state);
+    }
+    result
+}
+
+pub(super) fn log_error(context: &str, state: &State, error: &InputError) {
+    crate::log::error(&format!(
+        "{context} {error:?} clicks={} attempts={} posted={} errors={}",
+        state.clicks, state.attempts, state.posted, state.errors,
+    ));
+}
+
+pub(super) fn report(
+    ui: &MainWindow,
+    context: &str,
+    state: &State,
+    result: Result<(), InputError>,
+) {
+    let modifiers = state.keyboard.modifiers();
+    ui.set_shift_active(modifiers.shift);
+    ui.set_control_active(modifiers.control);
+    ui.set_alt_active(modifiers.alt);
+    ui.set_meta_active(modifiers.meta);
+    ui.set_fn_active(state.fn_active);
+    match result {
+        Ok(()) => ui.set_notice("".into()),
+        Err(error) => {
+            log_error(context, state, &error);
+            ui.set_notice(error.to_string().into());
+        }
+    }
+}
+
+pub(super) fn persist_settings(ui: &MainWindow, state: &mut State) {
+    if !state.collapsed
+        && let Some(geometry) = platform::geometry()
+    {
+        state.settings.geometry = geometry.for_settings();
+        state.expanded_height = state.settings.geometry.height;
+    }
+    let settings = state.settings.clone();
+    if let Some(store) = state.store.as_mut()
+        && let Err(error) = store.save(&settings)
+    {
+        crate::log::error(&format!("auto-save {error}"));
+        ui.set_notice(error.into());
+    }
+}
+
+pub(super) fn sync_if_open(aux: &RefCell<AuxWindows>, state: &State) {
+    let aux = aux.borrow();
+    if let Some(win) = aux.settings.as_ref() {
+        sync_settings_window(win, state);
+    }
+    if let Some(win) = aux.quick.as_ref() {
+        sync_quick_window(win, state);
+    }
+    if let Some(win) = aux.tray_menu.as_ref() {
+        sync_tray_menu_window(win, state);
+    }
+}
+
+pub(super) fn select_layout(
+    ui: &MainWindow,
+    settings_ui: &RefCell<AuxWindows>,
+    state: &mut State,
+    id: &str,
+) {
+    let result = cancel_ui(ui, state);
+    let failed = result.is_err();
+    report(ui, "layout", state, result);
+    if failed {
+        return;
+    }
+    let (keymap, notice) = config::load_keymap(&state.root, id);
+    state.keymap = keymap;
+    rebuild_board(ui, state);
+    persist_settings(ui, state);
+    sync_if_open(settings_ui, state);
+    if let Some(notice) = notice {
+        ui.set_notice(notice.into());
+    }
+}
+
+pub(super) fn select_form_factor(
+    ui: &MainWindow,
+    settings_ui: &RefCell<AuxWindows>,
+    state: &mut State,
+    id: &str,
+) {
+    let result = cancel_ui(ui, state);
+    let failed = result.is_err();
+    report(ui, "form-factor", state, result);
+    if failed {
+        return;
+    }
+    let (form_factor, notice) = config::load_form_factor(&state.root, id);
+    layout::reset_fn_for_form_factor(&form_factor, &mut state.fn_active);
+    state.form_factor = form_factor;
+    rebuild_board(ui, state);
+    persist_settings(ui, state);
+    sync_if_open(settings_ui, state);
+    if let Some(notice) = notice {
+        ui.set_notice(notice.into());
+    }
+}
+
+pub(super) fn select_theme(
+    ui: &MainWindow,
+    settings_ui: &RefCell<AuxWindows>,
+    state: &mut State,
+    id: &str,
+) {
+    let result = cancel_ui(ui, state);
+    let failed = result.is_err();
+    report(ui, "theme", state, result);
+    if failed {
+        return;
+    }
+    let (theme, notice) = config::load_theme(&state.root, id);
+    apply_theme(ui, &theme);
+    state.settings.theme = theme.id.clone();
+    state.theme = theme;
+    persist_settings(ui, state);
+    sync_if_open(settings_ui, state);
+    if let Some(notice) = notice {
+        ui.set_notice(notice.into());
+    }
+}
+
+pub(super) fn toggle_mute(ui: &MainWindow, settings_ui: &RefCell<AuxWindows>, state: &mut State) {
+    let result = cancel_ui(ui, state);
+    let failed = result.is_err();
+    report(ui, "mute", state, result);
+    if failed {
+        return;
+    }
+    state.settings.muted = !state.settings.muted;
+    ui.set_muted(state.settings.muted);
+    persist_settings(ui, state);
+    sync_if_open(settings_ui, state);
+}
+
+pub(super) fn toggle_always_on_top(
+    ui: &MainWindow,
+    settings_ui: &RefCell<AuxWindows>,
+    state: &mut State,
+) {
+    let result = cancel_ui(ui, state);
+    let failed = result.is_err();
+    report(ui, "always-on-top", state, result);
+    if failed {
+        return;
+    }
+    let next = !state.settings.always_on_top;
+    if let Err(error) = platform::set_always_on_top(next) {
+        ui.set_notice(error.into());
+        return;
+    }
+    state.settings.always_on_top = next;
+    ui.set_pinned(next);
+    persist_settings(ui, state);
+    sync_if_open(settings_ui, state);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::accepts_selection;
+    use crate::config::{FORM_FACTOR_IDS, LAYOUT_IDS};
+
+    #[test]
+    fn selection_ignores_unknown_and_current_ids() {
+        assert!(accepts_selection(&LAYOUT_IDS, "english", "thai"));
+        assert!(!accepts_selection(&LAYOUT_IDS, "thai", "thai"));
+        assert!(!accepts_selection(&LAYOUT_IDS, "english", "klingon"));
+        assert!(!accepts_selection(&FORM_FACTOR_IDS, "compact", ""));
+    }
+}
