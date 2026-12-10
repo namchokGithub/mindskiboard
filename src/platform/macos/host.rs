@@ -283,7 +283,7 @@ impl PanelAdapter {
         panel.setBecomesKeyOnlyIfNeeded(true);
         panel.setHidesOnDeactivate(false);
         panel.setLevel(NSFloatingWindowLevel);
-        panel.setMovableByWindowBackground(true);
+        panel.setMovableByWindowBackground(false);
         panel.setAcceptsMouseMovedEvents(true);
         if !is_main {
             panel.setTitle(&NSString::from_str("MindsKiBoard Settings"));
