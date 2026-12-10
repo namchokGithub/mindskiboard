@@ -149,7 +149,9 @@ independent of the OS input source; Ctrl/Alt/Cmd/Win shortcuts and editing keys
 is a local latch (letter case for English, Shift for Thai). Korean composes
 2-beolsik syllables inline (Backspace removes one jamo; Space ends the syllable
 and a second Space types a space); moving the caret by
-mouse inside the same field mid-syllable is not detected. Japanese and Chinese
+mouse inside the same field mid-syllable is not detected. Settings -> Languages ->
+Compatibility Mode sends physical key codes for every layout instead, for apps
+that ignore Unicode events. Japanese and Chinese
 still send physical keys: select the matching OS input source (Japanese Romaji
 or Simplified Chinese Pinyin; Windows uses the corresponding Microsoft IMEs). Japanese/Chinese layouts show the Roman keys used by their native IMEs;
 they do not inject translated text. Exact input sources and displayed labels

@@ -50,6 +50,7 @@ impl State {
         theme: config::Theme,
     ) -> Self {
         let expanded_height = settings.geometry.height.clamp(MIN_HEIGHT, MAX_HEIGHT);
+        let engine = engine::for_layout(&keymap, settings.key_code_output);
         Self {
             keyboard: Keyboard::default(),
             settings,
@@ -57,7 +58,7 @@ impl State {
             root,
             settings_path_display,
             form_factor,
-            engine: engine::for_layout(&keymap),
+            engine,
             keymap,
             caps_lock: false,
             composing_target: None,
@@ -83,8 +84,13 @@ impl State {
         self.keyboard.cancel(&mut self.input)
     }
     pub(super) fn set_keymap(&mut self, keymap: Keymap) {
-        self.engine = engine::for_layout(&keymap);
+        self.engine = engine::for_layout(&keymap, self.settings.key_code_output);
         self.keymap = keymap;
+    }
+    /// Switches compatibility mode (key codes instead of Unicode text).
+    pub(super) fn set_key_code_output(&mut self, enabled: bool) {
+        self.settings.key_code_output = enabled;
+        self.engine = engine::for_layout(&self.keymap, enabled);
     }
     /// Whether the Caps Lock key toggles the local latch instead of being sent.
     pub(super) fn local_caps_lock(&self) -> bool {

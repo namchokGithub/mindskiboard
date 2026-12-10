@@ -163,6 +163,25 @@ pub(super) fn toggle_mute(ui: &MainWindow, settings_ui: &RefCell<AuxWindows>, st
     sync_if_open(settings_ui, state);
 }
 
+pub(super) fn toggle_key_code_output(
+    ui: &MainWindow,
+    settings_ui: &RefCell<AuxWindows>,
+    state: &mut State,
+) {
+    let result = cancel_ui(ui, state);
+    let failed = result.is_err();
+    report(ui, "key-code-output", state, result);
+    if failed {
+        return;
+    }
+    let enabled = !state.settings.key_code_output;
+    state.set_key_code_output(enabled);
+    // Caps Lock ownership and labels depend on the engine.
+    rebuild_board(ui, state);
+    persist_settings(ui, state);
+    sync_if_open(settings_ui, state);
+}
+
 pub(super) fn toggle_always_on_top(
     ui: &MainWindow,
     settings_ui: &RefCell<AuxWindows>,

@@ -2,7 +2,7 @@
 
 use super::actions::{
     cancel_ui, persist_settings, report, select_form_factor, select_layout, select_theme,
-    sync_if_open, toggle_always_on_top, toggle_mute,
+    sync_if_open, toggle_always_on_top, toggle_key_code_output, toggle_mute,
 };
 use super::board::{apply_theme, color, layout_fonts, rebuild_board};
 use super::state::{AuxWindows, State};
@@ -16,7 +16,10 @@ pub(super) fn sync_settings_window(settings_win: &SettingsWindow, state: &State)
     settings_win.set_current_layout(state.keymap.id.clone().into());
     settings_win.set_current_form_factor(state.form_factor.id.clone().into());
     settings_win.set_current_theme(state.theme.id.clone().into());
-    settings_win.set_input_source_hint(platform::input_source_hint(&state.keymap).into());
+    settings_win.set_input_source_hint(
+        platform::input_source_hint(&state.keymap, state.settings.key_code_output).into(),
+    );
+    settings_win.set_key_code_output(state.settings.key_code_output);
     settings_win.set_settings_path(state.settings_path_display.clone().into());
     settings_win.set_os_name(platform::OS_NAME.into());
     settings_win.set_app_version(env!("CARGO_PKG_VERSION").into());
@@ -188,6 +191,18 @@ pub(super) fn create_settings_window(
             timer.stop();
             if let Some(ui) = main_weak.upgrade() {
                 toggle_always_on_top(&ui, &settings_ui, &mut state.borrow_mut());
+            }
+        }
+    });
+    win.on_toggle_key_code_output({
+        let main_weak = main_weak.clone();
+        let settings_ui = settings_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move || {
+            timer.stop();
+            if let Some(ui) = main_weak.upgrade() {
+                toggle_key_code_output(&ui, &settings_ui, &mut state.borrow_mut());
             }
         }
     });

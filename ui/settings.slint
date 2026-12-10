@@ -107,6 +107,7 @@ export component SettingsWindow inherits Window {
     in-out property <float> opacity-value: 1.0;
     in-out property <float> volume-value: 0.5;
     in property <bool> muted: false;
+    in property <bool> key-code-output: false;
     in property <bool> pinned: true;
     in property <color> surface: #20242b;
     in property <color> key-color: #394351;
@@ -121,6 +122,7 @@ export component SettingsWindow inherits Window {
     callback volume-changed(float);
     callback volume-committed(float);
     callback toggle-mute;
+    callback toggle-key-code-output;
     callback toggle-always-on-top;
     callback resize-requested(float);
     callback reset-geometry-requested;
@@ -329,7 +331,7 @@ export component SettingsWindow inherits Window {
                     spacing: 12px;
                     Text { text: "Languages"; color: root.text-color; font-size: 18px; font-weight: 600; }
                     Text {
-                        text: "Select the key label map. Physical ANSI key events pass through your active OS input source / IME.";
+                        text: "English, Thai and Korean are typed by MindsKiBoard as Unicode text. Japanese and Chinese, and Compatibility mode, send physical key codes through your active OS input source / IME.";
                         color: root.text-color; opacity: 0.78; font-size: 12px; wrap: word-wrap;
                     }
                     HorizontalLayout {
@@ -354,12 +356,26 @@ export component SettingsWindow inherits Window {
                         VerticalLayout {
                             padding: 10px;
                             spacing: 4px;
-                            Text { text: "Recommended OS Input Source"; color: root.text-color; font-size: 12px; font-weight: 600; }
+                            Text { text: "OS Input Source"; color: root.text-color; font-size: 12px; font-weight: 600; }
                             Text {
                                 text: root.os-name + ": " + root.input-source-hint;
                                 color: root.text-color; opacity: 0.85; font-size: 12px;
                             }
                         }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        OptionButton {
+                            label: root.key-code-output ? "Compatibility Mode On (Click for Unicode)" : "Compatibility Mode Off (Click for Key Codes)";
+                            selected: root.key-code-output;
+                            key-color: root.key-color; accent-color: root.pressed-color; text-color: root.text-color;
+                            clicked => { root.toggle-key-code-output(); }
+                        }
+                    }
+                    Text {
+                        text: "Turn on only for apps that ignore MindsKiBoard's typing. Then select the matching OS input source.";
+                        color: root.text-color; opacity: 0.78; font-size: 12px; wrap: word-wrap;
                     }
                 }
 

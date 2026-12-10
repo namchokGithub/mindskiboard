@@ -462,12 +462,31 @@ function keys) keeps the existing paired physical key events.
       on target/focus change and on any cancel. Space while composing only
       ends the syllable; a second Space types a space (user decision). Caret moves by mouse within
       the same field are not detected. Also: Thai Caps Lock now acts as Shift
-      (user decision). macOS compile-checked; runtime pending.
+      (user decision). macOS runtime passed (user-reported 2026-12-10);
+      Windows compile and runtime pending.
 - [ ] **E3 — Compatibility fallback and docs.** Settings option to send key
       codes instead of Unicode (current behavior) for apps that ignore Unicode
       events; update README/REQUIREMENTS; record Japanese/Chinese candidate
       engine research (lazy-loaded engine, optional dictionary packs,
       algorithmic before ML, no dictionaries at startup).
+      Implemented 2026-12-10: persisted `key_code_output` setting (default off;
+      older settings files load unchanged) toggled in Settings -> Languages;
+      when on, every layout uses the passthrough engine and the OS input source.
+      macOS compile-checked; runtime pending.
+
+#### Japanese / Chinese candidate engines (research notes, After MVP)
+
+- Shape: `InputEngine` implementations created only when the layout is
+  selected; a candidate bar in MindsKiBoard above the board; commit the
+  chosen candidate as Unicode text like the Hangul engine.
+- Japanese: romaji -> kana is algorithmic (no dictionary). Kana -> kanji needs
+  a dictionary shipped as an optional language pack. Candidates to evaluate:
+  Mozc (Google) and SKK dictionaries.
+- Chinese: pinyin -> hanzi needs a dictionary and frequency data in an
+  optional pack. Candidates to evaluate: librime (Rime) and its data,
+  libpinyin.
+- Licenses, data size, memory and startup cost of each candidate are not yet
+  verified and must be reviewed before any dependency or data is added.
 
 Risks: some apps ignore Unicode events (games/raw input, remote desktop, some
 legacy Win32); an active OS IME may intercept events; inline Hangul replacement

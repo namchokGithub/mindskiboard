@@ -171,6 +171,10 @@ pub struct Settings {
     pub muted: bool,
     #[serde(default = "default_true")]
     pub always_on_top: bool,
+    /// Compatibility mode: send physical key codes through the OS input
+    /// source instead of Unicode text, for apps that ignore Unicode events.
+    #[serde(default)]
+    pub key_code_output: bool,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -184,6 +188,7 @@ impl Default for Settings {
             volume: 0.5,
             muted: false,
             always_on_top: true,
+            key_code_output: false,
         }
     }
 }

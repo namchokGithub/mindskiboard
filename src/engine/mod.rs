@@ -45,18 +45,21 @@ pub trait InputEngine {
 }
 
 /// Creates the engine for `keymap`. Layouts without an engine yet (Japanese,
-/// Chinese) pass physical keys through to the OS input source and IME.
-pub fn for_layout(keymap: &Keymap) -> Box<dyn InputEngine> {
+/// Chinese) and compatibility mode (`key_code_output`) pass physical keys
+/// through to the OS input source and IME.
+pub fn for_layout(keymap: &Keymap, key_code_output: bool) -> Box<dyn InputEngine> {
+    if uses_os_input_source(&keymap.id, key_code_output) {
+        return Box::new(Passthrough);
+    }
     match keymap.id.as_str() {
         "korean" => Box::new(Hangul::new(keymap)),
-        id if uses_os_input_source(id) => Box::new(Passthrough),
         _ => Box::new(Direct::new(keymap)),
     }
 }
 
-/// Whether a layout still relies on the matching OS input source or IME.
-pub fn uses_os_input_source(layout_id: &str) -> bool {
-    !matches!(layout_id, "english" | "thai" | "korean")
+/// Whether typing relies on the matching OS input source or IME.
+pub fn uses_os_input_source(layout_id: &str, key_code_output: bool) -> bool {
+    key_code_output || !matches!(layout_id, "english" | "thai" | "korean")
 }
 
 struct Passthrough;
@@ -64,5 +67,20 @@ struct Passthrough;
 impl InputEngine for Passthrough {
     fn press(&mut self, key: Key, _modifiers: EngineModifiers) -> Vec<Output> {
         vec![Output::Key(key)]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::uses_os_input_source;
+
+    #[test]
+    fn compatibility_mode_routes_every_layout_through_the_os() {
+        for id in ["english", "thai", "korean"] {
+            assert!(!uses_os_input_source(id, false), "{id}");
+            assert!(uses_os_input_source(id, true), "{id}");
+        }
+        assert!(uses_os_input_source("japanese", false));
+        assert!(uses_os_input_source("chinese", false));
     }
 }

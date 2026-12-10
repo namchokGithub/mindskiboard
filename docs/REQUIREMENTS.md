@@ -7,7 +7,9 @@ native OS input/window APIs, and JSON configuration. Initialization delivered
 documentation and a minimal placeholder window. macOS now has native input and
 a P2 keyboard/configuration implementation; runtime acceptance is tracked in
 PLAN.md. Requirements below describe target behavior, not blanket verification. Linux, mobile, WebView/Electron, cloud accounts,
-telemetry, custom IME engines, and a full application are outside initial scope.
+telemetry, and a full application are outside initial scope. User decision
+(2026-12-10): MindsKiBoard includes its own input engines (Independent Input
+Engine, PLAN phase 3b) so typing does not depend on the OS input source.
 
 ## Functional requirements
 
@@ -16,7 +18,7 @@ telemetry, custom IME engines, and a full application are outside initial scope.
 | F1 | Floating, always-on-top, non-activating keyboard | Clicking, dragging, resizing, and holding keys preserve the target application's focus; repeated hide/show and monitor changes do not break it. Settings may use a separately activating window. |
 | F2 | Native keyboard input | Letters, modifiers, shortcuts, navigation, repeats, and key-up reach the focused target; cancellation/shutdown releases held modifiers. Report permission/privilege failures without silently redirecting input. |
 | F3 | English, Thai, Korean, Japanese, Chinese | Validate each layout on both OSes; native IME composition, candidate selection, commit, cancel, and backspace work in representative native and browser editors. Specify tested input sources, including Chinese variants, rather than claiming every IME. |
-| F4 | Native IME integration | Send key events through the target's OS input source; preserve focus and composition. Unicode/text injection is a separate operation and is not evidence of working IME composition. |
+| F4 | Input engines and OS IME integration | English, Thai and Korean are typed as Unicode text by MindsKiBoard engines (Korean composed inline), independent of the OS input source; shortcuts and editing keys stay physical key events. Japanese/Chinese and Compatibility mode send key events through the target's OS input source and IME; preserve focus and composition. Engine output is verified per app; it is not evidence of OS IME composition. |
 | F5 | JSON settings, layouts, themes | Versioned files with validated types, ranges, key actions, and identifiers; invalid or unsupported files give a useful error and safe defaults without overwriting the original. No executable content. |
 | F6 | Fluent, Liquid Glass, Mechanical Keyboard themes | Common key/action model with selectable visual tokens; readable contrast and clear pressed/modifier states. Glass-like styling may use an inexpensive visual approximation; native blur requires separate feasibility measurement. |
 | F7 | Jamozy keyboard sounds | Confirm asset source/license before import; reuse verified assets, mute and volume work, and audio does not block input or keep idle work running. |
