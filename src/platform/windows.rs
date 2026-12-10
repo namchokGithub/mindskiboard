@@ -26,19 +26,23 @@ use windows_sys::Win32::UI::Shell::{
     RemoveWindowSubclass, SetWindowSubclass, Shell_NotifyIconW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GUITHREADINFO, GWL_EXSTYLE, GetClientRect, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo,
-    GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, HTBOTTOM, HTBOTTOMLEFT,
-    HTBOTTOMRIGHT, HTCAPTION, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_NOTOPMOST,
-    HWND_TOP, HWND_TOPMOST, IDI_APPLICATION, LWA_ALPHA, LoadIconW, MA_NOACTIVATE, MINMAXINFO,
+    CreateIconFromResourceEx, DestroyIcon, GUITHREADINFO, GWL_EXSTYLE, GetClientRect, GetCursorPos,
+    GetForegroundWindow, GetGUIThreadInfo, GetWindowLongPtrW, GetWindowRect,
+    GetWindowThreadProcessId, HICON, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCAPTION, HTLEFT,
+    HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST, ICON_BIG,
+    ICON_SMALL, IDI_APPLICATION, LR_DEFAULTCOLOR, LWA_ALPHA, LoadIconW, MA_NOACTIVATE, MINMAXINFO,
     STYLESTRUCT, SW_HIDE, SW_SHOWNOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SWP_NOZORDER, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos,
-    ShowWindow, WM_APP, WM_CONTEXTMENU, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_GETMINMAXINFO,
-    WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_NCDESTROY, WM_NCHITTEST, WM_RBUTTONUP, WM_STYLECHANGING,
-    WM_WINDOWPOSCHANGED, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    SWP_NOSIZE, SWP_NOZORDER, SendMessageW, SetLayeredWindowAttributes, SetWindowLongPtrW,
+    SetWindowPos, ShowWindow, WM_APP, WM_CONTEXTMENU, WM_DISPLAYCHANGE, WM_DPICHANGED,
+    WM_GETMINMAXINFO, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_NCDESTROY, WM_NCHITTEST, WM_RBUTTONUP,
+    WM_SETICON, WM_STYLECHANGING, WM_WINDOWPOSCHANGED, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW,
 };
 
 const WM_TRAY: u32 = WM_APP + 1;
 const TRAY_ID: u32 = 1;
+const TRAY_ICON_PNG: &[u8] = include_bytes!("../logo-64x64.png");
+const APP_ICON_PNG: &[u8] = include_bytes!("../logo-128x128.png");
 
 type TrayCallback = Box<dyn Fn(TrayAction)>;
 
@@ -50,7 +54,64 @@ thread_local! {
     static APPLYING: Cell<bool> = const { Cell::new(false) };
     static COLLAPSED: Cell<bool> = const { Cell::new(false) };
     static TRAY_INSTALLED: Cell<bool> = const { Cell::new(false) };
+    static TRAY_ICON: Cell<HICON> = const { Cell::new(std::ptr::null_mut()) };
+    static APP_ICON_BIG: Cell<HICON> = const { Cell::new(std::ptr::null_mut()) };
     static TRAY_CALLBACK: RefCell<Option<TrayCallback>> = RefCell::new(None);
+}
+
+fn ensure_app_icons() -> (HICON, HICON) {
+    let small = TRAY_ICON.get();
+    let small = if !small.is_null() {
+        small
+    } else {
+        // SAFETY: valid static PNG bytes; 0x0003_0000 is the documented Win32 icon format version.
+        let created = unsafe {
+            CreateIconFromResourceEx(
+                TRAY_ICON_PNG.as_ptr(),
+                TRAY_ICON_PNG.len() as u32,
+                1,
+                0x0003_0000,
+                32,
+                32,
+                LR_DEFAULTCOLOR,
+            )
+        };
+        TRAY_ICON.set(created);
+        created
+    };
+    let big = APP_ICON_BIG.get();
+    let big = if !big.is_null() {
+        big
+    } else {
+        // SAFETY: valid static PNG bytes; 0x0003_0000 is the documented Win32 icon format version.
+        let created = unsafe {
+            CreateIconFromResourceEx(
+                APP_ICON_PNG.as_ptr(),
+                APP_ICON_PNG.len() as u32,
+                1,
+                0x0003_0000,
+                64,
+                64,
+                LR_DEFAULTCOLOR,
+            )
+        };
+        APP_ICON_BIG.set(created);
+        created
+    };
+    (small, big)
+}
+
+fn apply_window_icons(hwnd: HWND) {
+    let (small, big) = ensure_app_icons();
+    // SAFETY: live HWND on UI thread; HICONs are owned for the app lifetime.
+    unsafe {
+        if !small.is_null() {
+            SendMessageW(hwnd, WM_SETICON, ICON_SMALL as WPARAM, small as LPARAM);
+        }
+        if !big.is_null() {
+            SendMessageW(hwnd, WM_SETICON, ICON_BIG as WPARAM, big as LPARAM);
+        }
+    }
 }
 
 pub fn initialize() -> Result<(), Box<dyn std::error::Error>> {
@@ -267,6 +328,7 @@ fn configure_settings_native(window: &winit::window::Window) -> Result<(), Strin
             return Err(last_error("Cannot install settings window handler"));
         }
     }
+    apply_window_icons(hwnd);
     window.set_resizable(false);
     window.focus_window();
     Ok(())
@@ -342,14 +404,21 @@ fn add_tray_icon(hwnd: HWND) -> Result<(), String> {
     if TRAY_INSTALLED.get() {
         return Ok(());
     }
+    apply_window_icons(hwnd);
+    let (small_icon, _) = ensure_app_icons();
+    let hicon = if !small_icon.is_null() {
+        small_icon
+    } else {
+        // SAFETY: loading the standard application icon with null HINSTANCE is valid.
+        unsafe { LoadIconW(std::ptr::null_mut(), IDI_APPLICATION) }
+    };
     let mut nid = NOTIFYICONDATAW {
         cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
         hWnd: hwnd,
         uID: TRAY_ID,
         uFlags: NIF_MESSAGE | NIF_ICON | NIF_TIP,
         uCallbackMessage: WM_TRAY,
-        // SAFETY: loading the standard application icon with null HINSTANCE is valid.
-        hIcon: unsafe { LoadIconW(std::ptr::null_mut(), IDI_APPLICATION) },
+        hIcon: hicon,
         ..Default::default()
     };
     for (slot, unit) in nid.szTip.iter_mut().zip("MindsKiBoard".encode_utf16()) {
@@ -373,9 +442,17 @@ fn remove_tray_icon(hwnd: HWND) {
         uID: TRAY_ID,
         ..Default::default()
     };
-    // SAFETY: removing our own tray icon on the owning UI thread.
+    // SAFETY: removing our own tray icon and destroying owned HICONs on the UI thread.
     unsafe {
         Shell_NotifyIconW(NIM_DELETE, &nid);
+        let small = TRAY_ICON.replace(std::ptr::null_mut());
+        if !small.is_null() {
+            DestroyIcon(small);
+        }
+        let big = APP_ICON_BIG.replace(std::ptr::null_mut());
+        if !big.is_null() {
+            DestroyIcon(big);
+        }
     }
 }
 

@@ -9,12 +9,12 @@ use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy,
     NSApplicationDidChangeScreenParametersNotification, NSAutoresizingMaskOptions,
     NSBackingStoreType, NSBitmapImageRep, NSCompositingOperation, NSDeviceRGBColorSpace, NSEvent,
-    NSEventMask, NSFloatingWindowLevel, NSNormalWindowLevel, NSPanel, NSScreen, NSStatusBar,
-    NSStatusItem, NSVariableStatusItemLength, NSView, NSWindowStyleMask,
+    NSEventMask, NSFloatingWindowLevel, NSImage, NSNormalWindowLevel, NSPanel, NSScreen,
+    NSStatusBar, NSStatusItem, NSVariableStatusItemLength, NSView, NSWindowStyleMask,
 };
 use objc2_foundation::{
-    MainThreadMarker, NSDate, NSDefaultRunLoopMode, NSNotification, NSNotificationCenter, NSObject,
-    NSObjectProtocol, NSPoint, NSRect, NSSize, NSString,
+    MainThreadMarker, NSData, NSDate, NSDefaultRunLoopMode, NSNotification, NSNotificationCenter,
+    NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString,
 };
 use slint::platform::software_renderer::{RepaintBufferType, SoftwareRenderer};
 use slint::platform::{Platform, PointerEventButton, Renderer, WindowAdapter, WindowEvent};
@@ -202,6 +202,18 @@ pub fn set_visible(visible: bool) {
     });
 }
 
+const TRAY_ICON_PNG: &[u8] = include_bytes!("../../logo-64x64.png");
+const APP_ICON_PNG: &[u8] = include_bytes!("../../logo-128x128.png");
+
+fn image_from_png(bytes: &[u8], point_size: Option<f64>) -> Option<Retained<NSImage>> {
+    let data = NSData::with_bytes(bytes);
+    let image = NSImage::initWithData(NSImage::alloc(), &data)?;
+    if let Some(side) = point_size {
+        image.setSize(NSSize::new(side, side));
+    }
+    Some(image)
+}
+
 pub fn install_tray(on_action: impl Fn(TrayAction) + 'static) -> Result<(), String> {
     let mtm = MainThreadMarker::new().ok_or("AppKit menu bar must run on the main thread")?;
     TRAY_CALLBACK.with_borrow_mut(|slot| *slot = Some(Box::new(on_action)));
@@ -213,7 +225,12 @@ pub fn install_tray(on_action: impl Fn(TrayAction) + 'static) -> Result<(), Stri
         let item = bar.statusItemWithLength(NSVariableStatusItemLength);
         let target = TrayTarget::new(mtm);
         if let Some(button) = item.button(mtm) {
-            button.setTitle(&NSString::from_str("⌨"));
+            if let Some(icon) = image_from_png(TRAY_ICON_PNG, Some(18.0)) {
+                button.setImage(Some(&icon));
+                button.setTitle(&NSString::from_str(""));
+            } else {
+                button.setTitle(&NSString::from_str("⌨"));
+            }
             // SAFETY: target is a live main-thread TrayTarget with matching selector.
             unsafe {
                 button.setTarget(Some(&target));
@@ -246,6 +263,10 @@ pub fn initialize() -> Result<(), Box<dyn std::error::Error>> {
         return Err(format!("cannot select accessory activation policy (current: {:?}); launch from a macOS GUI login session", app.activationPolicy()).into());
     }
     // Never activate the app or make the panel key on launch/show.
+    if let Some(icon) = image_from_png(APP_ICON_PNG, None) {
+        // SAFETY: valid retained NSImage on the main thread.
+        unsafe { app.setApplicationIconImage(Some(&icon)) };
+    }
     app.finishLaunching();
     QUIT.set(false);
     slint::platform::set_platform(Box::new(Host {
