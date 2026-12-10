@@ -160,14 +160,15 @@ export component SettingsWindow inherits Window {
                     HorizontalLayout {
                         spacing: 7px;
                         Rectangle {
-                            width: 15px;
+                            width: 16px;
                             height: 28px;
-                            VectorIcon {
+                            Image {
                                 x: 0px;
                                 y: (parent.height - self.height) / 2;
-                                name: "gear";
-                                icon-color: root.text-color;
-                                icon-size: 16px;
+                                width: 16px;
+                                height: 16px;
+                                source: @image-url("../src/logo-64x64.png");
+                                image-fit: contain;
                             }
                         }
                         Text {

@@ -1,5 +1,4 @@
 import { ChromeButton, KeyCap, ToolbarChip } from "keyboard.slint";
-import { VectorIcon } from "icons.slint";
 export { SettingsWindow } from "settings.slint";
 export { QuickSettingsWindow } from "quick_settings.slint";
 export { TrayMenuWindow } from "tray_menu.slint";
@@ -94,12 +93,13 @@ export component MainWindow inherits Window {
                     Rectangle {
                         width: 16px;
                         height: 28px;
-                        VectorIcon {
+                        Image {
                             x: 0px;
                             y: (parent.height - self.height) / 2;
-                            name: "keyboard";
-                            icon-color: root.text-color;
-                            icon-size: 16px;
+                            width: 16px;
+                            height: 16px;
+                            source: @image-url("../src/logo-64x64.png");
+                            image-fit: contain;
                         }
                     }
                     Text {
