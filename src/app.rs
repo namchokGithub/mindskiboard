@@ -1060,9 +1060,20 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         let reset_geometry = reset_geometry_action.clone();
         let quit = quit_action.clone();
         move |action| match action {
+            platform::TrayAction::Show => set_visibility(true),
+            platform::TrayAction::Hide => set_visibility(false),
             platform::TrayAction::ToggleVisibility => {
-                let currently_visible = state.borrow().visible;
-                set_visibility(!currently_visible);
+                let (currently_visible, always_on_top) = {
+                    let s = state.borrow();
+                    (s.visible, s.settings.always_on_top)
+                };
+                // When hidden or unpinned (potentially behind another window),
+                // bring the keyboard to the front; hide only when visible & pinned.
+                if !currently_visible || !always_on_top {
+                    set_visibility(true);
+                } else {
+                    set_visibility(false);
+                }
             }
             platform::TrayAction::OpenSettings => open_settings(),
             platform::TrayAction::ResetGeometry => reset_geometry(),

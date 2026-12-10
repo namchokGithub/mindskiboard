@@ -117,7 +117,7 @@ pub fn set_visible(visible: bool) {
     PANEL.with_borrow(|weak| {
         if let Some(adapter) = weak.upgrade() {
             if visible {
-                adapter.panel.orderFrontRegardless();
+                adapter.bring_to_front();
             } else {
                 adapter.panel.orderOut(None);
             }
@@ -155,7 +155,8 @@ pub fn install_tray(on_action: impl Fn(TrayAction) + 'static) -> Result<(), Stri
             menu.addItem(&menu_item);
         };
 
-        add_item("Show / Hide Keyboard", sel!(toggleVisibility:));
+        add_item("Show Keyboard", sel!(showKeyboard:));
+        add_item("Hide Keyboard", sel!(hideKeyboard:));
         add_item("Settings...", sel!(openSettings:));
         add_item("Reset Position", sel!(resetGeometry:));
         menu.addItem(&NSMenuItem::separatorItem(mtm));
@@ -460,6 +461,18 @@ impl PanelAdapter {
         };
         self.window.dispatch_event(event);
     }
+    fn bring_to_front(&self) {
+        if self.panel.level() == NSNormalWindowLevel {
+            // Temporarily bump to floating level so WindowServer promotes an
+            // unpinned NonactivatingPanel above the active app without stealing
+            // focus, then restore normal level so other apps can cover it again.
+            self.panel.setLevel(NSFloatingWindowLevel);
+            self.panel.orderFrontRegardless();
+            self.panel.setLevel(NSNormalWindowLevel);
+        } else {
+            self.panel.orderFrontRegardless();
+        }
+    }
 }
 
 impl WindowAdapter for PanelAdapter {
@@ -478,7 +491,7 @@ impl WindowAdapter for PanelAdapter {
     fn set_visible(&self, visible: bool) -> Result<(), PlatformError> {
         if visible {
             self.set_geometry(self.geometry());
-            self.panel.orderFrontRegardless();
+            self.bring_to_front();
         } else {
             self.panel.orderOut(None);
         }
@@ -515,7 +528,7 @@ define_class!(
         #[unsafe(method(mouseDown:))]
         fn mouse_down(&self, event: &NSEvent) {
             if let Some(adapter) = self.ivars().upgrade() {
-                adapter.panel.orderFrontRegardless();
+                adapter.bring_to_front();
                 let point = self.convertPoint_fromView(event.locationInWindow(), None);
                 let width = self.bounds().size.width;
                 let right_reserved = if adapter.is_main { 104.0 } else { 44.0 };
@@ -626,9 +639,13 @@ define_class!(
     #[thread_kind = MainThreadOnly]
     struct TrayTarget;
     impl TrayTarget {
-        #[unsafe(method(toggleVisibility:))]
-        fn toggle_visibility(&self, _sender: Option<&NSObject>) {
-            dispatch_tray_action(TrayAction::ToggleVisibility);
+        #[unsafe(method(showKeyboard:))]
+        fn show_keyboard(&self, _sender: Option<&NSObject>) {
+            dispatch_tray_action(TrayAction::Show);
+        }
+        #[unsafe(method(hideKeyboard:))]
+        fn hide_keyboard(&self, _sender: Option<&NSObject>) {
+            dispatch_tray_action(TrayAction::Hide);
         }
         #[unsafe(method(openSettings:))]
         fn open_settings(&self, _sender: Option<&NSObject>) {

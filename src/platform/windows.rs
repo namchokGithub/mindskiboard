@@ -29,11 +29,11 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, DestroyMenu, GUITHREADINFO, GWL_EXSTYLE, GetClientRect,
     GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetWindowLongPtrW, GetWindowRect,
     GetWindowThreadProcessId, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCAPTION, HTLEFT, HTRIGHT,
-    HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_NOTOPMOST, HWND_TOPMOST, IDI_APPLICATION, LWA_ALPHA,
-    LoadIconW, MA_NOACTIVATE, MF_SEPARATOR, MF_STRING, MINMAXINFO, PostMessageW, STYLESTRUCT,
-    SW_HIDE, SW_SHOWNOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_NOZORDER, SetForegroundWindow, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos,
-    ShowWindow, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, WM_APP,
+    HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST, IDI_APPLICATION,
+    LWA_ALPHA, LoadIconW, MA_NOACTIVATE, MF_SEPARATOR, MF_STRING, MINMAXINFO, PostMessageW,
+    STYLESTRUCT, SW_HIDE, SW_SHOWNOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetLayeredWindowAttributes, SetWindowLongPtrW,
+    SetWindowPos, ShowWindow, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, WM_APP,
     WM_CONTEXTMENU, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_GETMINMAXINFO, WM_LBUTTONUP,
     WM_MOUSEACTIVATE, WM_NCDESTROY, WM_NCHITTEST, WM_NULL, WM_RBUTTONUP, WM_STYLECHANGING,
     WM_WINDOWPOSCHANGED, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
@@ -41,10 +41,11 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 const WM_TRAY: u32 = WM_APP + 1;
 const TRAY_ID: u32 = 1;
-const CMD_TOGGLE: usize = 1;
-const CMD_SETTINGS: usize = 2;
-const CMD_RESET: usize = 3;
-const CMD_QUIT: usize = 4;
+const CMD_SHOW: usize = 1;
+const CMD_HIDE: usize = 2;
+const CMD_SETTINGS: usize = 3;
+const CMD_RESET: usize = 4;
+const CMD_QUIT: usize = 5;
 
 type TrayCallback = Box<dyn Fn(TrayAction)>;
 
@@ -263,11 +264,13 @@ fn show_tray_menu(hwnd: HWND) {
         if menu.is_null() {
             return;
         }
-        let toggle = wide_null("Show / Hide Keyboard");
+        let show = wide_null("Show Keyboard");
+        let hide = wide_null("Hide Keyboard");
         let settings = wide_null("Settings...");
         let reset = wide_null("Reset Position");
         let quit = wide_null("Quit MindsKiBoard");
-        AppendMenuW(menu, MF_STRING, CMD_TOGGLE, toggle.as_ptr());
+        AppendMenuW(menu, MF_STRING, CMD_SHOW, show.as_ptr());
+        AppendMenuW(menu, MF_STRING, CMD_HIDE, hide.as_ptr());
         AppendMenuW(menu, MF_STRING, CMD_SETTINGS, settings.as_ptr());
         AppendMenuW(menu, MF_STRING, CMD_RESET, reset.as_ptr());
         AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
@@ -289,7 +292,8 @@ fn show_tray_menu(hwnd: HWND) {
         DestroyMenu(menu);
 
         let action = match cmd as usize {
-            CMD_TOGGLE => Some(TrayAction::ToggleVisibility),
+            CMD_SHOW => Some(TrayAction::Show),
+            CMD_HIDE => Some(TrayAction::Hide),
             CMD_SETTINGS => Some(TrayAction::OpenSettings),
             CMD_RESET => Some(TrayAction::ResetGeometry),
             CMD_QUIT => Some(TrayAction::Quit),
@@ -567,6 +571,17 @@ unsafe extern "system" fn nonactivating_window(
     // pointers are used only with their documented message and exact C layout.
     unsafe {
         if message == WM_MOUSEACTIVATE {
+            if !SETTINGS.with_borrow(|settings| settings.always_on_top) {
+                let _ = SetWindowPos(
+                    hwnd,
+                    HWND_TOP,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                );
+            }
             return MA_NOACTIVATE as LRESULT;
         }
         if message == WM_NCHITTEST {

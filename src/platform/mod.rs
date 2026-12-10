@@ -1,5 +1,8 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayAction {
+    Show,
+    Hide,
+    #[allow(dead_code)] // Constructed by Windows tray left-click.
     ToggleVisibility,
     OpenSettings,
     ResetGeometry,
