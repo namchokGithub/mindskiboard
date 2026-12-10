@@ -202,7 +202,7 @@ src/config.rs          Versioned JSON validation, fallback, and safe persistence
 src/log.rs             Privacy-safe PoC error logging
 src/platform/          Target-specific native input, window, and tray/menu bar backends
 ui/main.slint          Compact frameless main window and Quick Settings popover
-ui/keyboard.slint      Theme-aware KeyCap, ChromeButton, and ToolbarChip components
+ui/keyboard.slint      Theme-aware KeyCap, ChromeButton, ToolbarChip, and DropdownMenu components
 ui/settings.slint      Separate 8-section Settings window
 ui/icons.slint         Vector icons
 assets/form_factors/   Embedded compact, extended, and full ANSI geometry definitions

@@ -206,3 +206,74 @@ export component ToolbarChip inherits Rectangle {
         clicked => { root.clicked(); }
     }
 }
+
+export struct MenuItem {
+    id: string,
+    label: string,
+}
+
+// In-window dropdown list shared by macOS and Windows; drawn above the keyboard.
+export component DropdownMenu inherits Rectangle {
+    in property <[MenuItem]> items;
+    in property <string> current-id;
+    in property <string> accessible-name;
+    in property <color> surface: #20242b;
+    in property <color> outline-color: #394351;
+    in property <color> text-color: #f1f3f5;
+    in property <color> hover-color: #394351;
+    in property <color> selected-color: #5277b0;
+    callback selected(string);
+
+    property <length> row-height: 30px;
+    height: self.items.length * self.row-height + 8px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: root.outline-color;
+    background: root.surface;
+    drop-shadow-blur: 12px;
+    drop-shadow-color: #00000060;
+    accessible-role: list;
+    accessible-label: root.accessible-name;
+
+    for item[index] in root.items : Rectangle {
+        x: 4px;
+        y: 4px + index * root.row-height;
+        width: parent.width - 8px;
+        height: root.row-height;
+        border-radius: 6px;
+        background: row-touch.has-hover ? root.hover-color : transparent;
+        accessible-role: list-item;
+        accessible-label: item.label;
+        accessible-item-selected: item.id == root.current-id;
+        accessible-action-default => { root.selected(item.id); }
+
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 8px;
+            Text {
+                text: item.label;
+                color: root.text-color;
+                font-size: 12px;
+                font-weight: item.id == root.current-id ? 600 : 400;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if item.id == root.current-id : Rectangle {
+                width: 16px;
+                VectorIcon {
+                    x: 0px;
+                    y: (parent.height - self.height) / 2;
+                    name: "check";
+                    icon-color: root.selected-color;
+                    icon-size: 16px;
+                }
+            }
+        }
+
+        row-touch := TouchArea {
+            clicked => { root.selected(item.id); }
+        }
+    }
+}

@@ -206,8 +206,10 @@ fn rebuild_board(ui: &MainWindow, state: &mut State) {
     ui.set_board_cols(board.cols);
     ui.set_board_rows(board.rows);
     ui.set_keys(Rc::new(slint::VecModel::from(keys)).into());
+    ui.set_current_layout(state.keymap.id.clone().into());
     ui.set_current_layout_name(state.keymap.name.clone().into());
     ui.set_key_font_family(key_font_family(&state.keymap.id).into());
+    ui.set_current_form_factor(state.form_factor.id.clone().into());
     ui.set_current_form_factor_name(state.form_factor.name.clone().into());
     ui.set_fn_active(state.fn_active);
     state.settings.layout = state.keymap.id.clone();
@@ -333,11 +335,6 @@ fn sync_if_open(aux: &RefCell<AuxWindows>, state: &State) {
     if let Some(win) = aux.tray_menu.as_ref() {
         sync_tray_menu_window(win, state);
     }
-}
-
-fn next_id<'a>(ids: &[&'a str], current: &str) -> &'a str {
-    let index = ids.iter().position(|id| *id == current).unwrap_or(0);
-    ids[(index + 1) % ids.len()]
 }
 
 fn select_layout(ui: &MainWindow, settings_ui: &RefCell<AuxWindows>, state: &mut State, id: &str) {
@@ -1143,34 +1140,39 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             state.borrow_mut().repeat = None;
         }
     });
-    ui.on_cycle_layout({
+    ui.on_layout_selected({
         let weak = ui.as_weak();
         let settings_ui = settings_ui.clone();
         let state = state.clone();
         let timer = repeat.clone();
-        move || {
+        move |id| {
             timer.stop();
             let Some(ui) = weak.upgrade() else {
                 return;
             };
             let mut state = state.borrow_mut();
-            let next = next_id(&config::LAYOUT_IDS, &state.keymap.id);
-            select_layout(&ui, &settings_ui, &mut state, next);
+            // Ignore unknown ids and re-selecting the active layout.
+            if config::LAYOUT_IDS.contains(&id.as_str()) && state.keymap.id != id.as_str() {
+                select_layout(&ui, &settings_ui, &mut state, id.as_str());
+            }
         }
     });
-    ui.on_cycle_form_factor({
+    ui.on_form_factor_selected({
         let weak = ui.as_weak();
         let settings_ui = settings_ui.clone();
         let state = state.clone();
         let timer = repeat.clone();
-        move || {
+        move |id| {
             timer.stop();
             let Some(ui) = weak.upgrade() else {
                 return;
             };
             let mut state = state.borrow_mut();
-            let next = next_id(&config::FORM_FACTOR_IDS, &state.form_factor.id);
-            select_form_factor(&ui, &settings_ui, &mut state, next);
+            // Ignore unknown ids and re-selecting the active form factor.
+            if config::FORM_FACTOR_IDS.contains(&id.as_str()) && state.form_factor.id != id.as_str()
+            {
+                select_form_factor(&ui, &settings_ui, &mut state, id.as_str());
+            }
         }
     });
     ui.on_toggle_theme({

@@ -364,8 +364,8 @@ Files: `assets/themes/*.json`, `ui/{main,keyboard,settings,icons}.slint`,
       Window) and Stage 3 (Settings Window).
 - [x] Redesign Stage 2 (Production Compact Main Window): replaced prototype
       chrome with a 28px minimal title bar (drag handle, Settings, Collapse/Shade,
-      Close), rounded board tray, compact 28px bottom toolbar (language cycle,
-      form factor cycle, error-only notice pill, theme toggle, mute toggle,
+      Close), rounded board tray, compact 28px bottom toolbar (language dropdown,
+      keyboard size dropdown, error-only notice pill, theme toggle, mute toggle,
       always-on-top toggle, Quick Settings), compact window bounds
       (480×220 min, 820×310 default), native always-on-top & top-anchored
       collapse/expand, and automatic settings persistence.

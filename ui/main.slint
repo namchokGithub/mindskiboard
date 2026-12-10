@@ -1,4 +1,4 @@
-import { ChromeButton, KeyCap, ToolbarChip } from "keyboard.slint";
+import { ChromeButton, DropdownMenu, KeyCap, MenuItem, ToolbarChip } from "keyboard.slint";
 export { SettingsWindow } from "settings.slint";
 export { QuickSettingsWindow } from "quick_settings.slint";
 export { TrayMenuWindow } from "tray_menu.slint";
@@ -20,7 +20,9 @@ export component MainWindow inherits Window {
     in property <[KeyItem]> keys;
     in property <float> board-cols: 16.0;
     in property <float> board-rows: 5.0;
+    in property <string> current-layout: "english";
     in property <string> current-layout-name: "English";
+    in property <string> current-form-factor: "compact";
     in property <string> current-form-factor-name: "Compact";
     in property <string> current-theme: "neutral";
     in property <string> key-font-family: "";
@@ -43,8 +45,8 @@ export component MainWindow inherits Window {
 
     callback key-pressed(int);
     callback key-released;
-    callback cycle-layout;
-    callback cycle-form-factor;
+    callback layout-selected(string);
+    callback form-factor-selected(string);
     callback toggle-theme;
     callback toggle-mute;
     callback toggle-always-on-top;
@@ -72,6 +74,26 @@ export component MainWindow inherits Window {
     property <color> hover-color: root.current-theme == "fluent"
         ? root.surface.darker(0.08)
         : root.key-color;
+
+    // Toolbar dropdowns: 0 = closed, 1 = language, 2 = keyboard size.
+    property <int> open-menu: 0;
+    property <length> menu-anchor-x;
+    property <length> menu-anchor-y;
+    property <length> menu-width: 190px;
+    property <[MenuItem]> layout-items: [
+        { id: "english", label: "English" },
+        { id: "thai", label: "ไทย (Thai)" },
+        { id: "korean", label: "한국어 (Korean)" },
+        { id: "japanese", label: "日本語 (Japanese)" },
+        { id: "chinese", label: "中文 (Chinese)" },
+    ];
+    property <[MenuItem]> form-factor-items: [
+        { id: "compact", label: "Compact (16u)" },
+        { id: "extended", label: "Extended (TKL)" },
+        { id: "full", label: "Full Size (104)" },
+    ];
+
+    changed collapsed => { root.open-menu = 0; }
 
     VerticalLayout {
         padding-left: 10px;
@@ -203,17 +225,25 @@ export component MainWindow inherits Window {
             ToolbarChip {
                 icon: "globe";
                 label: root.current-layout-name + " ▾";
-                accessible-name: "Switch language layout";
+                accessible-name: "Choose language layout";
                 text-color: root.text-color;
                 hover-color: root.hover-color;
-                clicked => { root.cycle-layout(); }
+                clicked => {
+                    root.menu-anchor-x = self.absolute-position.x;
+                    root.menu-anchor-y = self.absolute-position.y;
+                    root.open-menu = root.open-menu == 1 ? 0 : 1;
+                }
             }
             ToolbarChip {
                 label: root.current-form-factor-name + " ▾";
-                accessible-name: "Switch keyboard size";
+                accessible-name: "Choose keyboard size";
                 text-color: root.text-color;
                 hover-color: root.hover-color;
-                clicked => { root.cycle-form-factor(); }
+                clicked => {
+                    root.menu-anchor-x = self.absolute-position.x;
+                    root.menu-anchor-y = self.absolute-position.y;
+                    root.open-menu = root.open-menu == 2 ? 0 : 2;
+                }
             }
 
             Rectangle {
@@ -268,6 +298,36 @@ export component MainWindow inherits Window {
                 active-color: root.pressed-color;
                 clicked => { root.toggle-quick-settings(); }
             }
+        }
+    }
+    // Click outside an open dropdown closes it without reaching the keys below.
+    if root.open-menu != 0 && !root.collapsed : TouchArea {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        clicked => { root.open-menu = 0; }
+    }
+    if root.open-menu != 0 && !root.collapsed : DropdownMenu {
+        items: root.open-menu == 1 ? root.layout-items : root.form-factor-items;
+        current-id: root.open-menu == 1 ? root.current-layout : root.current-form-factor;
+        accessible-name: root.open-menu == 1 ? "Language layouts" : "Keyboard sizes";
+        width: root.menu-width;
+        // Open above the toolbar chip; stay inside the window edges.
+        x: clamp(root.menu-anchor-x, 4px, max(root.width - root.menu-width - 4px, 4px));
+        y: max(root.menu-anchor-y - self.height - 4px, 4px);
+        surface: root.surface;
+        outline-color: root.key-color;
+        text-color: root.text-color;
+        hover-color: root.hover-color;
+        selected-color: root.pressed-color;
+        selected(id) => {
+            if root.open-menu == 1 {
+                root.layout-selected(id);
+            } else {
+                root.form-factor-selected(id);
+            }
+            root.open-menu = 0;
         }
     }
 }
