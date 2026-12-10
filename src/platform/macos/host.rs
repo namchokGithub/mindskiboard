@@ -8,8 +8,8 @@ use objc2::{AnyThread, DefinedClass, MainThreadOnly, define_class, msg_send, sel
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy,
     NSApplicationDidChangeScreenParametersNotification, NSAutoresizingMaskOptions,
-    NSBackingStoreType, NSBitmapImageRep, NSCompositingOperation, NSDeviceRGBColorSpace, NSEvent,
-    NSEventMask, NSFloatingWindowLevel, NSImage, NSNormalWindowLevel, NSPanel, NSScreen,
+    NSBackingStoreType, NSBitmapImageRep, NSColor, NSCompositingOperation, NSDeviceRGBColorSpace,
+    NSEvent, NSEventMask, NSFloatingWindowLevel, NSImage, NSNormalWindowLevel, NSPanel, NSScreen,
     NSStatusBar, NSStatusItem, NSVariableStatusItemLength, NSView, NSWindowStyleMask,
 };
 use objc2_foundation::{
@@ -117,6 +117,25 @@ pub fn set_window_size(width: f64, height: f64) {
         }
     });
 }
+fn apply_rounded_corners(adapter: &PanelAdapter, radius: f64) {
+    adapter.panel.setOpaque(false);
+    adapter
+        .panel
+        .setBackgroundColor(Some(&NSColor::clearColor()));
+    if let Some(view) = adapter.view.borrow().as_ref() {
+        view.setWantsLayer(true);
+        // SAFETY: after `setWantsLayer(true)`, `view.layer` is an AppKit-owned CALayer;
+        // `setCornerRadius:` (CGFloat/f64) and `setMasksToBounds:` (bool) are standard selectors.
+        unsafe {
+            let layer: *mut objc2::runtime::AnyObject = msg_send![&**view, layer];
+            if !layer.is_null() {
+                let _: () = msg_send![layer, setCornerRadius: radius];
+                let _: () = msg_send![layer, setMasksToBounds: true];
+            }
+        }
+    }
+}
+
 pub fn configure_quick_settings_window() {
     let quick = QUICK_PANEL.with_borrow_mut(|slot| {
         if let Some(existing) = slot.upgrade() {
@@ -134,6 +153,7 @@ pub fn configure_quick_settings_window() {
     quick.panel.setContentMaxSize(size);
     quick.panel.setFloatingPanel(true);
     quick.panel.setLevel(NSFloatingWindowLevel);
+    apply_rounded_corners(&quick, 12.0);
     if let Some(main_geo) = geometry() {
         let desired = Geometry {
             x: main_geo.x + main_geo.width - size.width,
@@ -172,6 +192,7 @@ pub fn configure_tray_menu_window() {
     tray_panel.panel.setContentMaxSize(size);
     tray_panel.panel.setFloatingPanel(true);
     tray_panel.panel.setLevel(NSFloatingWindowLevel);
+    apply_rounded_corners(&tray_panel, 12.0);
     let anchor = TRAY_STATE.with_borrow(|slot| {
         let state = slot.as_ref()?;
         let button = state.item.button(mtm)?;

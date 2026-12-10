@@ -13,7 +13,8 @@ use windows_sys::Win32::Foundation::{
     GetLastError, HWND, LPARAM, LRESULT, POINT, RECT, SetLastError, WPARAM,
 };
 use windows_sys::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+    CreateRoundRectRgn, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+    SetWindowRgn,
 };
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
@@ -188,6 +189,25 @@ pub fn configure_quick_settings_window(win: &QuickSettingsWindow) {
     });
 }
 
+fn apply_rounded_corners(hwnd: HWND, radius_dp: f64) {
+    let mut rect = RECT::default();
+    // SAFETY: live HWND on the UI thread; SetWindowRgn takes ownership of the region on success.
+    unsafe {
+        let dpi = GetDpiForWindow(hwnd);
+        if dpi == 0 || GetWindowRect(hwnd, &mut rect) == 0 {
+            return;
+        }
+        let scale = dpi as f64 / 96.0;
+        let diameter = (radius_dp * 2.0 * scale).round() as i32;
+        let w = rect.right - rect.left;
+        let h = rect.bottom - rect.top;
+        let rgn = CreateRoundRectRgn(0, 0, w + 1, h + 1, diameter, diameter);
+        if !rgn.is_null() {
+            SetWindowRgn(hwnd, rgn, 1);
+        }
+    }
+}
+
 fn configure_quick_settings_native(window: &winit::window::Window) -> Result<(), String> {
     let RawWindowHandle::Win32(handle) = window
         .window_handle()
@@ -239,6 +259,7 @@ fn configure_quick_settings_native(window: &winit::window::Window) -> Result<(),
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
             );
         }
+        apply_rounded_corners(hwnd, 12.0);
     }
     window.set_resizable(false);
     Ok(())
@@ -308,6 +329,7 @@ fn configure_tray_menu_native(window: &winit::window::Window) -> Result<(), Stri
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
             );
         }
+        apply_rounded_corners(hwnd, 12.0);
     }
     window.set_resizable(false);
     Ok(())
