@@ -164,6 +164,11 @@ impl InputEngine for Hangul {
         if key == Key::Backspace && !modifiers.shortcut && !self.seq.is_empty() {
             return self.backspace();
         }
+        // Space while composing only ends the syllable; a second Space types one.
+        if key == Key::Space && !modifiers.shortcut && !self.seq.is_empty() {
+            self.commit();
+            return Vec::new();
+        }
         let label = self.keys.get(&key).filter(|_| !modifiers.shortcut);
         let text = label.map(|label| label_text(label, modifiers, false).to_owned());
         let mut chars = text.as_deref().unwrap_or_default().chars();
@@ -221,7 +226,9 @@ mod tests {
         assert_eq!(typed(&[E, K, F, R]).0, "닭");
         assert_eq!(typed(&[D, M, L]).0, "의");
         assert_eq!(typed(&[R, K, R, T]).0, "갃");
-        assert_eq!(typed(&[R, K, Space, R, K]).0, "가 가");
+        // Space ends the syllable; only a second Space types a space.
+        assert_eq!(typed(&[R, K, Space, R, K]).0, "가가");
+        assert_eq!(typed(&[R, K, Space, Space, R, K]).0, "가 가");
     }
 
     #[test]

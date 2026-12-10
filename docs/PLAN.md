@@ -459,7 +459,8 @@ function keys) keeps the existing paired physical key events.
       layout change, target change, click, modifier, Esc or a non-jamo key.
       Tests: 가, 각, 닭, 닭+ㅏ -> 달가, 의, jamo-level Backspace.
       Implemented 2026-12-10 (`src/engine/hangul.rs`). Composition also ends
-      on target/focus change and on any cancel. Caret moves by mouse within
+      on target/focus change and on any cancel. Space while composing only
+      ends the syllable; a second Space types a space (user decision). Caret moves by mouse within
       the same field are not detected. Also: Thai Caps Lock now acts as Shift
       (user decision). macOS compile-checked; runtime pending.
 - [ ] **E3 — Compatibility fallback and docs.** Settings option to send key

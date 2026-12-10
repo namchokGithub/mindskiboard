@@ -147,7 +147,8 @@ English, Thai and Korean type their layout characters as Unicode text,
 independent of the OS input source; Ctrl/Alt/Cmd/Win shortcuts and editing keys
 (Space, Enter, Backspace, arrows) are still sent as physical keys, and Caps Lock
 is a local latch (letter case for English, Shift for Thai). Korean composes
-2-beolsik syllables inline (Backspace removes one jamo); moving the caret by
+2-beolsik syllables inline (Backspace removes one jamo; Space ends the syllable
+and a second Space types a space); moving the caret by
 mouse inside the same field mid-syllable is not detected. Japanese and Chinese
 still send physical keys: select the matching OS input source (Japanese Romaji
 or Simplified Chinese Pinyin; Windows uses the corresponding Microsoft IMEs). Japanese/Chinese layouts show the Roman keys used by their native IMEs;

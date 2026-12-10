@@ -116,8 +116,14 @@ impl State {
             self.engine.reset();
         }
         self.composing_target = current;
-        let mut result = Err(InputError::not_sent("no output for key"));
-        for output in self.engine.press(key, modifiers) {
+        let outputs = self.engine.press(key, modifiers);
+        // A press can only end a composition (Korean Space) and send nothing.
+        let mut result = if outputs.is_empty() {
+            self.input.target()
+        } else {
+            Err(InputError::not_sent("no output for key"))
+        };
+        for output in outputs {
             result = match output {
                 Output::Text(text) => self.keyboard.type_text(&text, target, &mut self.input),
                 Output::Key(key) => self.keyboard.tap(key, target, &mut self.input),
