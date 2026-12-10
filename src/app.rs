@@ -4,7 +4,7 @@ use crate::config::{
 use crate::keyboard::{Input, InputError, Key, KeyEvent, Keyboard};
 use crate::layout;
 use crate::platform::{self, NativeInput};
-use crate::{KeyItem, MainWindow, QuickSettingsWindow, SettingsWindow};
+use crate::{KeyItem, MainWindow, QuickSettingsWindow, SettingsWindow, TrayMenuWindow};
 use slint::ComponentHandle;
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -264,6 +264,8 @@ struct AuxWindows {
     settings: Option<SettingsWindow>,
     quick: Option<QuickSettingsWindow>,
     quick_open: bool,
+    tray_menu: Option<TrayMenuWindow>,
+    tray_menu_open: bool,
 }
 
 fn theme_display_name(id: &str) -> &'static str {
@@ -301,6 +303,25 @@ fn hide_quick_window(ui: &MainWindow, aux: &RefCell<AuxWindows>) {
     ui.set_quick_settings_open(false);
 }
 
+fn sync_tray_menu_window(tray_win: &TrayMenuWindow, state: &State) {
+    tray_win.set_current_layout(state.keymap.id.clone().into());
+    tray_win.set_current_theme(state.theme.id.clone().into());
+    tray_win.set_keyboard_visible(state.visible);
+    tray_win.set_pinned(state.settings.always_on_top);
+    tray_win.set_surface(color(&state.theme.background));
+    tray_win.set_key_color(color(&state.theme.key));
+    tray_win.set_pressed_color(color(&state.theme.pressed));
+    tray_win.set_text_color(color(&state.theme.text));
+}
+
+fn hide_tray_menu_window(aux: &RefCell<AuxWindows>) {
+    let mut aux = aux.borrow_mut();
+    if let Some(win) = aux.tray_menu.as_ref() {
+        let _ = win.hide();
+    }
+    aux.tray_menu_open = false;
+}
+
 fn sync_if_open(aux: &RefCell<AuxWindows>, state: &State) {
     let aux = aux.borrow();
     if let Some(win) = aux.settings.as_ref() {
@@ -308,6 +329,9 @@ fn sync_if_open(aux: &RefCell<AuxWindows>, state: &State) {
     }
     if let Some(win) = aux.quick.as_ref() {
         sync_quick_window(win, state);
+    }
+    if let Some(win) = aux.tray_menu.as_ref() {
+        sync_tray_menu_window(win, state);
     }
 }
 
@@ -863,6 +887,107 @@ fn create_quick_settings_window(
     Ok(win)
 }
 
+fn create_tray_menu_window(
+    main_weak: slint::Weak<MainWindow>,
+    aux_ui: Rc<RefCell<AuxWindows>>,
+    state: Rc<RefCell<State>>,
+    repeat: Rc<slint::Timer>,
+    set_visibility_action: Rc<dyn Fn(bool)>,
+    open_settings_section: Rc<dyn Fn(i32)>,
+    quit_action: Rc<dyn Fn()>,
+) -> Result<TrayMenuWindow, slint::PlatformError> {
+    let win = TrayMenuWindow::new()?;
+    sync_tray_menu_window(&win, &state.borrow());
+
+    win.on_show_or_hide_keyboard({
+        let aux_ui = aux_ui.clone();
+        let state = state.clone();
+        let set_visibility = set_visibility_action.clone();
+        move || {
+            hide_tray_menu_window(&aux_ui);
+            let (currently_visible, always_on_top) = {
+                let s = state.borrow();
+                (s.visible, s.settings.always_on_top)
+            };
+            if currently_visible && always_on_top {
+                set_visibility(false);
+            } else {
+                set_visibility(true);
+            }
+        }
+    });
+    win.on_layout_selected({
+        let main_weak = main_weak.clone();
+        let aux_ui = aux_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move |id| {
+            timer.stop();
+            if let Some(ui) = main_weak.upgrade() {
+                select_layout(&ui, &aux_ui, &mut state.borrow_mut(), id.as_str());
+            }
+            hide_tray_menu_window(&aux_ui);
+        }
+    });
+    win.on_theme_selected({
+        let main_weak = main_weak.clone();
+        let aux_ui = aux_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move |id| {
+            timer.stop();
+            if let Some(ui) = main_weak.upgrade() {
+                select_theme(&ui, &aux_ui, &mut state.borrow_mut(), id.as_str());
+            }
+        }
+    });
+    win.on_toggle_always_on_top({
+        let main_weak = main_weak.clone();
+        let aux_ui = aux_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move || {
+            timer.stop();
+            if let Some(ui) = main_weak.upgrade() {
+                toggle_always_on_top(&ui, &aux_ui, &mut state.borrow_mut());
+            }
+        }
+    });
+    win.on_open_settings({
+        let aux_ui = aux_ui.clone();
+        let open_settings = open_settings_section.clone();
+        move || {
+            hide_tray_menu_window(&aux_ui);
+            open_settings(0);
+        }
+    });
+    win.on_open_about({
+        let aux_ui = aux_ui.clone();
+        let open_settings = open_settings_section.clone();
+        move || {
+            hide_tray_menu_window(&aux_ui);
+            open_settings(7);
+        }
+    });
+    win.on_quit_requested({
+        let aux_ui = aux_ui.clone();
+        let quit = quit_action.clone();
+        move || {
+            hide_tray_menu_window(&aux_ui);
+            quit();
+        }
+    });
+    win.window().on_close_requested({
+        let aux_ui = aux_ui.clone();
+        move || {
+            aux_ui.borrow_mut().tray_menu_open = false;
+            slint::CloseRequestResponse::HideWindow
+        }
+    });
+
+    Ok(win)
+}
+
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     platform::initialize()?;
     let ui = MainWindow::new()?;
@@ -1099,12 +1224,12 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     });
-    let open_settings_action = {
+    let open_settings_section: Rc<dyn Fn(i32)> = {
         let weak = ui.as_weak();
         let settings_ui = settings_ui.clone();
         let state = state.clone();
         let timer = repeat.clone();
-        Rc::new(move || {
+        Rc::new(move |section: i32| {
             timer.stop();
             let Some(ui) = weak.upgrade() else {
                 return;
@@ -1125,6 +1250,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             if let Some(win) = settings_ui.borrow().settings.as_ref() {
                 sync_settings_window(win, &state.borrow());
+                win.set_active_section(section);
                 if let Err(error) = win.show() {
                     ui.set_notice(format!("Cannot show Settings: {error}").into());
                 } else {
@@ -1133,7 +1259,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         })
     };
-    let set_visibility_action = {
+    let open_settings_action: Rc<dyn Fn()> = {
+        let open = open_settings_section.clone();
+        Rc::new(move || open(0))
+    };
+    let set_visibility_action: Rc<dyn Fn(bool)> = {
         let weak = ui.as_weak();
         let settings_ui = settings_ui.clone();
         let state = state.clone();
@@ -1159,37 +1289,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 return;
             }
             state.visible = visible;
+            sync_if_open(&settings_ui, &state);
         })
     };
-    let reset_geometry_action = {
-        let weak = ui.as_weak();
-        let state = state.clone();
-        let timer = repeat.clone();
-        Rc::new(move || {
-            timer.stop();
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
-            let mut state = state.borrow_mut();
-            let result = cancel_ui(&ui, &mut state);
-            let failed = result.is_err();
-            report(&ui, "reset-geometry", &state, result);
-            if failed {
-                return;
-            }
-            if !state.visible && platform::set_visible(&ui, true).is_ok() {
-                state.visible = true;
-            }
-            state.collapsed = false;
-            ui.set_collapsed(false);
-            if let Err(error) = platform::reset_geometry() {
-                ui.set_notice(error.into());
-                return;
-            }
-            persist_settings(&ui, &mut state);
-        })
-    };
-    let quit_action = {
+    let quit_action: Rc<dyn Fn()> = {
         let weak = ui.as_weak();
         let settings_ui = settings_ui.clone();
         let state = state.clone();
@@ -1213,6 +1316,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     let _ = win.hide();
                 }
                 if let Some(win) = aux.quick.as_ref() {
+                    let _ = win.hide();
+                }
+                if let Some(win) = aux.tray_menu.as_ref() {
                     let _ = win.hide();
                 }
                 platform::quit();
@@ -1239,6 +1345,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 hide_quick_window(&ui, &aux_ui);
                 return;
             }
+            hide_tray_menu_window(&aux_ui);
             if aux_ui.borrow().quick.is_none() {
                 match create_quick_settings_window(
                     weak.clone(),
@@ -1285,30 +1392,74 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     if let Err(error) = platform::install_tray({
+        let weak = ui.as_weak();
+        let aux_ui = settings_ui.clone();
         let state = state.clone();
+        let timer = repeat.clone();
         let set_visibility = set_visibility_action.clone();
-        let open_settings = open_settings_action.clone();
-        let reset_geometry = reset_geometry_action.clone();
+        let open_settings = open_settings_section.clone();
         let quit = quit_action.clone();
         move |action| match action {
-            platform::TrayAction::Show => set_visibility(true),
-            platform::TrayAction::Hide => set_visibility(false),
+            platform::TrayAction::ToggleMenu => {
+                timer.stop();
+                if aux_ui.borrow().tray_menu_open {
+                    hide_tray_menu_window(&aux_ui);
+                    return;
+                }
+                if let Some(ui) = weak.upgrade() {
+                    hide_quick_window(&ui, &aux_ui);
+                }
+                if aux_ui.borrow().tray_menu.is_none() {
+                    match create_tray_menu_window(
+                        weak.clone(),
+                        aux_ui.clone(),
+                        state.clone(),
+                        timer.clone(),
+                        set_visibility.clone(),
+                        open_settings.clone(),
+                        quit.clone(),
+                    ) {
+                        Ok(win) => aux_ui.borrow_mut().tray_menu = Some(win),
+                        Err(error) => {
+                            if let Some(ui) = weak.upgrade() {
+                                ui.set_notice(format!("Cannot open Tray Menu: {error}").into());
+                            }
+                            return;
+                        }
+                    }
+                }
+                let shown = if let Some(win) = aux_ui.borrow().tray_menu.as_ref() {
+                    sync_tray_menu_window(win, &state.borrow());
+                    win.set_submenu(0);
+                    match win.show() {
+                        Ok(()) => {
+                            platform::configure_tray_menu_window(win);
+                            true
+                        }
+                        Err(error) => {
+                            if let Some(ui) = weak.upgrade() {
+                                ui.set_notice(format!("Cannot show Tray Menu: {error}").into());
+                            }
+                            false
+                        }
+                    }
+                } else {
+                    false
+                };
+                aux_ui.borrow_mut().tray_menu_open = shown;
+            }
             platform::TrayAction::ToggleVisibility => {
+                hide_tray_menu_window(&aux_ui);
                 let (currently_visible, always_on_top) = {
                     let s = state.borrow();
                     (s.visible, s.settings.always_on_top)
                 };
-                // When hidden or unpinned (potentially behind another window),
-                // bring the keyboard to the front; hide only when visible & pinned.
                 if !currently_visible || !always_on_top {
                     set_visibility(true);
                 } else {
                     set_visibility(false);
                 }
             }
-            platform::TrayAction::OpenSettings => open_settings(),
-            platform::TrayAction::ResetGeometry => reset_geometry(),
-            platform::TrayAction::Quit => quit(),
         }
     }) {
         ui.set_notice(format!("Tray unavailable: {error}").into());

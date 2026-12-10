@@ -235,4 +235,40 @@ export component VectorIcon inherits Rectangle {
         fill: transparent;
         commands: "M 5.5 12.5 L 10 17 L 18.5 7.5";
     }
+
+    // Chevron left
+    if root.name == "chevron-left" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: root.icon-color;
+        stroke-width: 2px;
+        fill: transparent;
+        commands: "M 15 6 L 9 12 L 15 18";
+    }
+
+    // Power (Quit)
+    if root.name == "power" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: root.icon-color;
+        stroke-width: 1.9px;
+        fill: transparent;
+        commands: "M 12 3.5 L 12 11.5 M 7.2 6.6 A 7.5 7.5 0 1 0 16.8 6.6";
+    }
+
+    // Language (translate glyph)
+    if root.name == "language" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: root.icon-color;
+        stroke-width: 1.8px;
+        fill: transparent;
+        commands: "M 4 6 L 13 6 M 8.5 4 L 8.5 6 M 11.5 6 C 10.5 10 8 12.5 5 14 M 6.5 9.5 C 8 11.5 10 13 12 14 M 13.5 19 L 17 10 L 20.5 19 M 14.8 16 L 19.2 16";
+    }
 }

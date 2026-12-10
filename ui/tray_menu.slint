@@ -1,0 +1,379 @@
+import { VectorIcon } from "icons.slint";
+
+component TrayRow inherits Rectangle {
+    in property <string> icon: "";
+    in property <string> label;
+    in property <bool> has-chevron: false;
+    in property <bool> checked: false;
+    in property <bool> selected: false;
+    in property <color> text-color: #1f242c;
+    in property <color> hover-color: #f0f2f5;
+    in property <color> selected-color: #eef0f3;
+    callback clicked;
+
+    height: 32px;
+    border-radius: 7px;
+    background: touch.has-hover ? root.hover-color : (root.selected ? root.selected-color : transparent);
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 10px;
+
+        if root.icon != "" : Rectangle {
+            width: 16px;
+            height: 32px;
+            VectorIcon {
+                x: 0px;
+                y: (parent.height - self.height) / 2;
+                name: root.icon;
+                icon-color: root.text-color;
+                icon-size: 15px;
+            }
+        }
+
+        Text {
+            text: root.label;
+            color: root.text-color;
+            font-size: 13px;
+            font-weight: root.selected ? 600 : 400;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+        }
+
+        if root.has-chevron : Rectangle {
+            width: 12px;
+            height: 32px;
+            VectorIcon {
+                x: 0px;
+                y: (parent.height - self.height) / 2;
+                name: "chevron-right";
+                icon-color: root.text-color;
+                icon-size: 12px;
+            }
+        }
+
+        if root.checked : Rectangle {
+            width: 14px;
+            height: 32px;
+            VectorIcon {
+                x: 0px;
+                y: (parent.height - self.height) / 2;
+                name: "check";
+                icon-color: root.text-color;
+                icon-size: 13px;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+export component TrayMenuWindow inherits Window {
+    in property <string> current-layout: "english";
+    in property <string> current-theme: "neutral";
+    in property <bool> keyboard-visible: true;
+    in property <bool> pinned: true;
+    in-out property <int> submenu: 0; // 0 = Main, 1 = Language, 2 = Theme
+
+    in property <color> surface: #20242b;
+    in property <color> key-color: #394351;
+    in property <color> pressed-color: #5277b0;
+    in property <color> text-color: #f1f3f5;
+
+    callback show-or-hide-keyboard;
+    callback layout-selected(string);
+    callback theme-selected(string);
+    callback toggle-always-on-top;
+    callback open-settings;
+    callback open-about;
+    callback quit-requested;
+
+    property <bool> is-light: root.current-theme == "fluent";
+    property <color> card-bg: root.is-light ? #ffffff : root.surface;
+    property <color> divider-color: root.is-light ? #e6e8ec : root.key-color;
+    property <color> hover-color: root.is-light ? #f0f2f5 : root.key-color.brighter(0.10);
+    property <color> selected-color: root.is-light ? #eef0f3 : root.key-color.brighter(0.16);
+    property <color> border-tone: root.is-light ? #d5d9e0 : root.key-color.brighter(0.24);
+
+    title: "MindsKiBoard";
+    width: 248px;
+    height: 320px;
+    no-frame: true;
+    background: root.card-bg;
+
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: root.card-bg;
+        border-width: 1px;
+        border-color: root.border-tone;
+        border-radius: 12px;
+
+        // Main menu view
+        if root.submenu == 0 : VerticalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            padding-top: 8px;
+            padding-bottom: 8px;
+            spacing: 4px;
+
+            // Header: MindsKiBoard + Running
+            HorizontalLayout {
+                height: 32px;
+                padding-left: 6px;
+                padding-right: 6px;
+                spacing: 8px;
+
+                Rectangle {
+                    width: 16px;
+                    height: 32px;
+                    VectorIcon {
+                        x: 0px;
+                        y: (parent.height - self.height) / 2;
+                        name: "keyboard";
+                        icon-color: root.text-color;
+                        icon-size: 15px;
+                    }
+                }
+
+                Text {
+                    text: "MindsKiBoard";
+                    color: root.text-color;
+                    font-size: 14px;
+                    font-weight: 700;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+
+                Text {
+                    text: "Running";
+                    color: root.text-color;
+                    opacity: 0.62;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+            }
+
+            Rectangle {
+                height: 1px;
+                background: root.divider-color;
+            }
+
+            TrayRow {
+                icon: "keyboard";
+                label: (root.keyboard-visible && root.pinned) ? "Hide Keyboard" : "Show Keyboard";
+                text-color: root.text-color;
+                hover-color: root.hover-color;
+                clicked => { root.show-or-hide-keyboard(); }
+            }
+
+            TrayRow {
+                icon: "language";
+                label: "Language";
+                has-chevron: true;
+                text-color: root.text-color;
+                hover-color: root.hover-color;
+                clicked => { root.submenu = 1; }
+            }
+
+            TrayRow {
+                icon: "palette";
+                label: "Theme";
+                has-chevron: true;
+                text-color: root.text-color;
+                hover-color: root.hover-color;
+                clicked => { root.submenu = 2; }
+            }
+
+            TrayRow {
+                icon: "pin";
+                label: "Always on Top";
+                checked: root.pinned;
+                text-color: root.text-color;
+                hover-color: root.hover-color;
+                clicked => { root.toggle-always-on-top(); }
+            }
+
+            Rectangle {
+                height: 1px;
+                background: root.divider-color;
+            }
+
+            TrayRow {
+                icon: "gear";
+                label: "Settings...";
+                text-color: root.text-color;
+                hover-color: root.hover-color;
+                clicked => { root.open-settings(); }
+            }
+
+            TrayRow {
+                icon: "info";
+                label: "About MindsKiBoard";
+                text-color: root.text-color;
+                hover-color: root.hover-color;
+                clicked => { root.open-about(); }
+            }
+
+            Rectangle {
+                height: 1px;
+                background: root.divider-color;
+            }
+
+            TrayRow {
+                icon: "power";
+                label: "Quit MindsKiBoard";
+                text-color: root.text-color;
+                hover-color: root.hover-color;
+                clicked => { root.quit-requested(); }
+            }
+        }
+
+        // Language submenu
+        if root.submenu == 1 : VerticalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            padding-top: 8px;
+            padding-bottom: 8px;
+            spacing: 4px;
+
+            Rectangle {
+                height: 32px;
+                border-radius: 7px;
+                background: lang-back-touch.has-hover ? root.hover-color : transparent;
+
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    spacing: 8px;
+
+                    Rectangle {
+                        width: 14px;
+                        height: 32px;
+                        VectorIcon {
+                            x: 0px;
+                            y: (parent.height - self.height) / 2;
+                            name: "chevron-left";
+                            icon-color: root.text-color;
+                            icon-size: 13px;
+                        }
+                    }
+
+                    Text {
+                        text: "Language";
+                        color: root.text-color;
+                        font-size: 14px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+
+                lang-back-touch := TouchArea {
+                    clicked => { root.submenu = 0; }
+                }
+            }
+
+            Rectangle {
+                height: 1px;
+                background: root.divider-color;
+            }
+
+            for item in [
+                { id: "english", label: "English" },
+                { id: "thai", label: "ไทย (Thai)" },
+                { id: "korean", label: "한국어 (Korean)" },
+                { id: "japanese", label: "日本語 (Japanese)" },
+                { id: "chinese", label: "中文 (Chinese)" },
+            ] : TrayRow {
+                label: item.label;
+                checked: item.id == root.current-layout;
+                selected: item.id == root.current-layout;
+                text-color: root.text-color;
+                hover-color: root.hover-color;
+                selected-color: root.selected-color;
+                clicked => {
+                    root.layout-selected(item.id);
+                    root.submenu = 0;
+                }
+            }
+
+            Rectangle { vertical-stretch: 1; }
+        }
+
+        // Theme submenu
+        if root.submenu == 2 : VerticalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            padding-top: 8px;
+            padding-bottom: 8px;
+            spacing: 4px;
+
+            Rectangle {
+                height: 32px;
+                border-radius: 7px;
+                background: theme-back-touch.has-hover ? root.hover-color : transparent;
+
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    spacing: 8px;
+
+                    Rectangle {
+                        width: 14px;
+                        height: 32px;
+                        VectorIcon {
+                            x: 0px;
+                            y: (parent.height - self.height) / 2;
+                            name: "chevron-left";
+                            icon-color: root.text-color;
+                            icon-size: 13px;
+                        }
+                    }
+
+                    Text {
+                        text: "Theme";
+                        color: root.text-color;
+                        font-size: 14px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+
+                theme-back-touch := TouchArea {
+                    clicked => { root.submenu = 0; }
+                }
+            }
+
+            Rectangle {
+                height: 1px;
+                background: root.divider-color;
+            }
+
+            for item in [
+                { id: "neutral", label: "Neutral" },
+                { id: "fluent", label: "Fluent" },
+                { id: "liquid_glass", label: "Liquid Glass" },
+                { id: "mechanical", label: "Mechanical" },
+            ] : TrayRow {
+                label: item.label;
+                checked: item.id == root.current-theme;
+                selected: item.id == root.current-theme;
+                text-color: root.text-color;
+                hover-color: root.hover-color;
+                selected-color: root.selected-color;
+                clicked => {
+                    root.theme-selected(item.id);
+                    root.submenu = 0;
+                }
+            }
+
+            Rectangle { vertical-stretch: 1; }
+        }
+    }
+}

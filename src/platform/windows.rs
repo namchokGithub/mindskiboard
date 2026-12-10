@@ -4,7 +4,7 @@ use crate::config::{
 };
 use crate::keyboard::{Input, InputError, KeyEvent, Modifiers};
 use crate::platform::TrayAction;
-use crate::{MainWindow, QuickSettingsWindow, SettingsWindow};
+use crate::{MainWindow, QuickSettingsWindow, SettingsWindow, TrayMenuWindow};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::ComponentHandle;
 use slint::winit_030::{WinitWindowAccessor, winit};
@@ -26,26 +26,19 @@ use windows_sys::Win32::UI::Shell::{
     RemoveWindowSubclass, SetWindowSubclass, Shell_NotifyIconW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreatePopupMenu, DestroyMenu, GUITHREADINFO, GWL_EXSTYLE, GetClientRect,
-    GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetWindowLongPtrW, GetWindowRect,
-    GetWindowThreadProcessId, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCAPTION, HTLEFT, HTRIGHT,
-    HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST, IDI_APPLICATION,
-    LWA_ALPHA, LoadIconW, MA_NOACTIVATE, MF_SEPARATOR, MF_STRING, MINMAXINFO, PostMessageW,
+    GUITHREADINFO, GWL_EXSTYLE, GetClientRect, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo,
+    GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, HTBOTTOM, HTBOTTOMLEFT,
+    HTBOTTOMRIGHT, HTCAPTION, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_NOTOPMOST,
+    HWND_TOP, HWND_TOPMOST, IDI_APPLICATION, LWA_ALPHA, LoadIconW, MA_NOACTIVATE, MINMAXINFO,
     STYLESTRUCT, SW_HIDE, SW_SHOWNOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetLayeredWindowAttributes, SetWindowLongPtrW,
-    SetWindowPos, ShowWindow, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, WM_APP,
-    WM_CONTEXTMENU, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_GETMINMAXINFO, WM_LBUTTONUP,
-    WM_MOUSEACTIVATE, WM_NCDESTROY, WM_NCHITTEST, WM_NULL, WM_RBUTTONUP, WM_STYLECHANGING,
+    SWP_NOSIZE, SWP_NOZORDER, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos,
+    ShowWindow, WM_APP, WM_CONTEXTMENU, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_GETMINMAXINFO,
+    WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_NCDESTROY, WM_NCHITTEST, WM_RBUTTONUP, WM_STYLECHANGING,
     WM_WINDOWPOSCHANGED, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 
 const WM_TRAY: u32 = WM_APP + 1;
 const TRAY_ID: u32 = 1;
-const CMD_SHOW: usize = 1;
-const CMD_HIDE: usize = 2;
-const CMD_SETTINGS: usize = 3;
-const CMD_RESET: usize = 4;
-const CMD_QUIT: usize = 5;
 
 type TrayCallback = Box<dyn Fn(TrayAction)>;
 
@@ -165,6 +158,75 @@ fn configure_quick_settings_native(window: &winit::window::Window) -> Result<(),
             let qh = quick_rect.bottom - quick_rect.top;
             let x = main_rect.right - qw;
             let y = (main_rect.top - qh - 8).max(8);
+            SetWindowPos(
+                hwnd,
+                HWND_TOPMOST,
+                x,
+                y,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            );
+        } else {
+            SetWindowPos(
+                hwnd,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            );
+        }
+    }
+    window.set_resizable(false);
+    Ok(())
+}
+
+pub fn configure_tray_menu_window(win: &TrayMenuWindow) {
+    let weak = win.as_weak();
+    let _ = slint::spawn_local(async move {
+        let Some(win) = weak.upgrade() else {
+            return;
+        };
+        let result = async {
+            let native = win.window().winit_window().await?;
+            configure_tray_menu_native(&native).map_err(slint::PlatformError::from)
+        }
+        .await;
+        if let Err(error) = result {
+            crate::log::error(&format!("tray-menu-window {error}"));
+        }
+    });
+}
+
+fn configure_tray_menu_native(window: &winit::window::Window) -> Result<(), String> {
+    let RawWindowHandle::Win32(handle) = window
+        .window_handle()
+        .map_err(|error| error.to_string())?
+        .as_raw()
+    else {
+        return Err("Expected a Win32 window".into());
+    };
+    let hwnd = handle.hwnd.get() as HWND;
+    // SAFETY: live HWND on the owning UI thread; subclass ID 4 is dedicated to TrayMenuWindow.
+    unsafe {
+        let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        SetWindowLongPtrW(
+            hwnd,
+            GWL_EXSTYLE,
+            ex_style | (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW) as isize,
+        );
+        if SetWindowSubclass(hwnd, Some(quick_settings_window), 4, 0) == 0 {
+            return Err(last_error("Cannot install tray menu window handler"));
+        }
+        let mut rect = RECT::default();
+        let mut pt = POINT::default();
+        if GetWindowRect(hwnd, &mut rect) != 0 && GetCursorPos(&mut pt) != 0 {
+            let w = rect.right - rect.left;
+            let h = rect.bottom - rect.top;
+            let x = (pt.x - w).max(8);
+            let y = (pt.y - h - 8).max(8);
             SetWindowPos(
                 hwnd,
                 HWND_TOPMOST,
@@ -325,58 +387,6 @@ fn dispatch_tray_action(action: TrayAction) {
             }
         });
     });
-}
-
-fn wide_null(text: &str) -> Vec<u16> {
-    text.encode_utf16().chain(std::iter::once(0)).collect()
-}
-
-fn show_tray_menu(hwnd: HWND) {
-    // SAFETY: UI-thread Win32 popup menu lifecycle; menu handle is always destroyed.
-    unsafe {
-        let menu = CreatePopupMenu();
-        if menu.is_null() {
-            return;
-        }
-        let show = wide_null("Show Keyboard");
-        let hide = wide_null("Hide Keyboard");
-        let settings = wide_null("Settings...");
-        let reset = wide_null("Reset Position");
-        let quit = wide_null("Quit MindsKiBoard");
-        AppendMenuW(menu, MF_STRING, CMD_SHOW, show.as_ptr());
-        AppendMenuW(menu, MF_STRING, CMD_HIDE, hide.as_ptr());
-        AppendMenuW(menu, MF_STRING, CMD_SETTINGS, settings.as_ptr());
-        AppendMenuW(menu, MF_STRING, CMD_RESET, reset.as_ptr());
-        AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
-        AppendMenuW(menu, MF_STRING, CMD_QUIT, quit.as_ptr());
-
-        let mut pt = POINT::default();
-        GetCursorPos(&mut pt);
-        SetForegroundWindow(hwnd);
-        let cmd = TrackPopupMenu(
-            menu,
-            TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY,
-            pt.x,
-            pt.y,
-            0,
-            hwnd,
-            std::ptr::null(),
-        );
-        PostMessageW(hwnd, WM_NULL, 0, 0);
-        DestroyMenu(menu);
-
-        let action = match cmd as usize {
-            CMD_SHOW => Some(TrayAction::Show),
-            CMD_HIDE => Some(TrayAction::Hide),
-            CMD_SETTINGS => Some(TrayAction::OpenSettings),
-            CMD_RESET => Some(TrayAction::ResetGeometry),
-            CMD_QUIT => Some(TrayAction::Quit),
-            _ => None,
-        };
-        if let Some(action) = action {
-            dispatch_tray_action(action);
-        }
-    }
 }
 
 pub fn set_visible(_ui: &MainWindow, visible: bool) -> Result<(), String> {
@@ -697,7 +707,7 @@ unsafe extern "system" fn nonactivating_window(
             if event == WM_LBUTTONUP {
                 dispatch_tray_action(TrayAction::ToggleVisibility);
             } else if event == WM_RBUTTONUP || event == WM_CONTEXTMENU {
-                show_tray_menu(hwnd);
+                dispatch_tray_action(TrayAction::ToggleMenu);
             }
             return 0;
         }

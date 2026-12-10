@@ -1,12 +1,8 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayAction {
-    Show,
-    Hide,
+    ToggleMenu,
     #[allow(dead_code)] // Constructed by Windows tray left-click.
     ToggleVisibility,
-    OpenSettings,
-    ResetGeometry,
-    Quit,
 }
 
 #[cfg(target_os = "macos")]
@@ -19,8 +15,9 @@ pub use macos::{NativeInput, apply_settings, geometry, initialize, install_tray,
 #[cfg(target_os = "windows")]
 pub use windows::{
     NativeInput, apply_settings, configure_quick_settings_window, configure_settings_window,
-    configure_window, geometry, initialize, install_tray, quit, reset_geometry, resize_by,
-    set_always_on_top, set_collapsed, set_opacity, set_visible, set_window_size,
+    configure_tray_menu_window, configure_window, geometry, initialize, install_tray, quit,
+    reset_geometry, resize_by, set_always_on_top, set_collapsed, set_opacity, set_visible,
+    set_window_size,
 };
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -38,6 +35,11 @@ pub fn configure_settings_window(_win: &crate::SettingsWindow) {}
 #[cfg(target_os = "macos")]
 pub fn configure_quick_settings_window(_win: &crate::QuickSettingsWindow) {
     macos::configure_quick_settings_window();
+}
+
+#[cfg(target_os = "macos")]
+pub fn configure_tray_menu_window(_win: &crate::TrayMenuWindow) {
+    macos::configure_tray_menu_window();
 }
 
 #[cfg(target_os = "macos")]

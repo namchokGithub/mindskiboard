@@ -9,8 +9,8 @@ use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy,
     NSApplicationDidChangeScreenParametersNotification, NSAutoresizingMaskOptions,
     NSBackingStoreType, NSBitmapImageRep, NSCompositingOperation, NSDeviceRGBColorSpace, NSEvent,
-    NSEventMask, NSFloatingWindowLevel, NSMenu, NSMenuItem, NSNormalWindowLevel, NSPanel, NSScreen,
-    NSStatusBar, NSStatusItem, NSVariableStatusItemLength, NSView, NSWindowStyleMask,
+    NSEventMask, NSFloatingWindowLevel, NSNormalWindowLevel, NSPanel, NSScreen, NSStatusBar,
+    NSStatusItem, NSVariableStatusItemLength, NSView, NSWindowStyleMask,
 };
 use objc2_foundation::{
     MainThreadMarker, NSDate, NSDefaultRunLoopMode, NSNotification, NSNotificationCenter, NSObject,
@@ -28,8 +28,7 @@ use crate::platform::TrayAction;
 type TrayCallback = Box<dyn Fn(TrayAction)>;
 
 struct TrayState {
-    _item: Retained<NSStatusItem>,
-    _menu: Retained<NSMenu>,
+    item: Retained<NSStatusItem>,
     _target: Retained<TrayTarget>,
 }
 
@@ -38,6 +37,7 @@ thread_local! {
     static PANEL: RefCell<Weak<PanelAdapter>> = const { RefCell::new(Weak::new()) };
     static LATEST_SECONDARY: RefCell<Weak<PanelAdapter>> = const { RefCell::new(Weak::new()) };
     static QUICK_PANEL: RefCell<Weak<PanelAdapter>> = const { RefCell::new(Weak::new()) };
+    static TRAY_PANEL: RefCell<Weak<PanelAdapter>> = const { RefCell::new(Weak::new()) };
     static TRAY_CALLBACK: RefCell<Option<TrayCallback>> = const { RefCell::new(None) };
     static TRAY_STATE: RefCell<Option<TrayState>> = const { RefCell::new(None) };
 }
@@ -145,6 +145,43 @@ pub fn configure_quick_settings_window() {
     }
     quick.panel.orderFrontRegardless();
 }
+pub fn configure_tray_menu_window() {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    let tray_panel = TRAY_PANEL.with_borrow_mut(|slot| {
+        if let Some(existing) = slot.upgrade() {
+            return Some(existing);
+        }
+        let latest = LATEST_SECONDARY.with_borrow(|weak| weak.upgrade())?;
+        *slot = Rc::downgrade(&latest);
+        Some(latest)
+    });
+    let Some(tray_panel) = tray_panel else {
+        return;
+    };
+    let size = tray_panel.panel.frame().size;
+    tray_panel.panel.setContentMinSize(size);
+    tray_panel.panel.setContentMaxSize(size);
+    tray_panel.panel.setFloatingPanel(true);
+    tray_panel.panel.setLevel(NSFloatingWindowLevel);
+    let anchor = TRAY_STATE.with_borrow(|slot| {
+        let state = slot.as_ref()?;
+        let button = state.item.button(mtm)?;
+        let win = button.window()?;
+        Some(win.frame())
+    });
+    if let Some(btn_frame) = anchor {
+        let desired = Geometry {
+            x: btn_frame.origin.x + btn_frame.size.width - size.width,
+            y: btn_frame.origin.y - size.height - 4.0,
+            width: size.width,
+            height: size.height,
+        };
+        tray_panel.set_geometry(desired);
+    }
+    tray_panel.panel.orderFrontRegardless();
+}
 pub fn reset_geometry() {
     PANEL.with_borrow(|weak| {
         if let Some(adapter) = weak.upgrade() {
@@ -174,38 +211,17 @@ pub fn install_tray(on_action: impl Fn(TrayAction) + 'static) -> Result<(), Stri
         }
         let bar = NSStatusBar::systemStatusBar();
         let item = bar.statusItemWithLength(NSVariableStatusItemLength);
+        let target = TrayTarget::new(mtm);
         if let Some(button) = item.button(mtm) {
             button.setTitle(&NSString::from_str("⌨"));
-        }
-        let target = TrayTarget::new(mtm);
-        let menu = NSMenu::new(mtm);
-        let empty = NSString::from_str("");
-
-        let add_item = |title: &str, action: objc2::runtime::Sel| {
             // SAFETY: target is a live main-thread TrayTarget with matching selector.
-            let menu_item = unsafe {
-                NSMenuItem::initWithTitle_action_keyEquivalent(
-                    mtm.alloc(),
-                    &NSString::from_str(title),
-                    Some(action),
-                    &empty,
-                )
-            };
-            unsafe { menu_item.setTarget(Some(&target)) };
-            menu.addItem(&menu_item);
-        };
-
-        add_item("Show Keyboard", sel!(showKeyboard:));
-        add_item("Hide Keyboard", sel!(hideKeyboard:));
-        add_item("Settings...", sel!(openSettings:));
-        add_item("Reset Position", sel!(resetGeometry:));
-        menu.addItem(&NSMenuItem::separatorItem(mtm));
-        add_item("Quit MindsKiBoard", sel!(quitApp:));
-
-        item.setMenu(Some(&menu));
+            unsafe {
+                button.setTarget(Some(&target));
+                button.setAction(Some(sel!(trayClicked:)));
+            }
+        }
         *slot = Some(TrayState {
-            _item: item,
-            _menu: menu,
+            item,
             _target: target,
         });
     });
@@ -215,7 +231,7 @@ pub fn install_tray(on_action: impl Fn(TrayAction) + 'static) -> Result<(), Stri
 pub fn quit() {
     TRAY_STATE.with_borrow_mut(|slot| {
         if let Some(state) = slot.take() {
-            NSStatusBar::systemStatusBar().removeStatusItem(&state._item);
+            NSStatusBar::systemStatusBar().removeStatusItem(&state.item);
         }
     });
     QUIT.set(true);
@@ -680,25 +696,9 @@ define_class!(
     #[thread_kind = MainThreadOnly]
     struct TrayTarget;
     impl TrayTarget {
-        #[unsafe(method(showKeyboard:))]
-        fn show_keyboard(&self, _sender: Option<&NSObject>) {
-            dispatch_tray_action(TrayAction::Show);
-        }
-        #[unsafe(method(hideKeyboard:))]
-        fn hide_keyboard(&self, _sender: Option<&NSObject>) {
-            dispatch_tray_action(TrayAction::Hide);
-        }
-        #[unsafe(method(openSettings:))]
-        fn open_settings(&self, _sender: Option<&NSObject>) {
-            dispatch_tray_action(TrayAction::OpenSettings);
-        }
-        #[unsafe(method(resetGeometry:))]
-        fn reset_geometry(&self, _sender: Option<&NSObject>) {
-            dispatch_tray_action(TrayAction::ResetGeometry);
-        }
-        #[unsafe(method(quitApp:))]
-        fn quit_app(&self, _sender: Option<&NSObject>) {
-            dispatch_tray_action(TrayAction::Quit);
+        #[unsafe(method(trayClicked:))]
+        fn tray_clicked(&self, _sender: Option<&NSObject>) {
+            dispatch_tray_action(TrayAction::ToggleMenu);
         }
     }
     unsafe impl NSObjectProtocol for TrayTarget {}
