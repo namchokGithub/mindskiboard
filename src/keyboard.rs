@@ -437,6 +437,10 @@ pub trait Input {
     fn target(&self) -> Result<u64, InputError>;
     /// Errors report the count of events accepted from the start of this batch.
     fn send(&mut self, events: &[KeyEvent]) -> Result<(), InputError>;
+    /// Inserts Unicode text independent of the OS input source. Never log `text`.
+    fn send_text(&mut self, _text: &str) -> Result<(), InputError> {
+        Err(InputError::not_sent("Unicode text output is unavailable"))
+    }
     fn shift_is_down(&self) -> bool {
         false
     }
@@ -550,6 +554,25 @@ impl Keyboard {
         Ok(current_target)
     }
 
+    /// Types `text` as Unicode into the current target. The caller only uses
+    /// this when no Ctrl/Alt/Meta is latched, so shortcuts stay physical keys.
+    pub fn type_text(
+        &mut self,
+        text: &str,
+        target: Option<u64>,
+        input: &mut impl Input,
+    ) -> Result<u64, InputError> {
+        if !self.pending.is_empty() {
+            self.cancel(input)?;
+        }
+        let current_target = input.target()?;
+        if target.is_some_and(|expected| expected != current_target) {
+            return Err(InputError::TargetChanged);
+        }
+        input.send_text(text)?;
+        Ok(current_target)
+    }
+
     pub fn cancel(&mut self, input: &mut impl Input) -> Result<(), InputError> {
         self.latched = Modifiers::default();
         let mut error = None;
@@ -588,6 +611,7 @@ mod tests {
         target_calls: std::cell::Cell<usize>,
         denied: bool,
         physical_shift: bool,
+        text: String,
     }
 
     impl Input for RecordingInput {
@@ -615,6 +639,10 @@ mod tests {
                 self.events.extend_from_slice(events);
                 Ok(())
             }
+        }
+        fn send_text(&mut self, text: &str) -> Result<(), InputError> {
+            self.text.push_str(text);
+            Ok(())
         }
     }
 
@@ -880,5 +908,21 @@ mod tests {
             assert_eq!(Key::NumpadAdd.native_code(), 0x45);
             assert_eq!(Key::NumpadEnter.native_code(), 0x4c);
         }
+    }
+
+    #[test]
+    fn type_text_sends_unicode_and_stops_on_target_change() {
+        let mut keyboard = Keyboard::default();
+        let mut input = RecordingInput {
+            target: 7,
+            ..Default::default()
+        };
+        assert_eq!(keyboard.type_text("ก", Some(7), &mut input), Ok(7));
+        assert_eq!(
+            keyboard.type_text("ข", Some(8), &mut input),
+            Err(InputError::TargetChanged)
+        );
+        assert_eq!(input.text, "ก");
+        assert!(input.events.is_empty());
     }
 }

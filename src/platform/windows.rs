@@ -19,8 +19,8 @@ use windows_sys::Win32::Graphics::Gdi::{
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
-    KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, SendInput, VK_CONTROL, VK_LBUTTON, VK_LWIN, VK_MENU,
-    VK_PAUSE, VK_RBUTTON, VK_RWIN, VK_SHIFT,
+    KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, KEYEVENTF_UNICODE, SendInput, VK_CONTROL, VK_LBUTTON,
+    VK_LWIN, VK_MENU, VK_PAUSE, VK_RBUTTON, VK_RWIN, VK_SHIFT,
 };
 use windows_sys::Win32::UI::Shell::{
     DefSubclassProc, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW,
@@ -1068,6 +1068,47 @@ impl Input for NativeInput {
                 accepted: sent as usize,
                 message: format!(
                     "SendInput accepted {sent}/{} events ({}). UIPI may block elevated/protected targets.",
+                    inputs.len(),
+                    std::io::Error::last_os_error(),
+                ),
+            });
+        }
+        Ok(())
+    }
+
+    fn send_text(&mut self, text: &str) -> Result<(), InputError> {
+        // One down/up pair per UTF-16 unit; surrogate pairs become two units.
+        let inputs: Vec<_> = text
+            .encode_utf16()
+            .flat_map(|unit| {
+                [0, KEYEVENTF_KEYUP].map(|up| INPUT {
+                    r#type: INPUT_KEYBOARD,
+                    Anonymous: INPUT_0 {
+                        ki: KEYBDINPUT {
+                            wVk: 0,
+                            wScan: unit,
+                            dwFlags: KEYEVENTF_UNICODE | up,
+                            time: 0,
+                            dwExtraInfo: 0,
+                        },
+                    },
+                })
+            })
+            .collect();
+        // SAFETY: contiguous initialized INPUT array, correct element size;
+        // Unicode packets (VK_PACKET) are inserted as one serial batch.
+        let sent = unsafe {
+            SendInput(
+                inputs.len() as u32,
+                inputs.as_ptr(),
+                std::mem::size_of::<INPUT>() as i32,
+            )
+        };
+        if sent != inputs.len() as u32 {
+            return Err(InputError::DeliveryFailed {
+                accepted: sent as usize,
+                message: format!(
+                    "SendInput accepted {sent}/{} text events ({}). UIPI may block elevated/protected targets.",
                     inputs.len(),
                     std::io::Error::last_os_error(),
                 ),

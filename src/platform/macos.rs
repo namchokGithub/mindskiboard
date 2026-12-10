@@ -163,19 +163,7 @@ impl Input for NativeInput {
     }
 
     fn send(&mut self, events: &[KeyEvent]) -> Result<(), InputError> {
-        // Public OS queries; no prompt, global key monitor, or permission bypass.
-        if !unsafe { AXIsProcessTrusted() } {
-            return Err(InputError::PermissionDenied);
-        }
-        let pid = self.pid.get();
-        if pid <= 0 {
-            return Err(InputError::NoTarget);
-        }
-        if unsafe { IsSecureEventInputEnabled() } != 0 {
-            return Err(InputError::not_sent(
-                "Secure Input is enabled; input is disabled.",
-            ));
-        }
+        let pid = self.delivery_pid()?;
         let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState)
             .map_err(|()| InputError::not_sent("cannot allocate event source"))?;
         // Allocate the entire stroke before posting any part of it.
@@ -206,6 +194,65 @@ impl Input for NativeInput {
             event.post_to_pid(pid);
         }
         Ok(())
+    }
+
+    fn send_text(&mut self, text: &str) -> Result<(), InputError> {
+        let pid = self.delivery_pid()?;
+        let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState)
+            .map_err(|()| InputError::not_sent("cannot allocate event source"))?;
+        // A keyboard event carries at most 20 UTF-16 units of Unicode text.
+        let units: Vec<u16> = text.encode_utf16().collect();
+        let mut chunks = Vec::new();
+        let mut start = 0;
+        while start < units.len() {
+            let mut end = (start + MAX_UNICODE_UNITS).min(units.len());
+            // Never split a surrogate pair across events.
+            if end < units.len() && (0xD800..0xDC00).contains(&units[end - 1]) {
+                end -= 1;
+            }
+            chunks.push(&units[start..end]);
+            start = end;
+        }
+        // Allocate every event before posting any of them.
+        let mut native_events = Vec::with_capacity(chunks.len() * 2);
+        for chunk in chunks {
+            for down in [true, false] {
+                // Virtual key 0 is a placeholder; the attached string is the input.
+                let native = CGEvent::new_keyboard_event(source.clone(), 0, down)
+                    .map_err(|()| InputError::not_sent("cannot allocate text event"))?;
+                // Physical modifiers must not turn text into a shortcut.
+                native.set_flags(CGEventFlags::CGEventFlagNull);
+                native.set_string_from_utf16_unchecked(chunk);
+                native_events.push(native);
+            }
+        }
+        for event in native_events {
+            event.post_to_pid(pid);
+        }
+        Ok(())
+    }
+}
+
+/// `CGEventKeyboardSetUnicodeString` limit per event.
+const MAX_UNICODE_UNITS: usize = 20;
+
+impl NativeInput {
+    /// Checks permission, target and Secure Input before posting anything.
+    fn delivery_pid(&self) -> Result<i32, InputError> {
+        // Public OS queries; no prompt, global key monitor, or permission bypass.
+        if !unsafe { AXIsProcessTrusted() } {
+            return Err(InputError::PermissionDenied);
+        }
+        let pid = self.pid.get();
+        if pid <= 0 {
+            return Err(InputError::NoTarget);
+        }
+        if unsafe { IsSecureEventInputEnabled() } != 0 {
+            return Err(InputError::not_sent(
+                "Secure Input is enabled; input is disabled.",
+            ));
+        }
+        Ok(pid)
     }
 }
 

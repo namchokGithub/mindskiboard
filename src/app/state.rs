@@ -29,6 +29,9 @@ pub(super) struct State {
     pub(super) posted: u64,
     pub(super) errors: u64,
     pub(super) repeat: Option<(Key, u64, Instant)>,
+    /// E0 PoC: send mapped characters as Unicode text instead of key codes.
+    /// Enabled only by the `MINDSKIBOARD_UNICODE_POC` environment variable.
+    pub(super) unicode_poc: bool,
 }
 
 impl State {
@@ -62,6 +65,7 @@ impl State {
             posted: 0,
             errors: 0,
             repeat: None,
+            unicode_poc: std::env::var_os("MINDSKIBOARD_UNICODE_POC").is_some(),
         }
     }
     pub(super) fn cancel(&mut self) -> Result<(), InputError> {
@@ -73,13 +77,36 @@ impl State {
         self.input.focus.set(Duration::ZERO);
         self.input.post = Duration::ZERO;
         self.attempts += 1;
-        let result = self.keyboard.tap(key, target, &mut self.input);
+        let result = match self.unicode_text(key) {
+            Some(text) => self.keyboard.type_text(&text, target, &mut self.input),
+            None => self.keyboard.tap(key, target, &mut self.input),
+        };
         if result.is_ok() {
             self.posted += 1;
         } else {
             self.errors += 1;
         }
         result
+    }
+    /// The layout's character for `key` when it should be sent as Unicode:
+    /// PoC enabled, key mapped by the layout, and no Ctrl/Alt/Meta latched or
+    /// held (those stay physical so shortcuts work).
+    fn unicode_text(&self, key: Key) -> Option<String> {
+        if !self.unicode_poc {
+            return None;
+        }
+        let latched = self.keyboard.modifiers();
+        let held = self.input.physical_modifiers();
+        if latched.control || latched.alt || latched.meta || held.control || held.alt || held.meta {
+            return None;
+        }
+        let label = self.keymap.keys.get(&key)?;
+        let text = if latched.shift || held.shift {
+            label.secondary.as_ref().unwrap_or(&label.primary)
+        } else {
+            &label.primary
+        };
+        Some(text.clone())
     }
 }
 
@@ -102,6 +129,12 @@ impl Input for TimedInput {
     fn send(&mut self, events: &[KeyEvent]) -> Result<(), InputError> {
         let started = Instant::now();
         let result = self.native.send(events);
+        self.post += started.elapsed();
+        result
+    }
+    fn send_text(&mut self, text: &str) -> Result<(), InputError> {
+        let started = Instant::now();
+        let result = self.native.send_text(text);
         self.post += started.elapsed();
         result
     }

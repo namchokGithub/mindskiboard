@@ -415,6 +415,56 @@ Windows compilation could not run offline: `accesskit_windows` is not cached
 and only the macOS Rust target is installed. See README for Windows build and
 manual acceptance steps.
 
+### 3b — Independent Input Engine (proposed 2026-12-10; awaiting approval)
+
+Goal: type the selected language without depending on the OS input source.
+Scope: English, Thai and Korean. Japanese/Chinese stay After MVP.
+
+Decisions (user, 2026-12-10): Korean preedit is shown inline in the target
+(replace via Backspace); Korean Backspace removes one jamo; English, Thai and
+Korean printable characters are sent as Unicode text.
+
+Target pipeline: UI -> layout manager (key mapping, Shift, local Caps Lock) ->
+`src/engine/` (`InputEngine`: Direct for English/Thai, Hangul for Korean) ->
+text output (`src/keyboard.rs`) -> native `send_text`/key events -> target app.
+
+Output rule: a printable character with no Cmd/Ctrl/Alt/Win latched is sent as
+Unicode text; anything else (latched shortcuts, Backspace, Enter, Tab, arrows,
+function keys) keeps the existing paired physical key events.
+
+- [ ] **E0 — Unicode output PoC (native, both OSes).** Add `Input::send_text`;
+      macOS `CGEventKeyboardSetUnicodeString` (<= 20 UTF-16 units per event),
+      Windows `SendInput` with `KEYEVENTF_UNICODE` (surrogate pairs as two
+      inputs). Gate (user-run): Thai and Hangul text in TextEdit, Notes, Chrome,
+      VS Code and Terminal on each OS, with the OS input source set to ABC/US
+      and to Thai/Korean; record apps that ignore Unicode events.
+      Implemented 2026-12-10 behind `MINDSKIBOARD_UNICODE_POC=1` (default
+      behavior unchanged): layout-mapped keys with no Ctrl/Alt/Meta go through
+      `Keyboard::type_text`. Korean sends single jamo until E2. macOS
+      compile-checked; Windows compile and both runtime gates pending.
+- [ ] **E1 — Engine trait and Direct engine.** `InputEngine` returns text,
+      Backspace and key outputs; English/Thai map from layout JSON
+      (`primary`/`secondary`, user overrides in `<settings>/layouts/`); local
+      Caps Lock latch; remove the OS input-source requirement for Thai.
+      Tests: Shift/Caps mapping and the shortcut-to-physical-key rule.
+- [ ] **E2 — Hangul composition engine.** Port syllable tables,
+      compose/decompose and compound vowel/final tables from Jamozy (MIT, same
+      author). Write a new free-typing 2-beolsik state machine; Jamozy's
+      `pressKey` is target-driven and is not reused. Commit the syllable on
+      layout change, target change, click, modifier, Esc or a non-jamo key.
+      Tests: 가, 각, 닭, 닭+ㅏ -> 달가, 의, jamo-level Backspace.
+- [ ] **E3 — Compatibility fallback and docs.** Settings option to send key
+      codes instead of Unicode (current behavior) for apps that ignore Unicode
+      events; update README/REQUIREMENTS; record Japanese/Chinese candidate
+      engine research (lazy-loaded engine, optional dictionary packs,
+      algorithmic before ML, no dictionaries at startup).
+
+Risks: some apps ignore Unicode events (games/raw input, remote desktop, some
+legacy Win32); an active OS IME may intercept events; inline Hangul replacement
+can delete the wrong character if the caret moves mid-syllable (mitigated by
+committing on click/focus change). The composition buffer is typed text and
+must never be logged. Windows remains compile/runtime unverified until tested.
+
 ### 4 — Portable release validation & remaining MVP gates
 
 Files: packaging configuration and release documentation, scoped after Stage 3 verification.
