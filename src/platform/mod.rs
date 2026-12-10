@@ -66,6 +66,9 @@ pub fn key_label(action: crate::config::Action, label: &str) -> &str {
 }
 
 pub fn input_source_hint(keymap: &crate::config::Keymap) -> &str {
+    if !crate::engine::uses_os_input_source(&keymap.id) {
+        return "Any (MindsKiBoard types Unicode)";
+    }
     #[cfg(target_os = "windows")]
     return match keymap.id.as_str() {
         "english" => "English (US)",

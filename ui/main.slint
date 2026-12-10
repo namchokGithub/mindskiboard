@@ -12,7 +12,7 @@ export struct KeyItem {
     primary: string,
     secondary: string,
     dual: bool,
-    modifier: int,
+    modifier: int, // 1 Shift, 2 Ctrl, 3 Alt, 4 Meta, 5 Caps Lock
     is-fn: bool,
 }
 
@@ -34,6 +34,8 @@ export component MainWindow inherits Window {
     in property <bool> alt-active;
     in property <bool> meta-active;
     in property <bool> fn-active;
+    // Local Caps Lock latch (Unicode layouts only).
+    in property <bool> caps-active;
     in property <bool> muted;
     in property <bool> pinned: true;
     in property <bool> collapsed: false;
@@ -201,7 +203,8 @@ export component MainWindow inherits Window {
                     primary: key.primary;
                     secondary: key.secondary;
                     dual: key.dual;
-                    shift-active: root.shift-active;
+                    // Caps Lock flips letter case pairs (non-dual keys) only.
+                    shift-active: key.dual ? root.shift-active : root.shift-active != root.caps-active;
                     key-color: root.key-color;
                     pressed-color: root.pressed-color;
                     text-color: root.text-color;
@@ -212,6 +215,7 @@ export component MainWindow inherits Window {
                         || (key.modifier == 2 && root.control-active)
                         || (key.modifier == 3 && root.alt-active)
                         || (key.modifier == 4 && root.meta-active)
+                        || (key.modifier == 5 && root.caps-active)
                         || (key.is-fn && root.fn-active);
                     press => { root.key-pressed(key.id); }
                     release => { root.key-released(); }

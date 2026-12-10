@@ -143,10 +143,12 @@ are accepted. Modifiers latch locally until toggled or reset; each stroke posts
 paired native down/up events. Layout changes, settings controls, hide and exit
 cancel repeat and reset latches.
 
-Language buttons change labels only. Select the matching OS input source:
-ABC/U.S. on macOS or English (US) on Windows; Thai Kedmanee; Korean 2-Set;
-Japanese Romaji; or Simplified Chinese Pinyin. Windows uses the corresponding
-Microsoft IMEs. Japanese/Chinese layouts show the Roman keys used by their native IMEs;
+English and Thai type their layout characters as Unicode text, independent of
+the OS input source; Ctrl/Alt/Cmd/Win shortcuts and editing keys (Space, Enter,
+Backspace, arrows) are still sent as physical keys, and Caps Lock is a local
+latch. Korean, Japanese and Chinese still send physical keys: select the
+matching OS input source (Korean 2-Set, Japanese Romaji or Simplified Chinese
+Pinyin; Windows uses the corresponding Microsoft IMEs). Japanese/Chinese layouts show the Roman keys used by their native IMEs;
 they do not inject translated text. Exact input sources and displayed labels
 must be validated on the user's system; Korean/Japanese/Chinese remain unverified.
 
@@ -200,6 +202,7 @@ src/app/               Shared coordinator: mod.rs wiring, state, board, actions,
 src/keyboard.rs        Physical keys, modifier latches, and paired events
 src/layout.rs          Proportional ANSI coordinate layout engine and Fn layer
 src/config.rs          Versioned JSON validation, fallback, and safe persistence
+src/engine/            Input engines: Unicode Direct (English/Thai), OS passthrough
 src/log.rs             Privacy-safe PoC error logging
 src/platform/          Target-specific native input, window, and tray/menu bar backends
 ui/main.slint          Compact frameless main window and Quick Settings popover

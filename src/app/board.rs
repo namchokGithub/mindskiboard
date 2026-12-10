@@ -2,6 +2,7 @@
 
 use super::state::State;
 use crate::config::{self, Action, Modifier};
+use crate::keyboard::Key;
 use crate::{KeyItem, MainWindow, layout, platform};
 use std::rc::Rc;
 
@@ -32,6 +33,7 @@ pub(super) fn rebuild_board(ui: &MainWindow, state: &mut State) {
                 Action::ToggleModifier {
                     modifier: Modifier::Meta,
                 } => 4,
+                Action::Key { key: Key::CapsLock } => 5,
                 _ => 0,
             };
             KeyItem {

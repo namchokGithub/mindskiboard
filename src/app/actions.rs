@@ -43,6 +43,7 @@ pub(super) fn report(
     ui.set_alt_active(modifiers.alt);
     ui.set_meta_active(modifiers.meta);
     ui.set_fn_active(state.fn_active);
+    ui.set_caps_active(state.caps_lock);
     match result {
         Ok(()) => ui.set_notice("".into()),
         Err(error) => {
@@ -94,7 +95,7 @@ pub(super) fn select_layout(
         return;
     }
     let (keymap, notice) = config::load_keymap(&state.root, id);
-    state.keymap = keymap;
+    state.set_keymap(keymap);
     rebuild_board(ui, state);
     persist_settings(ui, state);
     sync_if_open(settings_ui, state);

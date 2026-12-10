@@ -10,6 +10,7 @@ mod tray_menu;
 
 use crate::MainWindow;
 use crate::config::{self, Action, Settings, Store};
+use crate::keyboard::Key;
 use crate::platform;
 use actions::{
     accepts_selection, cancel_ui, persist_settings, report, select_form_factor, select_layout,
@@ -116,6 +117,11 @@ fn wire_keys(ui: &MainWindow, state: &Rc<RefCell<State>>, repeat: &Rc<slint::Tim
                 return;
             };
             let key = match action {
+                Action::Key { key: Key::CapsLock } if state_mut.local_caps_lock() => {
+                    state_mut.caps_lock = !state_mut.caps_lock;
+                    report(&ui, "caps-lock", &state_mut, Ok(()));
+                    return;
+                }
                 Action::Key { key } => key,
                 Action::ToggleModifier { modifier } => {
                     state_mut.keyboard.toggle_modifier(modifier);

@@ -268,7 +268,7 @@ pub(super) fn create_settings_window(
             state.collapsed = false;
             state.expanded_height = defaults.geometry.height;
             state.settings = defaults.clone();
-            state.keymap = keymap;
+            state.set_keymap(keymap);
             state.form_factor = form_factor;
             state.theme = theme;
             ui.set_collapsed(false);

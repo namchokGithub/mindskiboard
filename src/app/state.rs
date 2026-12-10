@@ -2,6 +2,7 @@
 //! auxiliary windows created on demand.
 
 use crate::config::{self, Action, FormFactor, Keymap, MAX_HEIGHT, MIN_HEIGHT, Settings, Store};
+use crate::engine::{self, EngineModifiers, InputEngine, Output};
 use crate::keyboard::{Input, InputError, Key, KeyEvent, Keyboard};
 use crate::platform::NativeInput;
 use crate::{QuickSettingsWindow, SettingsWindow, TrayMenuWindow};
@@ -16,7 +17,12 @@ pub(super) struct State {
     pub(super) root: PathBuf,
     pub(super) settings_path_display: String,
     pub(super) form_factor: FormFactor,
+    /// Change with `set_keymap` so the engine follows the layout.
     pub(super) keymap: Keymap,
+    /// Engine for the active layout only.
+    engine: Box<dyn InputEngine>,
+    /// Local Caps Lock latch, used when the engine owns Caps Lock.
+    pub(super) caps_lock: bool,
     pub(super) theme: config::Theme,
     pub(super) fn_active: bool,
     pub(super) collapsed: bool,
@@ -29,9 +35,6 @@ pub(super) struct State {
     pub(super) posted: u64,
     pub(super) errors: u64,
     pub(super) repeat: Option<(Key, u64, Instant)>,
-    /// E0 PoC: send mapped characters as Unicode text instead of key codes.
-    /// Enabled only by the `MINDSKIBOARD_UNICODE_POC` environment variable.
-    pub(super) unicode_poc: bool,
 }
 
 impl State {
@@ -52,7 +55,9 @@ impl State {
             root,
             settings_path_display,
             form_factor,
+            engine: engine::for_layout(&keymap),
             keymap,
+            caps_lock: false,
             theme,
             fn_active: false,
             collapsed: false,
@@ -65,48 +70,54 @@ impl State {
             posted: 0,
             errors: 0,
             repeat: None,
-            unicode_poc: std::env::var_os("MINDSKIBOARD_UNICODE_POC").is_some(),
         }
     }
     pub(super) fn cancel(&mut self) -> Result<(), InputError> {
         self.repeat = None;
         self.fn_active = false;
+        self.caps_lock = false;
         self.keyboard.cancel(&mut self.input)
+    }
+    pub(super) fn set_keymap(&mut self, keymap: Keymap) {
+        self.engine = engine::for_layout(&keymap);
+        self.keymap = keymap;
+    }
+    /// Whether the Caps Lock key toggles the local latch instead of being sent.
+    pub(super) fn local_caps_lock(&self) -> bool {
+        self.engine.local_caps_lock()
     }
     pub(super) fn stroke(&mut self, key: Key, target: Option<u64>) -> Result<u64, InputError> {
         self.input.focus.set(Duration::ZERO);
         self.input.post = Duration::ZERO;
         self.attempts += 1;
-        let result = match self.unicode_text(key) {
-            Some(text) => self.keyboard.type_text(&text, target, &mut self.input),
-            None => self.keyboard.tap(key, target, &mut self.input),
+        let latched = self.keyboard.modifiers();
+        let held = self.input.physical_modifiers();
+        let modifiers = EngineModifiers {
+            shift: latched.shift || held.shift,
+            caps_lock: self.caps_lock,
+            shortcut: latched.control
+                || latched.alt
+                || latched.meta
+                || held.control
+                || held.alt
+                || held.meta,
         };
+        let mut result = Err(InputError::not_sent("no output for key"));
+        for output in self.engine.press(key, modifiers) {
+            result = match output {
+                Output::Text(text) => self.keyboard.type_text(&text, target, &mut self.input),
+                Output::Key(key) => self.keyboard.tap(key, target, &mut self.input),
+            };
+            if result.is_err() {
+                break;
+            }
+        }
         if result.is_ok() {
             self.posted += 1;
         } else {
             self.errors += 1;
         }
         result
-    }
-    /// The layout's character for `key` when it should be sent as Unicode:
-    /// PoC enabled, key mapped by the layout, and no Ctrl/Alt/Meta latched or
-    /// held (those stay physical so shortcuts work).
-    fn unicode_text(&self, key: Key) -> Option<String> {
-        if !self.unicode_poc {
-            return None;
-        }
-        let latched = self.keyboard.modifiers();
-        let held = self.input.physical_modifiers();
-        if latched.control || latched.alt || latched.meta || held.control || held.alt || held.meta {
-            return None;
-        }
-        let label = self.keymap.keys.get(&key)?;
-        let text = if latched.shift || held.shift {
-            label.secondary.as_ref().unwrap_or(&label.primary)
-        } else {
-            &label.primary
-        };
-        Some(text.clone())
     }
 }
 

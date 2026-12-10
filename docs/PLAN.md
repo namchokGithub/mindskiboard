@@ -438,15 +438,20 @@ function keys) keeps the existing paired physical key events.
       inputs). Gate (user-run): Thai and Hangul text in TextEdit, Notes, Chrome,
       VS Code and Terminal on each OS, with the OS input source set to ABC/US
       and to Thai/Korean; record apps that ignore Unicode events.
-      Implemented 2026-12-10 behind `MINDSKIBOARD_UNICODE_POC=1` (default
-      behavior unchanged): layout-mapped keys with no Ctrl/Alt/Meta go through
-      `Keyboard::type_text`. Korean sends single jamo until E2. macOS
-      compile-checked; Windows compile and both runtime gates pending.
+      Implemented 2026-12-10 behind `MINDSKIBOARD_UNICODE_POC=1` (removed in
+      E1): layout-mapped keys with no Ctrl/Alt/Meta go through
+      `Keyboard::type_text`. Korean sends single jamo until E2.
+      macOS gate passed (user-reported 2026-12-10): Chrome, Terminal, Notes,
+      VS Code and a chat input. Windows compile and runtime pending.
 - [ ] **E1 — Engine trait and Direct engine.** `InputEngine` returns text,
       Backspace and key outputs; English/Thai map from layout JSON
       (`primary`/`secondary`, user overrides in `<settings>/layouts/`); local
       Caps Lock latch; remove the OS input-source requirement for Thai.
       Tests: Shift/Caps mapping and the shortcut-to-physical-key rule.
+      Implemented 2026-12-10: `src/engine/` (`InputEngine`, `Direct`, and a
+      `Passthrough` for Korean/Japanese/Chinese until their engines exist);
+      Unicode is the default and the PoC variable is removed. macOS
+      compile-checked; runtime on both OSes and Windows compile pending.
 - [ ] **E2 — Hangul composition engine.** Port syllable tables,
       compose/decompose and compound vowel/final tables from Jamozy (MIT, same
       author). Write a new free-typing 2-beolsik state machine; Jamozy's

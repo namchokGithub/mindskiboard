@@ -248,7 +248,7 @@ pub struct ResolvedBoard {
     pub keys: Vec<ResolvedKey>,
 }
 
-fn is_case_pair(primary: &str, secondary: &str) -> bool {
+pub(crate) fn is_case_pair(primary: &str, secondary: &str) -> bool {
     primary != secondary
         && primary.to_uppercase() == secondary
         && secondary.to_lowercase() == primary
