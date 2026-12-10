@@ -19,8 +19,8 @@ use windows_sys::Win32::Graphics::Gdi::{
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
-    KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, SendInput, VK_CONTROL, VK_LWIN, VK_MENU, VK_PAUSE,
-    VK_RWIN, VK_SHIFT,
+    KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, SendInput, VK_CONTROL, VK_LBUTTON, VK_LWIN, VK_MENU,
+    VK_PAUSE, VK_RBUTTON, VK_RWIN, VK_SHIFT,
 };
 use windows_sys::Win32::UI::Shell::{
     DefSubclassProc, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW,
@@ -51,6 +51,8 @@ type TrayCallback = Box<dyn Fn(TrayAction)>;
 // No Arc<Window> is retained: Slint must be able to destroy its hidden window.
 thread_local! {
     static HANDLE: Cell<HWND> = const { Cell::new(std::ptr::null_mut()) };
+    static QUICK_HANDLE: Cell<HWND> = const { Cell::new(std::ptr::null_mut()) };
+    static TRAY_MENU_HANDLE: Cell<HWND> = const { Cell::new(std::ptr::null_mut()) };
     static SETTINGS: RefCell<Settings> = RefCell::new(Settings::default());
     static APPLYING: Cell<bool> = const { Cell::new(false) };
     static COLLAPSED: Cell<bool> = const { Cell::new(false) };
@@ -261,6 +263,7 @@ fn configure_quick_settings_native(window: &winit::window::Window) -> Result<(),
         }
         apply_rounded_corners(hwnd, 12.0);
     }
+    QUICK_HANDLE.set(hwnd);
     window.set_resizable(false);
     Ok(())
 }
@@ -331,8 +334,57 @@ fn configure_tray_menu_native(window: &winit::window::Window) -> Result<(), Stri
         }
         apply_rounded_corners(hwnd, 12.0);
     }
+    TRAY_MENU_HANDLE.set(hwnd);
     window.set_resizable(false);
     Ok(())
+}
+
+fn point_in_hwnd(pt: POINT, hwnd: HWND) -> bool {
+    if hwnd.is_null() {
+        return false;
+    }
+    let mut rect = RECT::default();
+    // SAFETY: live or stale check — GetWindowRect returns 0 if invalid.
+    if unsafe { GetWindowRect(hwnd, &mut rect) } == 0 {
+        return false;
+    }
+    pt.x >= rect.left && pt.x <= rect.right && pt.y >= rect.top && pt.y <= rect.bottom
+}
+
+pub fn is_mouse_button_down() -> bool {
+    // SAFETY: GetAsyncKeyState is safe to call on any thread.
+    unsafe { GetAsyncKeyState(VK_LBUTTON as i32) < 0 || GetAsyncKeyState(VK_RBUTTON as i32) < 0 }
+}
+
+pub fn is_click_outside_popovers() -> bool {
+    if !is_mouse_button_down() {
+        return false;
+    }
+    let mut pt = POINT::default();
+    // SAFETY: valid output POINT struct.
+    if unsafe { GetCursorPos(&mut pt) } == 0 {
+        return false;
+    }
+    if point_in_hwnd(pt, QUICK_HANDLE.get()) || point_in_hwnd(pt, TRAY_MENU_HANDLE.get()) {
+        return false;
+    }
+    // Exclude the bottom-right `⋯` button on MainWindow so clicking it toggles cleanly.
+    let main_hwnd = HANDLE.get();
+    if !main_hwnd.is_null() {
+        let mut rect = RECT::default();
+        let dpi = unsafe { GetDpiForWindow(main_hwnd) };
+        if dpi != 0 && unsafe { GetWindowRect(main_hwnd, &mut rect) } != 0 {
+            let pad = (42.0 * (dpi as f64 / 96.0)).round() as i32;
+            if pt.x >= rect.right - pad
+                && pt.x <= rect.right
+                && pt.y >= rect.bottom - pad
+                && pt.y <= rect.bottom
+            {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 fn configure_settings_native(window: &winit::window::Window) -> Result<(), String> {
@@ -900,6 +952,12 @@ unsafe extern "system" fn quick_settings_window(
             return result;
         }
         if message == WM_NCDESTROY {
+            if QUICK_HANDLE.get() == hwnd {
+                QUICK_HANDLE.set(std::ptr::null_mut());
+            }
+            if TRAY_MENU_HANDLE.get() == hwnd {
+                TRAY_MENU_HANDLE.set(std::ptr::null_mut());
+            }
             RemoveWindowSubclass(hwnd, Some(quick_settings_window), id);
         }
         DefSubclassProc(hwnd, message, wparam, lparam)

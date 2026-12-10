@@ -12,8 +12,9 @@ use objc2_foundation::NSString;
 use crate::keyboard::{Input, InputError, KeyEvent, Modifiers};
 pub use host::{
     apply_settings, configure_quick_settings_window, configure_tray_menu_window, geometry,
-    initialize, install_tray, quit, reset_geometry, resize_by, set_always_on_top, set_collapsed,
-    set_opacity, set_visible, set_window_size,
+    initialize, install_tray, is_click_outside_popovers, is_mouse_button_down, quit,
+    reset_geometry, resize_by, set_always_on_top, set_collapsed, set_opacity, set_visible,
+    set_window_size,
 };
 
 #[link(name = "ApplicationServices", kind = "framework")]

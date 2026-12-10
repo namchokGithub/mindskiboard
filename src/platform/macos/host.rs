@@ -217,6 +217,62 @@ pub fn configure_tray_menu_window() {
     }
     tray_panel.panel.orderFrontRegardless();
 }
+
+fn point_in_rect(pt: NSPoint, rect: NSRect) -> bool {
+    pt.x >= rect.origin.x
+        && pt.x <= rect.origin.x + rect.size.width
+        && pt.y >= rect.origin.y
+        && pt.y <= rect.origin.y + rect.size.height
+}
+
+pub fn is_mouse_button_down() -> bool {
+    NSEvent::pressedMouseButtons() != 0
+}
+
+pub fn is_click_outside_popovers() -> bool {
+    if !is_mouse_button_down() {
+        return false;
+    }
+    let pt = NSEvent::mouseLocation();
+    let in_quick = QUICK_PANEL.with_borrow(|weak| {
+        weak.upgrade()
+            .is_some_and(|a| a.panel.isVisible() && point_in_rect(pt, a.panel.frame()))
+    });
+    if in_quick {
+        return false;
+    }
+    let in_tray = TRAY_PANEL.with_borrow(|weak| {
+        weak.upgrade()
+            .is_some_and(|a| a.panel.isVisible() && point_in_rect(pt, a.panel.frame()))
+    });
+    if in_tray {
+        return false;
+    }
+    // Exclude the Menu Bar status button so clicking it lets trayClicked: toggle cleanly.
+    let in_status_btn = MainThreadMarker::new().is_some_and(|mtm| {
+        TRAY_STATE.with_borrow(|slot| {
+            slot.as_ref()
+                .and_then(|s| s.item.button(mtm))
+                .and_then(|b| b.window())
+                .is_some_and(|w| point_in_rect(pt, w.frame()))
+        })
+    });
+    if in_status_btn {
+        return false;
+    }
+    // Exclude the bottom-right `⋯` Quick Settings button on MainWindow.
+    let in_more_btn = PANEL.with_borrow(|weak| {
+        weak.upgrade().is_some_and(|a| {
+            let f = a.panel.frame();
+            let more = NSRect::new(
+                NSPoint::new(f.origin.x + f.size.width - 42.0, f.origin.y),
+                NSSize::new(42.0, 42.0),
+            );
+            a.panel.isVisible() && point_in_rect(pt, more)
+        })
+    });
+    !in_more_btn
+}
 pub fn reset_geometry() {
     PANEL.with_borrow(|weak| {
         if let Some(adapter) = weak.upgrade() {

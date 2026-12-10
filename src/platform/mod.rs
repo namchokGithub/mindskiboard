@@ -11,13 +11,16 @@ mod macos;
 mod windows;
 
 #[cfg(target_os = "macos")]
-pub use macos::{NativeInput, apply_settings, geometry, initialize, install_tray, quit};
+pub use macos::{
+    NativeInput, apply_settings, geometry, initialize, install_tray, is_click_outside_popovers,
+    is_mouse_button_down, quit,
+};
 #[cfg(target_os = "windows")]
 pub use windows::{
     NativeInput, apply_settings, configure_quick_settings_window, configure_settings_window,
-    configure_tray_menu_window, configure_window, geometry, initialize, install_tray, quit,
-    reset_geometry, resize_by, set_always_on_top, set_collapsed, set_opacity, set_visible,
-    set_window_size,
+    configure_tray_menu_window, configure_window, geometry, initialize, install_tray,
+    is_click_outside_popovers, is_mouse_button_down, quit, reset_geometry, resize_by,
+    set_always_on_top, set_collapsed, set_opacity, set_visible, set_window_size,
 };
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]

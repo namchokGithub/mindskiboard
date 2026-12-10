@@ -988,6 +988,38 @@ fn create_tray_menu_window(
     Ok(win)
 }
 
+fn start_popover_dismiss_watcher(
+    main_weak: slint::Weak<MainWindow>,
+    aux_ui: Rc<RefCell<AuxWindows>>,
+    dismiss_timer: &Rc<slint::Timer>,
+) {
+    let was_down = std::cell::Cell::new(platform::is_mouse_button_down());
+    let timer_ref = dismiss_timer.clone();
+    dismiss_timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(40),
+        move || {
+            let any_open = {
+                let aux = aux_ui.borrow();
+                aux.quick_open || aux.tray_menu_open
+            };
+            if !any_open {
+                timer_ref.stop();
+                return;
+            }
+            let down = platform::is_mouse_button_down();
+            let prev = was_down.replace(down);
+            if !prev && down && platform::is_click_outside_popovers() {
+                if let Some(ui) = main_weak.upgrade() {
+                    hide_quick_window(&ui, &aux_ui);
+                }
+                hide_tray_menu_window(&aux_ui);
+                timer_ref.stop();
+            }
+        },
+    );
+}
+
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     platform::initialize()?;
     let ui = MainWindow::new()?;
@@ -1033,6 +1065,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let state = Rc::new(RefCell::new(initial));
     let settings_ui: Rc<RefCell<AuxWindows>> = Rc::new(RefCell::new(AuxWindows::default()));
     let repeat = Rc::new(slint::Timer::default());
+    let dismiss_timer = Rc::new(slint::Timer::default());
 
     ui.on_key_pressed({
         let weak = ui.as_weak();
@@ -1335,6 +1368,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         let aux_ui = settings_ui.clone();
         let state = state.clone();
         let timer = repeat.clone();
+        let dismiss_timer = dismiss_timer.clone();
         let open_settings = open_settings_action.clone();
         move || {
             timer.stop();
@@ -1378,6 +1412,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             };
             aux_ui.borrow_mut().quick_open = shown;
             ui.set_quick_settings_open(shown);
+            if shown {
+                start_popover_dismiss_watcher(weak.clone(), aux_ui.clone(), &dismiss_timer);
+            }
         }
     });
     ui.on_hide_requested({
@@ -1396,6 +1433,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         let aux_ui = settings_ui.clone();
         let state = state.clone();
         let timer = repeat.clone();
+        let dismiss_timer = dismiss_timer.clone();
         let set_visibility = set_visibility_action.clone();
         let open_settings = open_settings_section.clone();
         let quit = quit_action.clone();
@@ -1447,6 +1485,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     false
                 };
                 aux_ui.borrow_mut().tray_menu_open = shown;
+                if shown {
+                    start_popover_dismiss_watcher(weak.clone(), aux_ui.clone(), &dismiss_timer);
+                }
             }
             platform::TrayAction::ToggleVisibility => {
                 hide_tray_menu_window(&aux_ui);
