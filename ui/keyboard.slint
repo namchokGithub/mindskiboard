@@ -13,6 +13,7 @@ export component KeyCap inherits Rectangle {
     in property <color> text-color: #f1f3f5;
     in property <float> radius: 6;
     in property <string> theme-style: "neutral";
+    in property <string> font-family: "";
     callback press;
     callback release;
 
@@ -84,6 +85,7 @@ export component KeyCap inherits Rectangle {
         text: root.shift-active ? root.secondary : root.primary;
         color: root.text-color;
         font-size: root.primary-font;
+        font-family: root.font-family;
         overflow: elide;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -97,6 +99,7 @@ export component KeyCap inherits Rectangle {
         color: root.text-color;
         opacity: root.shift-active ? 1.0 : 0.55;
         font-size: root.secondary-font;
+        font-family: root.font-family;
         overflow: elide;
         horizontal-alignment: left;
     }
@@ -110,6 +113,7 @@ export component KeyCap inherits Rectangle {
         color: root.text-color;
         opacity: root.shift-active ? 0.55 : 1.0;
         font-size: root.primary-font;
+        font-family: root.font-family;
         overflow: elide;
         horizontal-alignment: center;
         vertical-alignment: center;

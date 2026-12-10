@@ -52,6 +52,7 @@ export component MainWindow inherits Window {
     in property <string> current-layout-name: "English";
     in property <string> current-form-factor-name: "Compact";
     in property <string> current-theme: "neutral";
+    in property <string> key-font-family: "";
     in property <string> notice: "";
     in property <bool> shift-active;
     in property <bool> control-active;
@@ -214,6 +215,7 @@ export component MainWindow inherits Window {
                     text-color: root.text-color;
                     radius: root.key-radius;
                     theme-style: root.current-theme;
+                    font-family: root.key-font-family;
                     latched: (key.modifier == 1 && root.shift-active)
                         || (key.modifier == 2 && root.control-active)
                         || (key.modifier == 3 && root.alt-active)

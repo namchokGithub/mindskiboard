@@ -207,10 +207,24 @@ fn rebuild_board(ui: &MainWindow, state: &mut State) {
     ui.set_board_rows(board.rows);
     ui.set_keys(Rc::new(slint::VecModel::from(keys)).into());
     ui.set_current_layout_name(state.keymap.name.clone().into());
+    ui.set_key_font_family(key_font_family(&state.keymap.id).into());
     ui.set_current_form_factor_name(state.form_factor.name.clone().into());
     ui.set_fn_active(state.fn_active);
     state.settings.layout = state.keymap.id.clone();
     state.settings.form_factor = state.form_factor.id.clone();
+}
+
+/// Returns a platform-specific keycap font family when the OS default fallback
+/// font draws unwanted glyphs (e.g. macOS Thonburi bakes dotted circles into
+/// standalone Thai combining marks, whereas Sukhumvit Set does not).
+fn key_font_family(layout_id: &str) -> &'static str {
+    #[cfg(target_os = "macos")]
+    if layout_id == "thai" {
+        return "Sukhumvit Set";
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = layout_id;
+    ""
 }
 
 fn color(hex: &str) -> slint::Color {

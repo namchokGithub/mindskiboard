@@ -80,7 +80,13 @@ Audio (`src/audio.rs`) and packaging configuration remain planned/future in `doc
 
 ### Project-Specific Rules
 
-One Cargo package uses `build.rs` to compile the shared keyboard UI. Native backends remain target-specific; Windows parity is implemented but not runtime-validated; runtime acceptance is tracked in `docs/PLAN.md`. The architecture in `docs/PLAN.md` separates UI presentation, Rust key/state coordination, target-specific native APIs, configuration, and audio. Validate non-activation and IME feasibility before expanding features; an ordinary window does not demonstrate either capability.
+- One Cargo package uses `build.rs` to compile the shared keyboard UI (`ui/*.slint`). The architecture in `docs/PLAN.md` separates UI presentation, Rust key/state coordination, target-specific native APIs, configuration, and planned audio.
+- **Windows and macOS parity (required):** Keep user-facing behavior, UI, layouts, themes, settings, and window/tray interactions consistent across Windows and macOS.
+  - Put shared logic and presentation in shared modules (`src/app.rs`, `src/keyboard.rs`, `src/layout.rs`, `src/config.rs`, `ui/*.slint`, `assets/`) rather than duplicating behavior per OS.
+  - Whenever a change touches platform-specific code (`src/platform/windows.rs`, `src/platform/macos.rs`, `src/platform/macos/`, or `#[cfg(target_os = ...)]` branches), update both Windows and macOS implementations together so neither platform drifts behind.
+  - Where OS mechanisms inherently differ (e.g., Win32 `Shell_NotifyIconW` System Tray vs. AppKit `NSStatusBar` Menu Bar, `LOCALAPPDATA` vs. Application Support), keep the user-facing capabilities and behavior equivalent and explicitly call out any unavoidable OS-level difference.
+  - Because a local `cargo check` only compiles the host OS target, review the opposite target's `#[cfg(target_os = ...)]` code and shared `src/platform/mod.rs` contract carefully, and report the non-host OS as compile/runtime unverified until checked on that platform.
+- Native backends remain target-specific; runtime acceptance and parity status are tracked in `docs/PLAN.md`.
 
 ## Working Conventions
 
