@@ -1,0 +1,625 @@
+import { VectorIcon } from "icons.slint";
+import { ChromeButton } from "keyboard.slint";
+
+component QuickSlider inherits Rectangle {
+    in property <float> minimum: 0.0;
+    in property <float> maximum: 1.0;
+    in-out property <float> value: 1.0;
+    in property <color> track-color: #e9ecf0;
+    in property <color> fill-color: #5277b0;
+    in property <color> thumb-border: #cfd5dd;
+    callback changed(float);
+    callback committed(float);
+
+    height: 20px;
+    border-radius: 10px;
+    background: root.track-color;
+
+    property <float> ratio: clamp(
+        (root.value - root.minimum) / max(root.maximum - root.minimum, 0.0001),
+        0.0,
+        1.0
+    );
+    property <length> thumb-size: 16px;
+    property <length> travel: max(root.width - root.thumb-size - 4px, 1px);
+
+    // Subtle active fill inside the pill track
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: clamp(2px + root.travel * root.ratio + root.thumb-size, root.thumb-size + 4px, parent.width);
+        height: parent.height;
+        border-radius: 10px;
+        background: root.fill-color;
+        opacity: 0.16;
+    }
+
+    // Crisp circular thumb
+    Rectangle {
+        x: 2px + root.travel * root.ratio;
+        y: (parent.height - root.thumb-size) / 2;
+        width: root.thumb-size;
+        height: root.thumb-size;
+        border-radius: root.thumb-size / 2;
+        background: #ffffff;
+        border-width: 1px;
+        border-color: root.thumb-border;
+    }
+
+    touch := TouchArea {
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                let frac = clamp((self.mouse-x - 10px) / root.travel, 0.0, 1.0);
+                let next = root.minimum + frac * (root.maximum - root.minimum);
+                root.value = next;
+                root.changed(next);
+            }
+            if event.button == PointerEventButton.left && (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                root.committed(root.value);
+            }
+        }
+        moved => {
+            if self.pressed {
+                let frac = clamp((self.mouse-x - 10px) / root.travel, 0.0, 1.0);
+                let next = root.minimum + frac * (root.maximum - root.minimum);
+                root.value = next;
+                root.changed(next);
+            }
+        }
+    }
+}
+
+component QuickCheckbox inherits Rectangle {
+    in property <string> label;
+    in property <bool> checked: false;
+    in property <color> text-color: #1f242c;
+    in property <color> hover-color: #e6ebf1;
+    in property <color> check-bg: #1f242c;
+    in property <color> check-fg: #ffffff;
+    in property <color> border-tone: #9aa3af;
+    callback toggled;
+
+    height: 30px;
+    border-radius: 7px;
+    background: touch.has-hover ? root.hover-color : transparent;
+    accessible-role: checkbox;
+    accessible-label: root.label;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.toggled(); }
+
+    HorizontalLayout {
+        padding-left: 2px;
+        padding-right: 4px;
+        spacing: 10px;
+        alignment: start;
+
+        Rectangle {
+            width: 19px;
+            height: 19px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 9.5px;
+            background: root.checked ? root.check-bg : transparent;
+            border-width: root.checked ? 0px : 1.5px;
+            border-color: root.border-tone;
+
+            if root.checked : VectorIcon {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                name: "check";
+                icon-color: root.check-fg;
+                icon-size: 12px;
+            }
+        }
+
+        Text {
+            text: root.label;
+            color: root.text-color;
+            font-size: 13px;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => { root.toggled(); }
+    }
+}
+
+component SizePill inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected: false;
+    in property <color> text-color: #1f242c;
+    in property <color> active-bg: #eef1f5;
+    in property <color> hover-bg: #f3f5f8;
+    callback clicked;
+
+    height: 30px;
+    border-radius: 15px;
+    background: root.selected ? root.active-bg : (touch.has-hover ? root.hover-bg : transparent);
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+
+    Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.label;
+        color: root.text-color;
+        opacity: root.selected ? 1.0 : 0.62;
+        font-size: 12px;
+        font-weight: root.selected ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+export component QuickSettingsWindow inherits Window {
+    in property <string> current-theme: "neutral";
+    in property <string> current-theme-name: "Neutral";
+    in property <int> size-preset: 1;
+    in-out property <float> opacity-value: 1.0;
+    in-out property <float> volume-value: 0.5;
+    in property <bool> pinned: true;
+    in property <bool> muted: false;
+
+    in property <color> surface: #20242b;
+    in property <color> key-color: #394351;
+    in property <color> pressed-color: #5277b0;
+    in property <color> text-color: #f1f3f5;
+
+    callback theme-selected(string);
+    callback size-preset-selected(int);
+    callback opacity-changed(float);
+    callback opacity-committed(float);
+    callback volume-changed(float);
+    callback volume-committed(float);
+    callback toggle-always-on-top;
+    callback toggle-mute;
+    callback open-settings;
+    callback close-requested;
+
+    property <bool> theme-menu-open: false;
+    property <bool> is-light: root.current-theme == "fluent";
+    property <color> card-bg: root.is-light ? #ffffff : root.surface;
+    property <color> divider-color: root.is-light ? #e6e8ec : root.key-color;
+    property <color> hover-color: root.is-light ? #f0f2f5 : root.key-color.brighter(0.10);
+    property <color> pill-active: root.is-light ? #eef0f3 : root.key-color.brighter(0.18);
+    property <color> track-color: root.is-light ? #eff1f4 : root.key-color.darker(0.18);
+    property <color> border-tone: root.is-light ? #d5d9e0 : root.key-color.brighter(0.24);
+    property <color> check-bg: root.is-light ? #1b1f26 : root.pressed-color;
+    property <color> check-fg: #ffffff;
+
+    title: "Quick Settings";
+    width: 288px;
+    height: 404px;
+    no-frame: true;
+    background: root.card-bg;
+
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: root.card-bg;
+        border-width: 1px;
+        border-color: root.border-tone;
+        border-radius: 12px;
+
+        VerticalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 8px;
+            padding-bottom: 10px;
+            spacing: 8px;
+
+            // Header (36px logical height — draggable on left, gear button on right)
+            HorizontalLayout {
+                height: 30px;
+                alignment: space-between;
+
+                Text {
+                    text: "Quick Settings";
+                    color: root.text-color;
+                    font-size: 14px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+
+                ChromeButton {
+                    icon: "gear";
+                    accessible-name: "Open All Settings";
+                    text-color: root.text-color;
+                    hover-color: root.hover-color;
+                    active-color: root.pressed-color;
+                    icon-size: 15px;
+                    clicked => {
+                        root.theme-menu-open = false;
+                        root.open-settings();
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 1px;
+                background: root.divider-color;
+            }
+
+            // Theme row
+            HorizontalLayout {
+                height: 32px;
+                spacing: 8px;
+
+                Rectangle {
+                    width: 16px;
+                    height: 32px;
+                    VectorIcon {
+                        x: 0px;
+                        y: (parent.height - self.height) / 2;
+                        name: "palette";
+                        icon-color: root.text-color;
+                        icon-size: 15px;
+                    }
+                }
+
+                Text {
+                    text: "Theme";
+                    color: root.text-color;
+                    font-size: 13px;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+
+                Rectangle {
+                    height: 28px;
+                    min-width: 102px;
+                    y: 2px;
+                    border-radius: 14px;
+                    background: theme-pill-touch.has-hover ? root.hover-color : transparent;
+                    border-width: 1px;
+                    border-color: root.border-tone;
+
+                    HorizontalLayout {
+                        padding-left: 11px;
+                        padding-right: 9px;
+                        spacing: 5px;
+                        alignment: center;
+
+                        Text {
+                            text: root.current-theme-name;
+                            color: root.text-color;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                        }
+
+                        Rectangle {
+                            width: 12px;
+                            height: 28px;
+                            VectorIcon {
+                                x: 0px;
+                                y: (parent.height - self.height) / 2;
+                                name: "chevron-down";
+                                icon-color: root.text-color;
+                                icon-size: 11px;
+                            }
+                        }
+                    }
+
+                    theme-pill-touch := TouchArea {
+                        clicked => { root.theme-menu-open = !root.theme-menu-open; }
+                    }
+                }
+            }
+
+            // Keyboard Size
+            HorizontalLayout {
+                height: 22px;
+                spacing: 8px;
+
+                Rectangle {
+                    width: 16px;
+                    height: 22px;
+                    VectorIcon {
+                        x: 0px;
+                        y: (parent.height - self.height) / 2;
+                        name: "resize";
+                        icon-color: root.text-color;
+                        icon-size: 15px;
+                    }
+                }
+
+                Text {
+                    text: "Keyboard Size";
+                    color: root.text-color;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                }
+            }
+
+            HorizontalLayout {
+                height: 30px;
+                spacing: 4px;
+
+                SizePill {
+                    horizontal-stretch: 1;
+                    label: "Small";
+                    selected: root.size-preset == 0;
+                    text-color: root.text-color;
+                    active-bg: root.pill-active;
+                    hover-bg: root.hover-color;
+                    clicked => { root.size-preset-selected(0); }
+                }
+                SizePill {
+                    horizontal-stretch: 1;
+                    label: "Medium";
+                    selected: root.size-preset == 1;
+                    text-color: root.text-color;
+                    active-bg: root.pill-active;
+                    hover-bg: root.hover-color;
+                    clicked => { root.size-preset-selected(1); }
+                }
+                SizePill {
+                    horizontal-stretch: 1;
+                    label: "Large";
+                    selected: root.size-preset == 2;
+                    text-color: root.text-color;
+                    active-bg: root.pill-active;
+                    hover-bg: root.hover-color;
+                    clicked => { root.size-preset-selected(2); }
+                }
+            }
+
+            // Opacity
+            HorizontalLayout {
+                height: 22px;
+                spacing: 8px;
+
+                Rectangle {
+                    width: 16px;
+                    height: 22px;
+                    VectorIcon {
+                        x: 0px;
+                        y: (parent.height - self.height) / 2;
+                        name: "layers";
+                        icon-color: root.text-color;
+                        icon-size: 15px;
+                    }
+                }
+
+                Text {
+                    text: "Opacity";
+                    color: root.text-color;
+                    font-size: 13px;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+
+                Text {
+                    text: Math.round(root.opacity-value * 100) + "%";
+                    color: root.text-color;
+                    opacity: 0.65;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+            }
+
+            QuickSlider {
+                minimum: 0.3;
+                maximum: 1.0;
+                value <=> root.opacity-value;
+                track-color: root.track-color;
+                fill-color: root.pressed-color;
+                thumb-border: root.border-tone;
+                changed(val) => { root.opacity-changed(val); }
+                committed(val) => { root.opacity-committed(val); }
+            }
+
+            // Volume
+            HorizontalLayout {
+                height: 22px;
+                spacing: 8px;
+
+                Rectangle {
+                    width: 16px;
+                    height: 22px;
+                    VectorIcon {
+                        x: 0px;
+                        y: (parent.height - self.height) / 2;
+                        name: root.muted ? "sound-off" : "sound-on";
+                        icon-color: root.text-color;
+                        icon-size: 15px;
+                    }
+                }
+
+                Text {
+                    text: "Volume";
+                    color: root.text-color;
+                    font-size: 13px;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+
+                Text {
+                    text: Math.round(root.volume-value * 100) + "%";
+                    color: root.text-color;
+                    opacity: 0.65;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+            }
+
+            QuickSlider {
+                minimum: 0.0;
+                maximum: 1.0;
+                value <=> root.volume-value;
+                track-color: root.track-color;
+                fill-color: root.pressed-color;
+                thumb-border: root.border-tone;
+                changed(val) => { root.volume-changed(val); }
+                committed(val) => { root.volume-committed(val); }
+            }
+
+            // Checkboxes
+            VerticalLayout {
+                spacing: 2px;
+
+                QuickCheckbox {
+                    label: "Always on top";
+                    checked: root.pinned;
+                    text-color: root.text-color;
+                    hover-color: root.hover-color;
+                    check-bg: root.check-bg;
+                    check-fg: root.check-fg;
+                    border-tone: root.border-tone;
+                    toggled => { root.toggle-always-on-top(); }
+                }
+
+                QuickCheckbox {
+                    label: "Keyboard sounds";
+                    checked: !root.muted;
+                    text-color: root.text-color;
+                    hover-color: root.hover-color;
+                    check-bg: root.check-bg;
+                    check-fg: root.check-fg;
+                    border-tone: root.border-tone;
+                    toggled => { root.toggle-mute(); }
+                }
+            }
+
+            Rectangle {
+                height: 1px;
+                background: root.divider-color;
+            }
+
+            // Footer: All Settings >
+            Rectangle {
+                height: 30px;
+                border-radius: 7px;
+                background: footer-touch.has-hover ? root.hover-color : transparent;
+
+                HorizontalLayout {
+                    padding-left: 2px;
+                    padding-right: 4px;
+                    spacing: 8px;
+
+                    Rectangle {
+                        width: 16px;
+                        height: 30px;
+                        VectorIcon {
+                            x: 0px;
+                            y: (parent.height - self.height) / 2;
+                            name: "gear";
+                            icon-color: root.text-color;
+                            icon-size: 15px;
+                        }
+                    }
+
+                    Text {
+                        text: "All Settings";
+                        color: root.text-color;
+                        font-size: 13px;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+
+                    Rectangle {
+                        width: 12px;
+                        height: 30px;
+                        VectorIcon {
+                            x: 0px;
+                            y: (parent.height - self.height) / 2;
+                            name: "chevron-right";
+                            icon-color: root.text-color;
+                            icon-size: 12px;
+                        }
+                    }
+                }
+
+                footer-touch := TouchArea {
+                    clicked => {
+                        root.theme-menu-open = false;
+                        root.open-settings();
+                    }
+                }
+            }
+        }
+
+        // Inline Theme selector dropdown overlay
+        if root.theme-menu-open : Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            background: transparent;
+
+            TouchArea {
+                clicked => { root.theme-menu-open = false; }
+            }
+
+            Rectangle {
+                x: parent.width - self.width - 16px;
+                y: 86px;
+                width: 144px;
+                height: 132px;
+                border-radius: 10px;
+                background: root.card-bg;
+                border-width: 1px;
+                border-color: root.border-tone;
+
+                TouchArea {}
+
+                VerticalLayout {
+                    padding: 6px;
+                    spacing: 2px;
+
+                    for item in [
+                        { id: "neutral", label: "Neutral" },
+                        { id: "fluent", label: "Fluent" },
+                        { id: "liquid_glass", label: "Liquid Glass" },
+                        { id: "mechanical", label: "Mechanical" },
+                    ] : Rectangle {
+                        height: 28px;
+                        border-radius: 6px;
+                        background: item.id == root.current-theme
+                            ? root.pill-active
+                            : (opt-touch.has-hover ? root.hover-color : transparent);
+
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 8px;
+                            spacing: 6px;
+
+                            Text {
+                                text: item.label;
+                                color: root.text-color;
+                                font-size: 12px;
+                                font-weight: item.id == root.current-theme ? 600 : 400;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                            }
+
+                            if item.id == root.current-theme : Rectangle {
+                                width: 12px;
+                                height: 28px;
+                                VectorIcon {
+                                    x: 0px;
+                                    y: (parent.height - self.height) / 2;
+                                    name: "check";
+                                    icon-color: root.text-color;
+                                    icon-size: 12px;
+                                }
+                            }
+                        }
+
+                        opt-touch := TouchArea {
+                            clicked => {
+                                root.theme-menu-open = false;
+                                root.theme-selected(item.id);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

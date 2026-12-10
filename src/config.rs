@@ -12,7 +12,18 @@ pub const MIN_HEIGHT: f64 = 220.0;
 pub const COLLAPSED_HEIGHT: f64 = 44.0;
 pub const MAX_WIDTH: f64 = 2560.0;
 pub const MAX_HEIGHT: f64 = 1600.0;
+pub const SIZE_PRESETS: [(f64, f64); 3] = [(640.0, 245.0), (820.0, 310.0), (1040.0, 395.0)];
 pub const LAYOUT_IDS: [&str; 5] = ["english", "thai", "korean", "japanese", "chinese"];
+
+pub fn size_preset_index(width: f64) -> i32 {
+    if width < 730.0 {
+        0
+    } else if width < 930.0 {
+        1
+    } else {
+        2
+    }
+}
 
 pub trait Validate {
     fn validate(&self) -> Result<(), String>;

@@ -4,7 +4,7 @@ use crate::config::{
 };
 use crate::keyboard::{Input, InputError, KeyEvent, Modifiers};
 use crate::platform::TrayAction;
-use crate::{MainWindow, SettingsWindow};
+use crate::{MainWindow, QuickSettingsWindow, SettingsWindow};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::ComponentHandle;
 use slint::winit_030::{WinitWindowAccessor, winit};
@@ -114,6 +114,80 @@ pub fn configure_settings_window(win: &SettingsWindow) {
             crate::log::error(&format!("settings-window {error}"));
         }
     });
+}
+
+pub fn configure_quick_settings_window(win: &QuickSettingsWindow) {
+    let weak = win.as_weak();
+    let _ = slint::spawn_local(async move {
+        let Some(win) = weak.upgrade() else {
+            return;
+        };
+        let result = async {
+            let native = win.window().winit_window().await?;
+            configure_quick_settings_native(&native).map_err(slint::PlatformError::from)
+            // Drop native here: retaining it would prevent hide/show.
+        }
+        .await;
+        if let Err(error) = result {
+            crate::log::error(&format!("quick-settings-window {error}"));
+        }
+    });
+}
+
+fn configure_quick_settings_native(window: &winit::window::Window) -> Result<(), String> {
+    let RawWindowHandle::Win32(handle) = window
+        .window_handle()
+        .map_err(|error| error.to_string())?
+        .as_raw()
+    else {
+        return Err("Expected a Win32 window".into());
+    };
+    let hwnd = handle.hwnd.get() as HWND;
+    // SAFETY: live HWND on the owning UI thread; subclass ID 3 is dedicated to QuickSettingsWindow.
+    unsafe {
+        let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        SetWindowLongPtrW(
+            hwnd,
+            GWL_EXSTYLE,
+            ex_style | (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW) as isize,
+        );
+        if SetWindowSubclass(hwnd, Some(quick_settings_window), 3, 0) == 0 {
+            return Err(last_error("Cannot install quick settings window handler"));
+        }
+        let mut quick_rect = RECT::default();
+        let mut main_rect = RECT::default();
+        let main_hwnd = HANDLE.get();
+        if !main_hwnd.is_null()
+            && GetWindowRect(hwnd, &mut quick_rect) != 0
+            && GetWindowRect(main_hwnd, &mut main_rect) != 0
+        {
+            let qw = quick_rect.right - quick_rect.left;
+            let qh = quick_rect.bottom - quick_rect.top;
+            let x = main_rect.right - qw;
+            let y = (main_rect.top - qh - 8).max(8);
+            SetWindowPos(
+                hwnd,
+                HWND_TOPMOST,
+                x,
+                y,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            );
+        } else {
+            SetWindowPos(
+                hwnd,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            );
+        }
+    }
+    window.set_resizable(false);
+    Ok(())
 }
 
 fn configure_settings_native(window: &winit::window::Window) -> Result<(), String> {
@@ -496,6 +570,12 @@ pub fn resize_by(factor: f64) -> Result<(), String> {
     desired.height = (desired.height * factor).clamp(MIN_HEIGHT, MAX_HEIGHT);
     apply_geometry(HANDLE.get(), desired)
 }
+pub fn set_window_size(width: f64, height: f64) -> Result<(), String> {
+    let mut desired = geometry().ok_or("Native window is not ready")?;
+    desired.width = width.clamp(MIN_WIDTH, MAX_WIDTH);
+    desired.height = height.clamp(MIN_HEIGHT, MAX_HEIGHT);
+    apply_geometry(HANDLE.get(), desired)
+}
 pub fn reset_geometry() -> Result<(), String> {
     COLLAPSED.set(false);
     apply_geometry(HANDLE.get(), Geometry::default())
@@ -681,6 +761,37 @@ unsafe extern "system" fn settings_window(
         }
         if message == WM_NCDESTROY {
             RemoveWindowSubclass(hwnd, Some(settings_window), id);
+        }
+        DefSubclassProc(hwnd, message, wparam, lparam)
+    }
+}
+
+unsafe extern "system" fn quick_settings_window(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    id: usize,
+    _data: usize,
+) -> LRESULT {
+    // SAFETY: comctl32 invokes this for the installed live HWND only.
+    unsafe {
+        if message == WM_MOUSEACTIVATE {
+            return MA_NOACTIVATE as LRESULT;
+        }
+        if message == WM_NCHITTEST {
+            if let Some(hit) = settings_hit_test(hwnd, lparam) {
+                return hit;
+            }
+        }
+        if message == WM_STYLECHANGING && wparam as i32 == GWL_EXSTYLE && lparam != 0 {
+            let result = DefSubclassProc(hwnd, message, wparam, lparam);
+            let style = &mut *(lparam as *mut STYLESTRUCT);
+            style.styleNew |= WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+            return result;
+        }
+        if message == WM_NCDESTROY {
+            RemoveWindowSubclass(hwnd, Some(quick_settings_window), id);
         }
         DefSubclassProc(hwnd, message, wparam, lparam)
     }

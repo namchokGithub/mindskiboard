@@ -4,7 +4,7 @@ use crate::config::{
 use crate::keyboard::{Input, InputError, Key, KeyEvent, Keyboard};
 use crate::layout;
 use crate::platform::{self, NativeInput};
-use crate::{KeyItem, MainWindow, SettingsWindow};
+use crate::{KeyItem, MainWindow, QuickSettingsWindow, SettingsWindow};
 use slint::ComponentHandle;
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -259,9 +259,55 @@ fn sync_settings_window(settings_win: &SettingsWindow, state: &State) {
     settings_win.set_text_color(color(&state.theme.text));
 }
 
-fn sync_if_open(settings_ui: &RefCell<Option<SettingsWindow>>, state: &State) {
-    if let Some(win) = settings_ui.borrow().as_ref() {
+#[derive(Default)]
+struct AuxWindows {
+    settings: Option<SettingsWindow>,
+    quick: Option<QuickSettingsWindow>,
+    quick_open: bool,
+}
+
+fn theme_display_name(id: &str) -> &'static str {
+    match id {
+        "fluent" => "Fluent",
+        "liquid_glass" => "Liquid Glass",
+        "mechanical" => "Mechanical",
+        _ => "Neutral",
+    }
+}
+
+fn sync_quick_window(quick_win: &QuickSettingsWindow, state: &State) {
+    let width = platform::geometry()
+        .map(|g| g.width)
+        .unwrap_or(state.settings.geometry.width);
+    quick_win.set_current_theme(state.theme.id.clone().into());
+    quick_win.set_current_theme_name(theme_display_name(&state.theme.id).into());
+    quick_win.set_size_preset(config::size_preset_index(width));
+    quick_win.set_opacity_value(state.settings.opacity as f32);
+    quick_win.set_volume_value(state.settings.volume as f32);
+    quick_win.set_pinned(state.settings.always_on_top);
+    quick_win.set_muted(state.settings.muted);
+    quick_win.set_surface(color(&state.theme.background));
+    quick_win.set_key_color(color(&state.theme.key));
+    quick_win.set_pressed_color(color(&state.theme.pressed));
+    quick_win.set_text_color(color(&state.theme.text));
+}
+
+fn hide_quick_window(ui: &MainWindow, aux: &RefCell<AuxWindows>) {
+    let mut aux = aux.borrow_mut();
+    if let Some(win) = aux.quick.as_ref() {
+        let _ = win.hide();
+    }
+    aux.quick_open = false;
+    ui.set_quick_settings_open(false);
+}
+
+fn sync_if_open(aux: &RefCell<AuxWindows>, state: &State) {
+    let aux = aux.borrow();
+    if let Some(win) = aux.settings.as_ref() {
         sync_settings_window(win, state);
+    }
+    if let Some(win) = aux.quick.as_ref() {
+        sync_quick_window(win, state);
     }
 }
 
@@ -270,12 +316,7 @@ fn next_id<'a>(ids: &[&'a str], current: &str) -> &'a str {
     ids[(index + 1) % ids.len()]
 }
 
-fn select_layout(
-    ui: &MainWindow,
-    settings_ui: &RefCell<Option<SettingsWindow>>,
-    state: &mut State,
-    id: &str,
-) {
+fn select_layout(ui: &MainWindow, settings_ui: &RefCell<AuxWindows>, state: &mut State, id: &str) {
     let result = cancel_ui(ui, state);
     let failed = result.is_err();
     report(ui, "layout", state, result);
@@ -294,7 +335,7 @@ fn select_layout(
 
 fn select_form_factor(
     ui: &MainWindow,
-    settings_ui: &RefCell<Option<SettingsWindow>>,
+    settings_ui: &RefCell<AuxWindows>,
     state: &mut State,
     id: &str,
 ) {
@@ -315,12 +356,7 @@ fn select_form_factor(
     }
 }
 
-fn select_theme(
-    ui: &MainWindow,
-    settings_ui: &RefCell<Option<SettingsWindow>>,
-    state: &mut State,
-    id: &str,
-) {
+fn select_theme(ui: &MainWindow, settings_ui: &RefCell<AuxWindows>, state: &mut State, id: &str) {
     let result = cancel_ui(ui, state);
     let failed = result.is_err();
     report(ui, "theme", state, result);
@@ -338,7 +374,7 @@ fn select_theme(
     }
 }
 
-fn toggle_mute(ui: &MainWindow, settings_ui: &RefCell<Option<SettingsWindow>>, state: &mut State) {
+fn toggle_mute(ui: &MainWindow, settings_ui: &RefCell<AuxWindows>, state: &mut State) {
     let result = cancel_ui(ui, state);
     let failed = result.is_err();
     report(ui, "mute", state, result);
@@ -351,11 +387,7 @@ fn toggle_mute(ui: &MainWindow, settings_ui: &RefCell<Option<SettingsWindow>>, s
     sync_if_open(settings_ui, state);
 }
 
-fn toggle_always_on_top(
-    ui: &MainWindow,
-    settings_ui: &RefCell<Option<SettingsWindow>>,
-    state: &mut State,
-) {
+fn toggle_always_on_top(ui: &MainWindow, settings_ui: &RefCell<AuxWindows>, state: &mut State) {
     let result = cancel_ui(ui, state);
     let failed = result.is_err();
     report(ui, "always-on-top", state, result);
@@ -375,7 +407,7 @@ fn toggle_always_on_top(
 
 fn create_settings_window(
     main_weak: slint::Weak<MainWindow>,
-    settings_ui: Rc<RefCell<Option<SettingsWindow>>>,
+    settings_ui: Rc<RefCell<AuxWindows>>,
     state: Rc<RefCell<State>>,
     repeat: Rc<slint::Timer>,
 ) -> Result<SettingsWindow, slint::PlatformError> {
@@ -438,6 +470,7 @@ fn create_settings_window(
     });
     win.on_opacity_changed({
         let main_weak = main_weak.clone();
+        let settings_ui = settings_ui.clone();
         let state = state.clone();
         let timer = repeat.clone();
         move |value| {
@@ -452,11 +485,14 @@ fn create_settings_window(
                 return;
             }
             state.settings.opacity = clamped;
-            ui.set_opacity_value(clamped as f32);
+            if let Some(quick) = settings_ui.borrow().quick.as_ref() {
+                quick.set_opacity_value(clamped as f32);
+            }
         }
     });
     win.on_opacity_committed({
         let main_weak = main_weak.clone();
+        let settings_ui = settings_ui.clone();
         let state = state.clone();
         move |value| {
             let Some(ui) = main_weak.upgrade() else {
@@ -469,27 +505,39 @@ fn create_settings_window(
                 return;
             }
             state.settings.opacity = clamped;
-            ui.set_opacity_value(clamped as f32);
+            if let Some(quick) = settings_ui.borrow().quick.as_ref() {
+                quick.set_opacity_value(clamped as f32);
+            }
             persist_settings(&ui, &mut state);
         }
     });
     win.on_volume_changed({
+        let settings_ui = settings_ui.clone();
         let state = state.clone();
         let timer = repeat.clone();
         move |value| {
             timer.stop();
-            state.borrow_mut().settings.volume = (value as f64).clamp(0.0, 1.0);
+            let clamped = (value as f64).clamp(0.0, 1.0);
+            state.borrow_mut().settings.volume = clamped;
+            if let Some(quick) = settings_ui.borrow().quick.as_ref() {
+                quick.set_volume_value(clamped as f32);
+            }
         }
     });
     win.on_volume_committed({
         let main_weak = main_weak.clone();
+        let settings_ui = settings_ui.clone();
         let state = state.clone();
         move |value| {
             let Some(ui) = main_weak.upgrade() else {
                 return;
             };
             let mut state = state.borrow_mut();
-            state.settings.volume = (value as f64).clamp(0.0, 1.0);
+            let clamped = (value as f64).clamp(0.0, 1.0);
+            state.settings.volume = clamped;
+            if let Some(quick) = settings_ui.borrow().quick.as_ref() {
+                quick.set_volume_value(clamped as f32);
+            }
             persist_settings(&ui, &mut state);
         }
     });
@@ -600,7 +648,6 @@ fn create_settings_window(
             ui.set_collapsed(false);
             ui.set_muted(defaults.muted);
             ui.set_pinned(defaults.always_on_top);
-            ui.set_opacity_value(defaults.opacity as f32);
             apply_theme(&ui, &state.theme);
             platform::apply_settings(&defaults);
             let _ = platform::set_opacity(defaults.opacity);
@@ -621,6 +668,197 @@ fn create_settings_window(
     });
     win.window()
         .on_close_requested(|| slint::CloseRequestResponse::HideWindow);
+
+    Ok(win)
+}
+
+fn create_quick_settings_window(
+    main_weak: slint::Weak<MainWindow>,
+    aux_ui: Rc<RefCell<AuxWindows>>,
+    state: Rc<RefCell<State>>,
+    repeat: Rc<slint::Timer>,
+    open_settings_action: Rc<dyn Fn()>,
+) -> Result<QuickSettingsWindow, slint::PlatformError> {
+    let win = QuickSettingsWindow::new()?;
+    sync_quick_window(&win, &state.borrow());
+
+    win.on_theme_selected({
+        let main_weak = main_weak.clone();
+        let aux_ui = aux_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move |id| {
+            timer.stop();
+            if let Some(ui) = main_weak.upgrade() {
+                select_theme(&ui, &aux_ui, &mut state.borrow_mut(), id.as_str());
+            }
+        }
+    });
+    win.on_size_preset_selected({
+        let main_weak = main_weak.clone();
+        let aux_ui = aux_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move |index| {
+            let Some(&(w, h)) = usize::try_from(index)
+                .ok()
+                .and_then(|i| config::SIZE_PRESETS.get(i))
+            else {
+                return;
+            };
+            timer.stop();
+            let Some(ui) = main_weak.upgrade() else {
+                return;
+            };
+            let mut state = state.borrow_mut();
+            let result = cancel_ui(&ui, &mut state);
+            let failed = result.is_err();
+            report(&ui, "resize", &state, result);
+            if failed {
+                return;
+            }
+            if state.collapsed {
+                state.collapsed = false;
+                ui.set_collapsed(false);
+                let _ = platform::set_collapsed(false, h);
+            }
+            if let Err(error) = platform::set_window_size(w, h) {
+                ui.set_notice(error.into());
+                return;
+            }
+            state.expanded_height = h;
+            persist_settings(&ui, &mut state);
+            sync_if_open(&aux_ui, &state);
+        }
+    });
+    win.on_opacity_changed({
+        let main_weak = main_weak.clone();
+        let aux_ui = aux_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move |value| {
+            timer.stop();
+            let Some(ui) = main_weak.upgrade() else {
+                return;
+            };
+            let mut state = state.borrow_mut();
+            let clamped = (value as f64).clamp(0.3, 1.0);
+            if let Err(error) = platform::set_opacity(clamped) {
+                ui.set_notice(error.into());
+                return;
+            }
+            state.settings.opacity = clamped;
+            if let Some(settings) = aux_ui.borrow().settings.as_ref() {
+                settings.set_opacity_value(clamped as f32);
+            }
+        }
+    });
+    win.on_opacity_committed({
+        let main_weak = main_weak.clone();
+        let aux_ui = aux_ui.clone();
+        let state = state.clone();
+        move |value| {
+            let Some(ui) = main_weak.upgrade() else {
+                return;
+            };
+            let mut state = state.borrow_mut();
+            let clamped = (value as f64).clamp(0.3, 1.0);
+            if let Err(error) = platform::set_opacity(clamped) {
+                ui.set_notice(error.into());
+                return;
+            }
+            state.settings.opacity = clamped;
+            if let Some(settings) = aux_ui.borrow().settings.as_ref() {
+                settings.set_opacity_value(clamped as f32);
+            }
+            persist_settings(&ui, &mut state);
+        }
+    });
+    win.on_volume_changed({
+        let aux_ui = aux_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move |value| {
+            timer.stop();
+            let clamped = (value as f64).clamp(0.0, 1.0);
+            state.borrow_mut().settings.volume = clamped;
+            if let Some(settings) = aux_ui.borrow().settings.as_ref() {
+                settings.set_volume_value(clamped as f32);
+            }
+        }
+    });
+    win.on_volume_committed({
+        let main_weak = main_weak.clone();
+        let aux_ui = aux_ui.clone();
+        let state = state.clone();
+        move |value| {
+            let Some(ui) = main_weak.upgrade() else {
+                return;
+            };
+            let mut state = state.borrow_mut();
+            let clamped = (value as f64).clamp(0.0, 1.0);
+            state.settings.volume = clamped;
+            if let Some(settings) = aux_ui.borrow().settings.as_ref() {
+                settings.set_volume_value(clamped as f32);
+            }
+            persist_settings(&ui, &mut state);
+        }
+    });
+    win.on_toggle_always_on_top({
+        let main_weak = main_weak.clone();
+        let aux_ui = aux_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move || {
+            timer.stop();
+            if let Some(ui) = main_weak.upgrade() {
+                toggle_always_on_top(&ui, &aux_ui, &mut state.borrow_mut());
+            }
+        }
+    });
+    win.on_toggle_mute({
+        let main_weak = main_weak.clone();
+        let aux_ui = aux_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move || {
+            timer.stop();
+            if let Some(ui) = main_weak.upgrade() {
+                toggle_mute(&ui, &aux_ui, &mut state.borrow_mut());
+            }
+        }
+    });
+    win.on_open_settings({
+        let main_weak = main_weak.clone();
+        let aux_ui = aux_ui.clone();
+        let open_settings = open_settings_action.clone();
+        move || {
+            if let Some(ui) = main_weak.upgrade() {
+                hide_quick_window(&ui, &aux_ui);
+            }
+            open_settings();
+        }
+    });
+    win.on_close_requested({
+        let main_weak = main_weak.clone();
+        let aux_ui = aux_ui.clone();
+        move || {
+            if let Some(ui) = main_weak.upgrade() {
+                hide_quick_window(&ui, &aux_ui);
+            }
+        }
+    });
+    win.window().on_close_requested({
+        let main_weak = main_weak.clone();
+        let aux_ui = aux_ui.clone();
+        move || {
+            aux_ui.borrow_mut().quick_open = false;
+            if let Some(ui) = main_weak.upgrade() {
+                ui.set_quick_settings_open(false);
+            }
+            slint::CloseRequestResponse::HideWindow
+        }
+    });
 
     Ok(win)
 }
@@ -656,7 +894,6 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     apply_theme(&ui, &theme);
     ui.set_muted(settings.muted);
     ui.set_pinned(settings.always_on_top);
-    ui.set_opacity_value(settings.opacity as f32);
     platform::apply_settings(&settings);
     let mut initial = State::new(
         settings,
@@ -669,7 +906,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     );
     rebuild_board(&ui, &mut initial);
     let state = Rc::new(RefCell::new(initial));
-    let settings_ui: Rc<RefCell<Option<SettingsWindow>>> = Rc::new(RefCell::new(None));
+    let settings_ui: Rc<RefCell<AuxWindows>> = Rc::new(RefCell::new(AuxWindows::default()));
     let repeat = Rc::new(slint::Timer::default());
 
     ui.on_key_pressed({
@@ -823,6 +1060,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
     ui.on_toggle_collapse({
         let weak = ui.as_weak();
+        let settings_ui = settings_ui.clone();
         let state = state.clone();
         let timer = repeat.clone();
         move || {
@@ -843,7 +1081,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     state.expanded_height = state.settings.geometry.height;
                 }
                 state.collapsed = true;
-                ui.set_quick_settings_open(false);
+                hide_quick_window(&ui, &settings_ui);
                 ui.set_collapsed(true);
                 if let Err(error) = platform::set_collapsed(true, state.expanded_height) {
                     state.collapsed = false;
@@ -871,21 +1109,21 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             let Some(ui) = weak.upgrade() else {
                 return;
             };
-            if settings_ui.borrow().is_none() {
+            if settings_ui.borrow().settings.is_none() {
                 match create_settings_window(
                     weak.clone(),
                     settings_ui.clone(),
                     state.clone(),
                     timer.clone(),
                 ) {
-                    Ok(win) => *settings_ui.borrow_mut() = Some(win),
+                    Ok(win) => settings_ui.borrow_mut().settings = Some(win),
                     Err(error) => {
                         ui.set_notice(format!("Cannot open Settings: {error}").into());
                         return;
                     }
                 }
             }
-            if let Some(win) = settings_ui.borrow().as_ref() {
+            if let Some(win) = settings_ui.borrow().settings.as_ref() {
                 sync_settings_window(win, &state.borrow());
                 if let Err(error) = win.show() {
                     ui.set_notice(format!("Cannot show Settings: {error}").into());
@@ -897,6 +1135,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     };
     let set_visibility_action = {
         let weak = ui.as_weak();
+        let settings_ui = settings_ui.clone();
         let state = state.clone();
         let timer = repeat.clone();
         Rc::new(move |visible: bool| {
@@ -906,7 +1145,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             };
             let mut state = state.borrow_mut();
             if !visible {
-                ui.set_quick_settings_open(false);
+                hide_quick_window(&ui, &settings_ui);
                 let result = cancel_ui(&ui, &mut state);
                 let failed = result.is_err();
                 report(&ui, "hide", &state, result);
@@ -969,7 +1208,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 state.cancel()
             };
             if result.is_ok() {
-                if let Some(win) = settings_ui.borrow().as_ref() {
+                let aux = settings_ui.borrow();
+                if let Some(win) = aux.settings.as_ref() {
+                    let _ = win.hide();
+                }
+                if let Some(win) = aux.quick.as_ref() {
                     let _ = win.hide();
                 }
                 platform::quit();
@@ -981,70 +1224,58 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         let action = open_settings_action.clone();
         move || action()
     });
-    ui.on_opacity_changed({
+    ui.on_toggle_quick_settings({
         let weak = ui.as_weak();
-        let settings_ui = settings_ui.clone();
+        let aux_ui = settings_ui.clone();
         let state = state.clone();
         let timer = repeat.clone();
-        move |value| {
-            timer.stop();
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
-            let mut state = state.borrow_mut();
-            let clamped = (value as f64).clamp(0.3, 1.0);
-            if let Err(error) = platform::set_opacity(clamped) {
-                ui.set_notice(error.into());
-                return;
-            }
-            state.settings.opacity = clamped;
-            sync_if_open(&settings_ui, &state);
-        }
-    });
-    ui.on_opacity_committed({
-        let weak = ui.as_weak();
-        let settings_ui = settings_ui.clone();
-        let state = state.clone();
-        move |value| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
-            let mut state = state.borrow_mut();
-            let clamped = (value as f64).clamp(0.3, 1.0);
-            if let Err(error) = platform::set_opacity(clamped) {
-                ui.set_notice(error.into());
-                return;
-            }
-            state.settings.opacity = clamped;
-            persist_settings(&ui, &mut state);
-            sync_if_open(&settings_ui, &state);
-        }
-    });
-    ui.on_reset_modifiers({
-        let weak = ui.as_weak();
-        let state = state.clone();
-        let timer = repeat.clone();
+        let open_settings = open_settings_action.clone();
         move || {
             timer.stop();
             let Some(ui) = weak.upgrade() else {
                 return;
             };
-            let mut state = state.borrow_mut();
-            let result = cancel_ui(&ui, &mut state);
-            report(&ui, "reset-modifiers", &state, result);
+            if aux_ui.borrow().quick_open {
+                hide_quick_window(&ui, &aux_ui);
+                return;
+            }
+            if aux_ui.borrow().quick.is_none() {
+                match create_quick_settings_window(
+                    weak.clone(),
+                    aux_ui.clone(),
+                    state.clone(),
+                    timer.clone(),
+                    open_settings.clone(),
+                ) {
+                    Ok(win) => aux_ui.borrow_mut().quick = Some(win),
+                    Err(error) => {
+                        ui.set_notice(format!("Cannot open Quick Settings: {error}").into());
+                        return;
+                    }
+                }
+            }
+            let shown = if let Some(win) = aux_ui.borrow().quick.as_ref() {
+                sync_quick_window(win, &state.borrow());
+                match win.show() {
+                    Ok(()) => {
+                        platform::configure_quick_settings_window(win);
+                        true
+                    }
+                    Err(error) => {
+                        ui.set_notice(format!("Cannot show Quick Settings: {error}").into());
+                        false
+                    }
+                }
+            } else {
+                false
+            };
+            aux_ui.borrow_mut().quick_open = shown;
+            ui.set_quick_settings_open(shown);
         }
-    });
-    ui.on_reset_geometry({
-        let action = reset_geometry_action.clone();
-        move || action()
     });
     ui.on_hide_requested({
         let action = set_visibility_action.clone();
         move || action(false)
-    });
-    ui.on_quit_requested({
-        let action = quit_action.clone();
-        move || action()
     });
     ui.window().on_close_requested({
         let action = set_visibility_action.clone();

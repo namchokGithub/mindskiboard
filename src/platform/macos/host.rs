@@ -36,6 +36,8 @@ struct TrayState {
 thread_local! {
     static QUIT: Cell<bool> = const { Cell::new(false) };
     static PANEL: RefCell<Weak<PanelAdapter>> = const { RefCell::new(Weak::new()) };
+    static LATEST_SECONDARY: RefCell<Weak<PanelAdapter>> = const { RefCell::new(Weak::new()) };
+    static QUICK_PANEL: RefCell<Weak<PanelAdapter>> = const { RefCell::new(Weak::new()) };
     static TRAY_CALLBACK: RefCell<Option<TrayCallback>> = const { RefCell::new(None) };
     static TRAY_STATE: RefCell<Option<TrayState>> = const { RefCell::new(None) };
 }
@@ -104,6 +106,44 @@ pub fn resize_by(factor: f64) {
             adapter.set_geometry(geometry);
         }
     });
+}
+pub fn set_window_size(width: f64, height: f64) {
+    PANEL.with_borrow(|weak| {
+        if let Some(adapter) = weak.upgrade() {
+            let mut geometry = adapter.geometry();
+            geometry.width = width.clamp(MIN_WIDTH, MAX_WIDTH);
+            geometry.height = height.clamp(MIN_HEIGHT, MAX_HEIGHT);
+            adapter.set_geometry(geometry);
+        }
+    });
+}
+pub fn configure_quick_settings_window() {
+    let quick = QUICK_PANEL.with_borrow_mut(|slot| {
+        if let Some(existing) = slot.upgrade() {
+            return Some(existing);
+        }
+        let latest = LATEST_SECONDARY.with_borrow(|weak| weak.upgrade())?;
+        *slot = Rc::downgrade(&latest);
+        Some(latest)
+    });
+    let Some(quick) = quick else {
+        return;
+    };
+    let size = quick.panel.frame().size;
+    quick.panel.setContentMinSize(size);
+    quick.panel.setContentMaxSize(size);
+    quick.panel.setFloatingPanel(true);
+    quick.panel.setLevel(NSFloatingWindowLevel);
+    if let Some(main_geo) = geometry() {
+        let desired = Geometry {
+            x: main_geo.x + main_geo.width - size.width,
+            y: main_geo.y + main_geo.height + 8.0,
+            width: size.width,
+            height: size.height,
+        };
+        quick.set_geometry(desired);
+    }
+    quick.panel.orderFrontRegardless();
 }
 pub fn reset_geometry() {
     PANEL.with_borrow(|weak| {
@@ -326,7 +366,8 @@ impl PanelAdapter {
             adapter.observer.replace(Some(observer));
             PANEL.with_borrow_mut(|weak| *weak = Rc::downgrade(&adapter));
         } else {
-            adapter.panel.setContentMinSize(NSSize::new(560.0, 380.0));
+            adapter.panel.setContentMinSize(NSSize::new(240.0, 200.0));
+            LATEST_SECONDARY.with_borrow_mut(|weak| *weak = Rc::downgrade(&adapter));
         }
         adapter.view.replace(Some(view));
         adapter.sync_geometry();
@@ -360,7 +401,7 @@ impl PanelAdapter {
         let (min_w, min_h) = if self.is_main {
             (MIN_WIDTH, MIN_HEIGHT)
         } else {
-            (560.0, 380.0)
+            (240.0, 200.0)
         };
         self.panel.setContentMinSize(NSSize::new(
             min_w.min(geometry.width),

@@ -18,9 +18,9 @@ mod windows;
 pub use macos::{NativeInput, apply_settings, geometry, initialize, install_tray, quit};
 #[cfg(target_os = "windows")]
 pub use windows::{
-    NativeInput, apply_settings, configure_settings_window, configure_window, geometry, initialize,
-    install_tray, quit, reset_geometry, resize_by, set_always_on_top, set_collapsed, set_opacity,
-    set_visible,
+    NativeInput, apply_settings, configure_quick_settings_window, configure_settings_window,
+    configure_window, geometry, initialize, install_tray, quit, reset_geometry, resize_by,
+    set_always_on_top, set_collapsed, set_opacity, set_visible, set_window_size,
 };
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -34,6 +34,11 @@ pub fn configure_window(ui: &crate::MainWindow) -> Result<(), Box<dyn std::error
 
 #[cfg(target_os = "macos")]
 pub fn configure_settings_window(_win: &crate::SettingsWindow) {}
+
+#[cfg(target_os = "macos")]
+pub fn configure_quick_settings_window(_win: &crate::QuickSettingsWindow) {
+    macos::configure_quick_settings_window();
+}
 
 #[cfg(target_os = "macos")]
 pub const OS_NAME: &str = "macOS";
@@ -77,6 +82,11 @@ pub fn set_opacity(value: f64) -> Result<(), String> {
 #[cfg(target_os = "macos")]
 pub fn resize_by(factor: f64) -> Result<(), String> {
     macos::resize_by(factor);
+    Ok(())
+}
+#[cfg(target_os = "macos")]
+pub fn set_window_size(width: f64, height: f64) -> Result<(), String> {
+    macos::set_window_size(width, height);
     Ok(())
 }
 #[cfg(target_os = "macos")]
