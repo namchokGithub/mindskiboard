@@ -54,7 +54,7 @@ src/app/               # mod.rs wiring; state, board, actions, settings_window, 
 src/keyboard.rs        # Physical keys, modifier latches, and paired events
 src/layout.rs          # Proportional ANSI coordinate layout engine and Fn layer
 src/config.rs          # Versioned JSON validation, fallback, and safe persistence
-src/engine/            # Input engines (Direct Unicode for English/Thai; passthrough for others)
+src/engine/            # Input engines (Direct: English/Thai; Hangul: Korean; passthrough: Japanese/Chinese)
 src/log.rs             # Privacy-safe error log
 src/platform/          # Target-specific Windows (Win32/Winit) and macOS (AppKit/CG) backends
 ui/                    # Shared Slint UI: main.slint, keyboard.slint, settings.slint, icons.slint

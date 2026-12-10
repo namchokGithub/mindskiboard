@@ -23,6 +23,8 @@ pub(super) struct State {
     engine: Box<dyn InputEngine>,
     /// Local Caps Lock latch, used when the engine owns Caps Lock.
     pub(super) caps_lock: bool,
+    /// Target the engine's composition belongs to; a new target ends it.
+    composing_target: Option<u64>,
     pub(super) theme: config::Theme,
     pub(super) fn_active: bool,
     pub(super) collapsed: bool,
@@ -58,6 +60,7 @@ impl State {
             engine: engine::for_layout(&keymap),
             keymap,
             caps_lock: false,
+            composing_target: None,
             theme,
             fn_active: false,
             collapsed: false,
@@ -76,6 +79,7 @@ impl State {
         self.repeat = None;
         self.fn_active = false;
         self.caps_lock = false;
+        self.engine.reset();
         self.keyboard.cancel(&mut self.input)
     }
     pub(super) fn set_keymap(&mut self, keymap: Keymap) {
@@ -85,6 +89,9 @@ impl State {
     /// Whether the Caps Lock key toggles the local latch instead of being sent.
     pub(super) fn local_caps_lock(&self) -> bool {
         self.engine.local_caps_lock()
+    }
+    pub(super) fn caps_as_shift(&self) -> bool {
+        self.engine.caps_as_shift()
     }
     pub(super) fn stroke(&mut self, key: Key, target: Option<u64>) -> Result<u64, InputError> {
         self.input.focus.set(Duration::ZERO);
@@ -102,6 +109,13 @@ impl State {
                 || held.alt
                 || held.meta,
         };
+        // Never edit a composition in a different field or app: a target
+        // change commits it. Delivery errors are reported by the stroke below.
+        let current = self.input.target().ok();
+        if current.is_none() || current != self.composing_target {
+            self.engine.reset();
+        }
+        self.composing_target = current;
         let mut result = Err(InputError::not_sent("no output for key"));
         for output in self.engine.press(key, modifiers) {
             result = match output {

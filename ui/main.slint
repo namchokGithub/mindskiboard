@@ -36,6 +36,8 @@ export component MainWindow inherits Window {
     in property <bool> fn-active;
     // Local Caps Lock latch (Unicode layouts only).
     in property <bool> caps-active;
+    // Caps Lock acts as Shift for every key (Thai), not only letter case pairs.
+    in property <bool> caps-shifts-all;
     in property <bool> muted;
     in property <bool> pinned: true;
     in property <bool> collapsed: false;
@@ -203,8 +205,8 @@ export component MainWindow inherits Window {
                     primary: key.primary;
                     secondary: key.secondary;
                     dual: key.dual;
-                    // Caps Lock flips letter case pairs (non-dual keys) only.
-                    shift-active: key.dual ? root.shift-active : root.shift-active != root.caps-active;
+                    // Caps Lock flips letter case pairs (non-dual keys), or every key for Thai.
+                    shift-active: root.shift-active != (root.caps-active && (root.caps-shifts-all || !key.dual));
                     key-color: root.key-color;
                     pressed-color: root.pressed-color;
                     text-color: root.text-color;

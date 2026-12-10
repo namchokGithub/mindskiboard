@@ -59,6 +59,7 @@ pub(super) fn rebuild_board(ui: &MainWindow, state: &mut State) {
     ui.set_current_form_factor(state.form_factor.id.clone().into());
     ui.set_current_form_factor_name(state.form_factor.name.clone().into());
     ui.set_fn_active(state.fn_active);
+    ui.set_caps_shifts_all(state.caps_as_shift());
     state.settings.layout = state.keymap.id.clone();
     state.settings.form_factor = state.form_factor.id.clone();
 }

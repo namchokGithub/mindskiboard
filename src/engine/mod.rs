@@ -3,10 +3,12 @@
 //! for the active layout only.
 
 mod direct;
+mod hangul;
 
 use crate::config::Keymap;
 use crate::keyboard::Key;
 use direct::Direct;
+use hangul::Hangul;
 
 /// What to deliver for one key press. Text is never logged.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,22 +36,27 @@ pub trait InputEngine {
     fn local_caps_lock(&self) -> bool {
         false
     }
+    /// Whether local Caps Lock acts as Shift for every key, not only letters.
+    fn caps_as_shift(&self) -> bool {
+        false
+    }
+    /// Ends any composition, leaving shown text in the target.
+    fn reset(&mut self) {}
 }
 
-/// Creates the engine for `keymap`. Layouts without an engine yet (Korean
-/// until the Hangul engine, Japanese, Chinese) pass physical keys through to
-/// the OS input source and IME, as before.
+/// Creates the engine for `keymap`. Layouts without an engine yet (Japanese,
+/// Chinese) pass physical keys through to the OS input source and IME.
 pub fn for_layout(keymap: &Keymap) -> Box<dyn InputEngine> {
-    if uses_os_input_source(&keymap.id) {
-        Box::new(Passthrough)
-    } else {
-        Box::new(Direct::new(keymap))
+    match keymap.id.as_str() {
+        "korean" => Box::new(Hangul::new(keymap)),
+        id if uses_os_input_source(id) => Box::new(Passthrough),
+        _ => Box::new(Direct::new(keymap)),
     }
 }
 
 /// Whether a layout still relies on the matching OS input source or IME.
 pub fn uses_os_input_source(layout_id: &str) -> bool {
-    !matches!(layout_id, "english" | "thai")
+    !matches!(layout_id, "english" | "thai" | "korean")
 }
 
 struct Passthrough;

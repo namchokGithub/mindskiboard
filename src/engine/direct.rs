@@ -7,13 +7,32 @@ use std::collections::BTreeMap;
 
 pub struct Direct {
     keys: BTreeMap<Key, KeyLabel>,
+    /// Caps Lock acts as Shift for every key (Thai Kedmanee), not only letters.
+    caps_as_shift: bool,
 }
 
 impl Direct {
     pub fn new(keymap: &Keymap) -> Self {
         Self {
             keys: keymap.keys.clone(),
+            caps_as_shift: keymap.id == "thai",
         }
+    }
+}
+
+/// The label character for the current Shift and Caps Lock state. Caps Lock
+/// flips letter case only, unless `caps_as_shift` makes it act as Shift.
+pub(super) fn label_text(
+    label: &KeyLabel,
+    modifiers: EngineModifiers,
+    caps_as_shift: bool,
+) -> &str {
+    let secondary = label.secondary.as_deref().unwrap_or(&label.primary);
+    let caps = modifiers.caps_lock && (caps_as_shift || is_case_pair(&label.primary, secondary));
+    if modifiers.shift ^ caps {
+        secondary
+    } else {
+        &label.primary
     }
 }
 
@@ -23,16 +42,17 @@ impl InputEngine for Direct {
         let Some(label) = self.keys.get(&key).filter(|_| !modifiers.shortcut) else {
             return vec![Output::Key(key)];
         };
-        let secondary = label.secondary.as_deref().unwrap_or(&label.primary);
-        // Caps Lock flips letter case only; Thai and symbols follow Shift alone.
-        let shifted =
-            modifiers.shift ^ (modifiers.caps_lock && is_case_pair(&label.primary, secondary));
-        let text = if shifted { secondary } else { &label.primary };
-        vec![Output::Text(text.to_owned())]
+        vec![Output::Text(
+            label_text(label, modifiers, self.caps_as_shift).to_owned(),
+        )]
     }
 
     fn local_caps_lock(&self) -> bool {
         true
+    }
+
+    fn caps_as_shift(&self) -> bool {
+        self.caps_as_shift
     }
 }
 
@@ -62,8 +82,8 @@ mod tests {
             [Output::Text("ฟ".into())]
         );
         assert_eq!(thai.press(Key::Digit4, shift), [Output::Text("๓".into())]);
-        // Caps Lock does not shift Thai characters.
-        assert_eq!(thai.press(Key::A, caps), [Output::Text("ฟ".into())]);
+        // Caps Lock acts as Shift for Thai, as in Windows Thai Kedmanee.
+        assert_eq!(thai.press(Key::A, caps), [Output::Text("ฤ".into())]);
         let mut english = engine("english");
         assert_eq!(english.press(Key::A, caps), [Output::Text("A".into())]);
         let both = EngineModifiers {
