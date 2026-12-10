@@ -129,7 +129,7 @@ pub fn configure_quick_settings_window() {
     let Some(quick) = quick else {
         return;
     };
-    let size = quick.panel.frame().size;
+    let size = NSSize::new(288.0, 404.0);
     quick.panel.setContentMinSize(size);
     quick.panel.setContentMaxSize(size);
     quick.panel.setFloatingPanel(true);
@@ -142,6 +142,13 @@ pub fn configure_quick_settings_window() {
             height: size.height,
         };
         quick.set_geometry(desired);
+    } else {
+        let cur = quick.geometry();
+        quick.set_geometry(Geometry {
+            width: size.width,
+            height: size.height,
+            ..cur
+        });
     }
     quick.panel.orderFrontRegardless();
 }
@@ -160,7 +167,7 @@ pub fn configure_tray_menu_window() {
     let Some(tray_panel) = tray_panel else {
         return;
     };
-    let size = tray_panel.panel.frame().size;
+    let size = NSSize::new(248.0, 320.0);
     tray_panel.panel.setContentMinSize(size);
     tray_panel.panel.setContentMaxSize(size);
     tray_panel.panel.setFloatingPanel(true);
@@ -179,6 +186,13 @@ pub fn configure_tray_menu_window() {
             height: size.height,
         };
         tray_panel.set_geometry(desired);
+    } else {
+        let cur = tray_panel.geometry();
+        tray_panel.set_geometry(Geometry {
+            width: size.width,
+            height: size.height,
+            ..cur
+        });
     }
     tray_panel.panel.orderFrontRegardless();
 }
