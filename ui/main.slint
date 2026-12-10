@@ -26,6 +26,8 @@ export component MainWindow inherits Window {
     in property <string> current-form-factor-name: "Compact";
     in property <string> current-theme: "neutral";
     in property <string> key-font-family: "";
+    // Per-language font families in LAYOUT_IDS order (english, thai, korean, japanese, chinese).
+    in property <[string]> layout-fonts: ["", "", "", "", ""];
     in property <string> notice: "";
     in property <bool> shift-active;
     in property <bool> control-active;
@@ -81,16 +83,16 @@ export component MainWindow inherits Window {
     property <length> menu-anchor-y;
     property <length> menu-width: 190px;
     property <[MenuItem]> layout-items: [
-        { id: "english", label: "English" },
-        { id: "thai", label: "ไทย (Thai)" },
-        { id: "korean", label: "한국어 (Korean)" },
-        { id: "japanese", label: "日本語 (Japanese)" },
-        { id: "chinese", label: "中文 (Chinese)" },
+        { id: "english", label: "English", font: root.layout-fonts[0] },
+        { id: "thai", label: "ไทย (Thai)", font: root.layout-fonts[1] },
+        { id: "korean", label: "한국어 (Korean)", font: root.layout-fonts[2] },
+        { id: "japanese", label: "日本語 (Japanese)", font: root.layout-fonts[3] },
+        { id: "chinese", label: "中文 (Chinese)", font: root.layout-fonts[4] },
     ];
     property <[MenuItem]> form-factor-items: [
-        { id: "compact", label: "Compact (16u)" },
-        { id: "extended", label: "Extended (TKL)" },
-        { id: "full", label: "Full Size (104)" },
+        { id: "compact", label: "Compact (16u)", font: "" },
+        { id: "extended", label: "Extended (TKL)", font: "" },
+        { id: "full", label: "Full Size (104)", font: "" },
     ];
 
     changed collapsed => { root.open-menu = 0; }
@@ -225,6 +227,7 @@ export component MainWindow inherits Window {
             ToolbarChip {
                 icon: "globe";
                 label: root.current-layout-name + " ▾";
+                font-family: root.key-font-family;
                 accessible-name: "Choose language layout";
                 text-color: root.text-color;
                 hover-color: root.hover-color;

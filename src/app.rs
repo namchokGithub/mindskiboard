@@ -216,17 +216,41 @@ fn rebuild_board(ui: &MainWindow, state: &mut State) {
     state.settings.form_factor = state.form_factor.id.clone();
 }
 
-/// Returns a platform-specific keycap font family when the OS default fallback
-/// font draws unwanted glyphs (e.g. macOS Thonburi bakes dotted circles into
-/// standalone Thai combining marks, whereas Sukhumvit Set does not).
+/// Named font family for a language's labels (keycaps, toolbar chip, menus).
+///
+/// The UI is compiled with `EmbedForSoftwareRenderer`, which embeds a bitmap
+/// copy of the default font with only the glyphs seen at compile time and no
+/// fallback. Text without a named family therefore cannot draw Thai, Hangul,
+/// Kana or Han labels. A named system family is rendered with vector fonts
+/// instead. Explicit families also pick the right Han glyph forms for Japanese
+/// vs Chinese and avoid Thonburi's dotted circles on standalone Thai marks.
 fn key_font_family(layout_id: &str) -> &'static str {
     #[cfg(target_os = "macos")]
-    if layout_id == "thai" {
-        return "Sukhumvit Set";
-    }
-    #[cfg(not(target_os = "macos"))]
-    let _ = layout_id;
-    ""
+    let family = match layout_id {
+        "thai" => "Sukhumvit Set",
+        "korean" => "Apple SD Gothic Neo",
+        "japanese" => "Hiragino Sans",
+        "chinese" => "Heiti SC",
+        _ => "",
+    };
+    #[cfg(target_os = "windows")]
+    let family = match layout_id {
+        "thai" => "Leelawadee UI",
+        "korean" => "Malgun Gothic",
+        "japanese" => "Yu Gothic UI",
+        "chinese" => "Microsoft YaHei UI",
+        _ => "",
+    };
+    family
+}
+
+/// Font families for every language, in `config::LAYOUT_IDS` order.
+fn layout_fonts() -> slint::ModelRc<slint::SharedString> {
+    let fonts: Vec<slint::SharedString> = config::LAYOUT_IDS
+        .iter()
+        .map(|id| key_font_family(id).into())
+        .collect();
+    Rc::new(slint::VecModel::from(fonts)).into()
 }
 
 fn color(hex: &str) -> slint::Color {
@@ -433,6 +457,7 @@ fn create_settings_window(
     repeat: Rc<slint::Timer>,
 ) -> Result<SettingsWindow, slint::PlatformError> {
     let win = SettingsWindow::new()?;
+    win.set_layout_fonts(layout_fonts());
     sync_settings_window(&win, &state.borrow());
 
     win.on_layout_selected({
@@ -894,6 +919,7 @@ fn create_tray_menu_window(
     quit_action: Rc<dyn Fn()>,
 ) -> Result<TrayMenuWindow, slint::PlatformError> {
     let win = TrayMenuWindow::new()?;
+    win.set_layout_fonts(layout_fonts());
     sync_tray_menu_window(&win, &state.borrow());
 
     win.on_show_or_hide_keyboard({
@@ -1020,6 +1046,7 @@ fn start_popover_dismiss_watcher(
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     platform::initialize()?;
     let ui = MainWindow::new()?;
+    ui.set_layout_fonts(layout_fonts());
     let (store, mut settings, notice, settings_path_display) = match config::settings_path() {
         Ok(path) => {
             let display = path.display().to_string();
@@ -1515,4 +1542,19 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     platform::configure_window(&ui)?;
     slint::run_event_loop()?;
     Ok(())
+}
+
+#[cfg(test)]
+mod font_tests {
+    use super::key_font_family;
+    use crate::config::LAYOUT_IDS;
+
+    #[test]
+    fn every_non_latin_layout_has_a_named_font() {
+        // Without a named family these labels would use the embedded bitmap
+        // font, which has no Thai/Hangul/Kana/Han glyphs.
+        for id in LAYOUT_IDS {
+            assert_eq!(key_font_family(id).is_empty(), id == "english", "{id}");
+        }
+    }
 }

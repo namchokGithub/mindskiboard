@@ -3,6 +3,8 @@ import { VectorIcon } from "icons.slint";
 component TrayRow inherits Rectangle {
     in property <string> icon: "";
     in property <string> label;
+    // Named family for non-Latin labels; "" uses the default font.
+    in property <string> font-family: "";
     in property <bool> has-chevron: false;
     in property <bool> checked: false;
     in property <bool> selected: false;
@@ -38,6 +40,7 @@ component TrayRow inherits Rectangle {
         Text {
             text: root.label;
             color: root.text-color;
+            font-family: root.font-family;
             font-size: 13px;
             font-weight: root.selected ? 600 : 400;
             horizontal-stretch: 1;
@@ -75,6 +78,8 @@ component TrayRow inherits Rectangle {
 }
 
 export component TrayMenuWindow inherits Window {
+    // Per-language font families in LAYOUT_IDS order (english, thai, korean, japanese, chinese).
+    in property <[string]> layout-fonts: ["", "", "", "", ""];
     in property <string> current-layout: "english";
     in property <string> current-theme: "neutral";
     in property <bool> keyboard-visible: true;
@@ -285,7 +290,7 @@ export component TrayMenuWindow inherits Window {
                 background: root.divider-color;
             }
 
-            for item in [
+            for item[idx] in [
                 { id: "english", label: "English" },
                 { id: "thai", label: "ไทย (Thai)" },
                 { id: "korean", label: "한국어 (Korean)" },
@@ -293,6 +298,7 @@ export component TrayMenuWindow inherits Window {
                 { id: "chinese", label: "中文 (Chinese)" },
             ] : TrayRow {
                 label: item.label;
+                font-family: root.layout-fonts[idx];
                 checked: item.id == root.current-layout;
                 selected: item.id == root.current-layout;
                 text-color: root.text-color;

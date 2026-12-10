@@ -166,6 +166,8 @@ export component ChromeButton inherits Rectangle {
 export component ToolbarChip inherits Rectangle {
     in property <string> icon: "";
     in property <string> label;
+    // Named family for non-Latin labels; "" uses the default font.
+    in property <string> font-family: "";
     in property <string> accessible-name: root.label;
     in property <color> text-color: #f1f3f5;
     in property <color> hover-color: #394351;
@@ -197,6 +199,7 @@ export component ToolbarChip inherits Rectangle {
         Text {
             text: root.label;
             color: root.text-color;
+            font-family: root.font-family;
             font-size: 12px;
             vertical-alignment: center;
         }
@@ -210,6 +213,8 @@ export component ToolbarChip inherits Rectangle {
 export struct MenuItem {
     id: string,
     label: string,
+    // Named family for non-Latin labels; "" uses the default font.
+    font: string,
 }
 
 // In-window dropdown list shared by macOS and Windows; drawn above the keyboard.
@@ -224,7 +229,8 @@ export component DropdownMenu inherits Rectangle {
     in property <color> selected-color: #5277b0;
     callback selected(string);
 
-    property <length> row-height: 30px;
+    // Same row height as the tray menu for a consistent pointer target.
+    property <length> row-height: 32px;
     height: self.items.length * self.row-height + 8px;
     border-radius: 8px;
     border-width: 1px;
@@ -241,7 +247,8 @@ export component DropdownMenu inherits Rectangle {
         width: parent.width - 8px;
         height: root.row-height;
         border-radius: 6px;
-        background: row-touch.has-hover ? root.hover-color : transparent;
+        background: row-touch.pressed ? root.selected-color.with-alpha(0.35)
+            : row-touch.has-hover ? root.hover-color : transparent;
         accessible-role: list-item;
         accessible-label: item.label;
         accessible-item-selected: item.id == root.current-id;
@@ -254,6 +261,7 @@ export component DropdownMenu inherits Rectangle {
             Text {
                 text: item.label;
                 color: root.text-color;
+                font-family: item.font;
                 font-size: 12px;
                 font-weight: item.id == root.current-id ? 600 : 400;
                 horizontal-stretch: 1;
