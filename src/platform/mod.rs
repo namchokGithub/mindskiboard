@@ -58,8 +58,6 @@ pub const SECURE_INPUT_ELSEWHERE: &str = "Another app has Secure Input on (for e
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayAction {
     ToggleMenu,
-    #[allow(dead_code)] // Constructed by Windows tray left-click.
-    ToggleVisibility,
 }
 
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
@@ -79,11 +77,12 @@ pub use macos::{
 #[cfg(target_os = "windows")]
 pub use windows::{
     NativeInput, RemapHook, apply_settings, configure_quick_settings_window,
-    configure_settings_window, configure_tray_menu_window, configure_window, foreground_target_ok,
-    geometry, initialize, install_tray, is_click_outside_keyboard, is_click_outside_popovers,
-    is_mouse_button_down, is_physical_key_down, quit, reset_geometry, resize_by,
-    secure_input_active, secure_input_warning, set_always_on_top, set_collapsed, set_opacity,
-    set_remap_indicator, set_visible, set_window_size, start_remap_hook,
+    configure_settings_window, configure_tray_menu_window, configure_tray_submenu_window,
+    configure_window, foreground_target_ok, geometry, initialize, install_tray,
+    is_click_outside_keyboard, is_click_outside_popovers, is_mouse_button_down,
+    is_physical_key_down, quit, reset_geometry, resize_by, secure_input_active,
+    secure_input_warning, set_always_on_top, set_collapsed, set_opacity, set_remap_indicator,
+    set_visible, set_window_size, start_remap_hook,
 };
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -106,6 +105,13 @@ pub fn configure_quick_settings_window(_win: &crate::QuickSettingsWindow) {
 #[cfg(target_os = "macos")]
 pub fn configure_tray_menu_window(_win: &crate::TrayMenuWindow) {
     macos::configure_tray_menu_window();
+}
+
+/// Places the tray submenu flyout (logical `height`) to the left of the tray
+/// menu, its first row level with the menu row at `row_y`.
+#[cfg(target_os = "macos")]
+pub fn configure_tray_submenu_window(_win: &crate::TraySubmenuWindow, height: f32, row_y: f32) {
+    macos::configure_tray_submenu_window(f64::from(height), f64::from(row_y));
 }
 
 /// Vector icon for the Meta key (`ui/icons.slint`): Command or Windows logo.

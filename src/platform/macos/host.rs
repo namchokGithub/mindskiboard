@@ -10,7 +10,8 @@ use objc2_app_kit::{
     NSApplicationDidChangeScreenParametersNotification, NSAutoresizingMaskOptions,
     NSBackingStoreType, NSBitmapImageRep, NSColor, NSCompositingOperation, NSDeviceRGBColorSpace,
     NSEvent, NSEventMask, NSFloatingWindowLevel, NSImage, NSNormalWindowLevel, NSPanel, NSScreen,
-    NSStatusBar, NSStatusItem, NSVariableStatusItemLength, NSView, NSWindowStyleMask,
+    NSStatusBar, NSStatusItem, NSTrackingArea, NSTrackingAreaOptions, NSVariableStatusItemLength,
+    NSView, NSWindowStyleMask,
 };
 use objc2_foundation::{
     MainThreadMarker, NSData, NSDate, NSDefaultRunLoopMode, NSNotification, NSNotificationCenter,
@@ -38,6 +39,7 @@ thread_local! {
     static LATEST_SECONDARY: RefCell<Weak<PanelAdapter>> = const { RefCell::new(Weak::new()) };
     static QUICK_PANEL: RefCell<Weak<PanelAdapter>> = const { RefCell::new(Weak::new()) };
     static TRAY_PANEL: RefCell<Weak<PanelAdapter>> = const { RefCell::new(Weak::new()) };
+    static SUBMENU_PANEL: RefCell<Weak<PanelAdapter>> = const { RefCell::new(Weak::new()) };
     static TRAY_CALLBACK: RefCell<Option<TrayCallback>> = const { RefCell::new(None) };
     static TRAY_STATE: RefCell<Option<TrayState>> = const { RefCell::new(None) };
 }
@@ -218,6 +220,52 @@ pub fn configure_tray_menu_window() {
     tray_panel.panel.orderFrontRegardless();
 }
 
+/// Tray submenu flyout: same panel setup as the tray menu, placed to its left
+/// with the first row level with the hovered row (`row_y` from the menu top).
+pub fn configure_tray_submenu_window(height: f64, row_y: f64) {
+    let flyout = SUBMENU_PANEL.with_borrow_mut(|slot| {
+        if let Some(existing) = slot.upgrade() {
+            return Some(existing);
+        }
+        let latest = LATEST_SECONDARY.with_borrow(|weak| weak.upgrade())?;
+        *slot = Rc::downgrade(&latest);
+        Some(latest)
+    });
+    let Some(flyout) = flyout else {
+        return;
+    };
+    let size = NSSize::new(200.0, height);
+    flyout.panel.setContentMinSize(size);
+    flyout.panel.setContentMaxSize(size);
+    flyout.panel.setFloatingPanel(true);
+    flyout.panel.setLevel(NSFloatingWindowLevel);
+    apply_rounded_corners(&flyout, 12.0);
+    let menu = TRAY_PANEL.with_borrow(|weak| {
+        weak.upgrade().map(|a| {
+            let screen_left = a.panel.screen().map_or(0.0, |s| s.visibleFrame().origin.x);
+            (a.panel.frame(), screen_left)
+        })
+    });
+    if let Some((menu, screen_left)) = menu {
+        // Cocoa y grows upward: the flyout's top sits `row_y - 8` below the
+        // menu's top, so its first row (8px padding) meets the hovered row.
+        let top = menu.origin.y + menu.size.height - (row_y - 8.0);
+        // Open to the left; with no room there, open to the right.
+        let left = menu.origin.x - size.width - 4.0;
+        flyout.set_geometry(Geometry {
+            x: if left < screen_left {
+                menu.origin.x + menu.size.width + 4.0
+            } else {
+                left
+            },
+            y: (top - size.height).max(menu.origin.y),
+            width: size.width,
+            height: size.height,
+        });
+    }
+    flyout.panel.orderFrontRegardless();
+}
+
 fn point_in_rect(pt: NSPoint, rect: NSRect) -> bool {
     pt.x >= rect.origin.x
         && pt.x <= rect.origin.x + rect.size.width
@@ -258,6 +306,13 @@ pub fn is_click_outside_popovers() -> bool {
             .is_some_and(|a| a.panel.isVisible() && point_in_rect(pt, a.panel.frame()))
     });
     if in_tray {
+        return false;
+    }
+    let in_flyout = SUBMENU_PANEL.with_borrow(|weak| {
+        weak.upgrade()
+            .is_some_and(|a| a.panel.isVisible() && point_in_rect(pt, a.panel.frame()))
+    });
+    if in_flyout {
         return false;
     }
     // Exclude the Menu Bar status button so clicking it lets trayClicked: toggle cleanly.
@@ -339,6 +394,8 @@ pub fn install_tray(on_action: impl Fn(TrayAction) + 'static) -> Result<(), Stri
                 button.setTarget(Some(&target));
                 button.setAction(Some(sel!(trayClicked:)));
             }
+            // Left and right click both open the tray menu, as on Windows.
+            button.sendActionOn(NSEventMask::LeftMouseUp | NSEventMask::RightMouseUp);
         }
         *slot = Some(TrayState {
             item,
@@ -770,6 +827,9 @@ impl WindowAdapter for PanelAdapter {
             self.bring_to_front();
         } else {
             self.panel.orderOut(None);
+            // AppKit sends no exit for a window ordered out under the pointer;
+            // without it Slint keeps hover state into the next show.
+            self.window.dispatch_event(WindowEvent::PointerExited);
         }
         self.dirty.set(true);
         Ok(())
@@ -827,6 +887,12 @@ define_class!(
         fn mouse_moved(&self, event: &NSEvent) {
             if let Some(adapter) = self.ivars().upgrade() { adapter.pointer(self, event, None); }
         }
+        #[unsafe(method(mouseExited:))]
+        fn mouse_exited(&self, _event: &NSEvent) {
+            if let Some(adapter) = self.ivars().upgrade() {
+                adapter.window.dispatch_event(WindowEvent::PointerExited);
+            }
+        }
         #[unsafe(method(setFrameSize:))]
         fn set_frame_size(&self, size: NSSize) {
             // SAFETY: forward the original NSView selector with its exact signature.
@@ -854,7 +920,26 @@ impl KeyboardView {
     fn new(mtm: MainThreadMarker, frame: NSRect, adapter: Weak<PanelAdapter>) -> Retained<Self> {
         let this = Self::alloc(mtm).set_ivars(adapter);
         // SAFETY: designated NSView initializer, main-thread instance and valid frame.
-        unsafe { msg_send![super(this), initWithFrame: frame] }
+        let view: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: frame] };
+        // Panels never become key and the app stays inactive, so AppKit sends
+        // mouse moves and exits only through a tracking area (hover).
+        let options = NSTrackingAreaOptions::MouseEnteredAndExited
+            | NSTrackingAreaOptions::MouseMoved
+            | NSTrackingAreaOptions::ActiveAlways
+            | NSTrackingAreaOptions::InVisibleRect;
+        // SAFETY: main-thread allocation; the view owns the area and outlives
+        // it; InVisibleRect makes AppKit ignore and update the rect.
+        let area = unsafe {
+            NSTrackingArea::initWithRect_options_owner_userInfo(
+                NSTrackingArea::alloc(),
+                frame,
+                options,
+                Some(&view),
+                None,
+            )
+        };
+        view.addTrackingArea(&area);
+        view
     }
 }
 

@@ -16,7 +16,8 @@ Both platforms share one Slint UI and Rust coordinator:
   the OS input source is. Korean composes Hangul syllables inline.
 - Compact main window with language/size dropdowns, collapse, Quick Settings;
   8-section Settings window with auto-save; System Tray (Windows) / Menu Bar
-  (macOS); four themes (`neutral`, `fluent`, `liquid_glass`, `mechanical`).
+  (macOS) menu opened by left or right click, with Language and Theme
+  submenus that open on hover; four themes (`neutral`, `fluent`, `liquid_glass`, `mechanical`).
 
 macOS is the primary test platform. Windows has not been compiled or run since
 2026-12-07; see [docs/PLAN.md](docs/PLAN.md) for open work and

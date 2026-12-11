@@ -6,9 +6,10 @@ use crate::engine::{self, EngineModifiers, InputEngine, Output};
 use crate::input::Router;
 use crate::keyboard::{Input, InputError, Key, KeyEvent, Keyboard, Modifiers};
 use crate::platform::{NativeInput, RemapHook};
-use crate::{QuickSettingsWindow, SettingsWindow, TrayMenuWindow};
+use crate::{QuickSettingsWindow, SettingsWindow, TrayMenuWindow, TraySubmenuWindow};
 use std::cell::Cell;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -269,6 +270,11 @@ pub(super) struct AuxWindows {
     pub(super) quick_open: bool,
     pub(super) tray_menu: Option<TrayMenuWindow>,
     pub(super) tray_menu_open: bool,
+    /// Flyout beside the tray menu, and which submenu it shows while open.
+    pub(super) tray_submenu: Option<TraySubmenuWindow>,
+    pub(super) tray_submenu_open: Option<super::tray_menu::Submenu>,
+    /// Pending hover decision for the tray menu rows.
+    pub(super) tray_hover: Rc<slint::Timer>,
 }
 
 #[cfg(test)]

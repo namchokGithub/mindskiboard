@@ -1,4 +1,5 @@
 import { VectorIcon } from "icons.slint";
+import { MenuItem } from "keyboard.slint";
 
 component TrayRow inherits Rectangle {
     in property <string> icon: "";
@@ -11,6 +12,7 @@ component TrayRow inherits Rectangle {
     in property <color> text-color: #1f242c;
     in property <color> hover-color: #f0f2f5;
     in property <color> selected-color: #eef0f3;
+    out property <bool> hovered: touch.has-hover;
     callback clicked;
 
     height: 32px;
@@ -85,7 +87,8 @@ export component TrayMenuWindow inherits Window {
     in property <bool> keyboard-visible: true;
     in property <bool> pinned: true;
     in property <bool> physical-remap: false;
-    in-out property <int> submenu: 0; // 0 = Main, 1 = Language, 2 = Theme
+    // Submenu whose flyout is open: 0 = none, 1 = Language, 2 = Theme.
+    in property <int> open-submenu: 0;
 
     in property <color> surface: #20242b;
     in property <color> key-color: #394351;
@@ -100,6 +103,11 @@ export component TrayMenuWindow inherits Window {
     callback open-settings;
     callback open-about;
     callback quit-requested;
+    // Pointer rests on a row (after the hover delay in Rust): `kind` is the
+    // row's submenu (0 for a plain row), `row-y` its top in window pixels.
+    callback row-hovered(int /* kind */, length /* row-y */);
+    // Click or accessibility action on a submenu row: open it at once.
+    callback submenu-activated(int /* kind */, length /* row-y */);
 
     property <bool> is-light: root.current-theme == "fluent";
     property <color> card-bg: root.is-light ? #ffffff : root.surface;
@@ -122,8 +130,7 @@ export component TrayMenuWindow inherits Window {
         border-color: root.border-tone;
         border-radius: 12px;
 
-        // Main menu view
-        if root.submenu == 0 : VerticalLayout {
+        VerticalLayout {
             padding-left: 10px;
             padding-right: 10px;
             padding-top: 8px;
@@ -178,6 +185,7 @@ export component TrayMenuWindow inherits Window {
                 label: (root.keyboard-visible && root.pinned) ? "Hide Keyboard" : "Show Keyboard";
                 text-color: root.text-color;
                 hover-color: root.hover-color;
+                changed hovered => { if self.hovered { root.row-hovered(0, self.y); } }
                 clicked => { root.show-or-hide-keyboard(); }
             }
 
@@ -185,18 +193,24 @@ export component TrayMenuWindow inherits Window {
                 icon: "language";
                 label: "Language";
                 has-chevron: true;
+                selected: root.open-submenu == 1;
                 text-color: root.text-color;
                 hover-color: root.hover-color;
-                clicked => { root.submenu = 1; }
+                selected-color: root.selected-color;
+                changed hovered => { if self.hovered { root.row-hovered(1, self.y); } }
+                clicked => { root.submenu-activated(1, self.y); }
             }
 
             TrayRow {
                 icon: "palette";
                 label: "Theme";
                 has-chevron: true;
+                selected: root.open-submenu == 2;
                 text-color: root.text-color;
                 hover-color: root.hover-color;
-                clicked => { root.submenu = 2; }
+                selected-color: root.selected-color;
+                changed hovered => { if self.hovered { root.row-hovered(2, self.y); } }
+                clicked => { root.submenu-activated(2, self.y); }
             }
 
             TrayRow {
@@ -205,6 +219,7 @@ export component TrayMenuWindow inherits Window {
                 checked: root.pinned;
                 text-color: root.text-color;
                 hover-color: root.hover-color;
+                changed hovered => { if self.hovered { root.row-hovered(0, self.y); } }
                 clicked => { root.toggle-always-on-top(); }
             }
 
@@ -214,6 +229,7 @@ export component TrayMenuWindow inherits Window {
                 checked: root.physical-remap;
                 text-color: root.text-color;
                 hover-color: root.hover-color;
+                changed hovered => { if self.hovered { root.row-hovered(0, self.y); } }
                 clicked => { root.toggle-physical-remap(); }
             }
 
@@ -227,6 +243,7 @@ export component TrayMenuWindow inherits Window {
                 label: "Settings...";
                 text-color: root.text-color;
                 hover-color: root.hover-color;
+                changed hovered => { if self.hovered { root.row-hovered(0, self.y); } }
                 clicked => { root.open-settings(); }
             }
 
@@ -235,6 +252,7 @@ export component TrayMenuWindow inherits Window {
                 label: "About MindsKiBoard";
                 text-color: root.text-color;
                 hover-color: root.hover-color;
+                changed hovered => { if self.hovered { root.row-hovered(0, self.y); } }
                 clicked => { root.open-about(); }
             }
 
@@ -248,150 +266,66 @@ export component TrayMenuWindow inherits Window {
                 label: "Quit MindsKiBoard";
                 text-color: root.text-color;
                 hover-color: root.hover-color;
+                changed hovered => { if self.hovered { root.row-hovered(0, self.y); } }
                 clicked => { root.quit-requested(); }
             }
         }
+    }
+}
 
-        // Language submenu
-        if root.submenu == 1 : VerticalLayout {
-            padding-left: 10px;
-            padding-right: 10px;
-            padding-top: 8px;
-            padding-bottom: 8px;
+// Flyout beside the tray menu listing a submenu's choices (Language, Theme).
+export component TraySubmenuWindow inherits Window {
+    in property <[MenuItem]> items;
+    in property <string> current-id;
+    in property <string> current-theme: "neutral";
+    in property <color> surface: #20242b;
+    in property <color> key-color: #394351;
+    in property <color> text-color: #f1f3f5;
+
+    callback item-selected(string);
+    // The pointer reached the flyout: cancel a pending switch to another row.
+    callback entered;
+
+    property <bool> is-light: root.current-theme == "fluent";
+    property <color> card-bg: root.is-light ? #ffffff : root.surface;
+    property <color> hover-color: root.is-light ? #f0f2f5 : root.key-color.brighter(0.10);
+    property <color> selected-color: root.is-light ? #eef0f3 : root.key-color.brighter(0.16);
+    property <color> border-tone: root.is-light ? #d5d9e0 : root.key-color.brighter(0.24);
+
+    title: "MindsKiBoard";
+    width: 200px;
+    // Rows of 32px with 4px spacing and 8px padding; Rust uses the same sum.
+    height: root.items.length * 36px - 4px + 16px;
+    no-frame: true;
+    background: root.card-bg;
+
+    pointer := TouchArea {
+        changed has-hover => { if self.has-hover { root.entered(); } }
+    }
+
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: root.card-bg;
+        border-width: 1px;
+        border-color: root.border-tone;
+        border-radius: 12px;
+
+        VerticalLayout {
+            padding: 8px;
             spacing: 4px;
 
-            Rectangle {
-                height: 32px;
-                border-radius: 7px;
-                background: lang-back-touch.has-hover ? root.hover-color : transparent;
-
-                HorizontalLayout {
-                    padding-left: 6px;
-                    padding-right: 6px;
-                    spacing: 8px;
-
-                    Rectangle {
-                        width: 16px;
-                        height: 32px;
-                        VectorIcon {
-                            x: 0px;
-                            y: (parent.height - self.height) / 2;
-                            name: "chevron-left";
-                            icon-color: root.text-color;
-                            icon-size: 16px;
-                        }
-                    }
-
-                    Text {
-                        text: "Language";
-                        color: root.text-color;
-                        font-size: 14px;
-                        font-weight: 700;
-                        vertical-alignment: center;
-                    }
-                }
-
-                lang-back-touch := TouchArea {
-                    clicked => { root.submenu = 0; }
-                }
-            }
-
-            Rectangle {
-                height: 1px;
-                background: root.divider-color;
-            }
-
-            for item[idx] in [
-                { id: "english", label: "English" },
-                { id: "thai", label: "ไทย (Thai)" },
-                { id: "korean", label: "한국어 (Korean)" },
-                { id: "japanese", label: "日本語 (Japanese)" },
-                { id: "chinese", label: "中文 (Chinese)" },
-            ] : TrayRow {
+            for item in root.items : TrayRow {
                 label: item.label;
-                font-family: root.layout-fonts[idx];
-                checked: item.id == root.current-layout;
-                selected: item.id == root.current-layout;
+                font-family: item.font;
+                checked: item.id == root.current-id;
+                selected: item.id == root.current-id;
                 text-color: root.text-color;
                 hover-color: root.hover-color;
                 selected-color: root.selected-color;
-                clicked => {
-                    root.layout-selected(item.id);
-                    root.submenu = 0;
-                }
+                changed hovered => { if self.hovered { root.entered(); } }
+                clicked => { root.item-selected(item.id); }
             }
-
-            Rectangle { vertical-stretch: 1; }
-        }
-
-        // Theme submenu
-        if root.submenu == 2 : VerticalLayout {
-            padding-left: 10px;
-            padding-right: 10px;
-            padding-top: 8px;
-            padding-bottom: 8px;
-            spacing: 4px;
-
-            Rectangle {
-                height: 32px;
-                border-radius: 7px;
-                background: theme-back-touch.has-hover ? root.hover-color : transparent;
-
-                HorizontalLayout {
-                    padding-left: 6px;
-                    padding-right: 6px;
-                    spacing: 8px;
-
-                    Rectangle {
-                        width: 16px;
-                        height: 32px;
-                        VectorIcon {
-                            x: 0px;
-                            y: (parent.height - self.height) / 2;
-                            name: "chevron-left";
-                            icon-color: root.text-color;
-                            icon-size: 16px;
-                        }
-                    }
-
-                    Text {
-                        text: "Theme";
-                        color: root.text-color;
-                        font-size: 14px;
-                        font-weight: 700;
-                        vertical-alignment: center;
-                    }
-                }
-
-                theme-back-touch := TouchArea {
-                    clicked => { root.submenu = 0; }
-                }
-            }
-
-            Rectangle {
-                height: 1px;
-                background: root.divider-color;
-            }
-
-            for item in [
-                { id: "neutral", label: "Neutral" },
-                { id: "fluent", label: "Fluent" },
-                { id: "liquid_glass", label: "Liquid Glass" },
-                { id: "mechanical", label: "Mechanical" },
-            ] : TrayRow {
-                label: item.label;
-                checked: item.id == root.current-theme;
-                selected: item.id == root.current-theme;
-                text-color: root.text-color;
-                hover-color: root.hover-color;
-                selected-color: root.selected-color;
-                clicked => {
-                    root.theme-selected(item.id);
-                    root.submenu = 0;
-                }
-            }
-
-            Rectangle { vertical-stretch: 1; }
         }
     }
 }

@@ -25,7 +25,7 @@ use state::{AuxWindows, State};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-use tray_menu::{hide_tray_menu_window, toggle_tray_menu};
+use tray_menu::toggle_tray_menu;
 
 /// Window-level actions shared by the main window, Quick Settings and tray.
 struct WindowActions {
@@ -564,18 +564,6 @@ fn install_tray(
                 &open_settings,
                 &quit,
             ),
-            platform::TrayAction::ToggleVisibility => {
-                hide_tray_menu_window(&aux_ui);
-                let (currently_visible, always_on_top) = {
-                    let s = state.borrow();
-                    (s.visible, s.settings.always_on_top)
-                };
-                if !currently_visible || !always_on_top {
-                    set_visibility(true);
-                } else {
-                    set_visibility(false);
-                }
-            }
         }
     }) {
         ui.set_notice(format!("Tray unavailable: {error}").into());

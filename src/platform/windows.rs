@@ -6,7 +6,7 @@ use crate::config::{
 };
 use crate::keyboard::{Input, InputError, KeyEvent, Modifiers};
 use crate::platform::TrayAction;
-use crate::{MainWindow, QuickSettingsWindow, SettingsWindow, TrayMenuWindow};
+use crate::{MainWindow, QuickSettingsWindow, SettingsWindow, TrayMenuWindow, TraySubmenuWindow};
 pub use hook::{
     RemapHook, foreground_target_ok, secure_input_active, secure_input_warning, start_remap_hook,
 };
@@ -29,20 +29,22 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows_sys::Win32::UI::Shell::{
     DefSubclassProc, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY,
-    NOTIFYICONDATAW, RemoveWindowSubclass, SetWindowSubclass, Shell_NotifyIconW,
+    NOTIFYICONDATAW, NOTIFYICONIDENTIFIER, RemoveWindowSubclass, SetWindowSubclass,
+    Shell_NotifyIconGetRect, Shell_NotifyIconW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateIconFromResourceEx, CreateIconIndirect, DestroyIcon, GUITHREADINFO, GWL_EXSTYLE,
     GetClientRect, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetWindowLongPtrW,
     GetWindowRect, GetWindowThreadProcessId, HICON, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT,
     HTCAPTION, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_NOTOPMOST, HWND_TOP,
-    HWND_TOPMOST, ICON_BIG, ICON_SMALL, ICONINFO, IDI_APPLICATION, LR_DEFAULTCOLOR, LWA_ALPHA,
-    LoadIconW, MA_NOACTIVATE, MINMAXINFO, STYLESTRUCT, SW_HIDE, SW_SHOWNOACTIVATE,
-    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SendMessageW,
-    SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_APP,
+    HWND_TOPMOST, ICON_BIG, ICON_SMALL, ICONINFO, IDI_APPLICATION, IsWindowVisible,
+    LR_DEFAULTCOLOR, LWA_ALPHA, LoadIconW, MA_NOACTIVATE, MINMAXINFO, STYLESTRUCT, SW_HIDE,
+    SW_SHOWNOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+    SendMessageW, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_APP,
     WM_CONTEXTMENU, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_GETMINMAXINFO, WM_LBUTTONUP,
-    WM_MOUSEACTIVATE, WM_NCDESTROY, WM_NCHITTEST, WM_RBUTTONUP, WM_SETICON, WM_STYLECHANGING,
-    WM_WINDOWPOSCHANGED, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WM_MOUSEACTIVATE, WM_NCACTIVATE, WM_NCDESTROY, WM_NCHITTEST, WM_NCPAINT, WM_RBUTTONUP,
+    WM_SETICON, WM_STYLECHANGING, WM_WINDOWPOSCHANGED, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW,
 };
 
 const WM_TRAY: u32 = WM_APP + 1;
@@ -58,6 +60,7 @@ thread_local! {
     static HANDLE: Cell<HWND> = const { Cell::new(std::ptr::null_mut()) };
     static QUICK_HANDLE: Cell<HWND> = const { Cell::new(std::ptr::null_mut()) };
     static TRAY_MENU_HANDLE: Cell<HWND> = const { Cell::new(std::ptr::null_mut()) };
+    static SUBMENU_HANDLE: Cell<HWND> = const { Cell::new(std::ptr::null_mut()) };
     static SETTINGS: RefCell<Settings> = RefCell::new(Settings::default());
     static APPLYING: Cell<bool> = const { Cell::new(false) };
     static COLLAPSED: Cell<bool> = const { Cell::new(false) };
@@ -309,7 +312,7 @@ fn configure_tray_menu_native(window: &winit::window::Window) -> Result<(), Stri
             GWL_EXSTYLE,
             ex_style | (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW) as isize,
         );
-        if SetWindowSubclass(hwnd, Some(quick_settings_window), 4, 0) == 0 {
+        if SetWindowSubclass(hwnd, Some(tray_menu_window), 4, 0) == 0 {
             return Err(last_error("Cannot install tray menu window handler"));
         }
         let mut rect = RECT::default();
@@ -346,8 +349,127 @@ fn configure_tray_menu_native(window: &winit::window::Window) -> Result<(), Stri
     Ok(())
 }
 
+/// The tray icon toggles the menu itself: a click on it must not also count
+/// as an outside click, or the menu closes on press and reopens on release.
+fn point_in_tray_icon(pt: POINT) -> bool {
+    let hwnd = HANDLE.get();
+    if hwnd.is_null() || !TRAY_INSTALLED.get() {
+        return false;
+    }
+    let identifier = NOTIFYICONIDENTIFIER {
+        cbSize: std::mem::size_of::<NOTIFYICONIDENTIFIER>() as u32,
+        hWnd: hwnd,
+        uID: TRAY_ID,
+        ..Default::default()
+    };
+    let mut rect = RECT::default();
+    // SAFETY: valid identifier and output rectangle for our own tray icon.
+    let found = unsafe { Shell_NotifyIconGetRect(&identifier, &mut rect) } >= 0;
+    found && pt.x >= rect.left && pt.x < rect.right && pt.y >= rect.top && pt.y < rect.bottom
+}
+
+/// Places the tray submenu flyout (logical `height`) to the left of the tray
+/// menu, its first row level with the menu row at `row_y`.
+pub fn configure_tray_submenu_window(win: &TraySubmenuWindow, height: f32, row_y: f32) {
+    let weak = win.as_weak();
+    let _ = slint::spawn_local(async move {
+        let Some(win) = weak.upgrade() else {
+            return;
+        };
+        let result = async {
+            let native = win.window().winit_window().await?;
+            configure_tray_submenu_native(&native, f64::from(height), f64::from(row_y))
+                .map_err(slint::PlatformError::from)
+        }
+        .await;
+        if let Err(error) = result {
+            crate::log::error(&format!("tray-submenu-window {error}"));
+        }
+    });
+}
+
+fn configure_tray_submenu_native(
+    window: &winit::window::Window,
+    height: f64,
+    row_y: f64,
+) -> Result<(), String> {
+    let RawWindowHandle::Win32(handle) = window
+        .window_handle()
+        .map_err(|error| error.to_string())?
+        .as_raw()
+    else {
+        return Err("Expected a Win32 window".into());
+    };
+    let hwnd = handle.hwnd.get() as HWND;
+    let menu = TRAY_MENU_HANDLE.get();
+    // SAFETY: live HWNDs on the owning UI thread; subclass ID 5 is dedicated
+    // to TraySubmenuWindow and shares the tray menu's caption-free handler.
+    unsafe {
+        let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        SetWindowLongPtrW(
+            hwnd,
+            GWL_EXSTYLE,
+            ex_style | (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW) as isize,
+        );
+        if SetWindowSubclass(hwnd, Some(tray_menu_window), 5, 0) == 0 {
+            return Err(last_error("Cannot install tray submenu window handler"));
+        }
+        let mut menu_rect = RECT::default();
+        // Sizes and `row_y` are in the menu's logical pixels: use its DPI.
+        let dpi = if menu.is_null() {
+            0
+        } else {
+            GetDpiForWindow(menu)
+        };
+        if dpi != 0 && GetWindowRect(menu, &mut menu_rect) != 0 {
+            let scale = dpi as f64 / 96.0;
+            let w = (200.0 * scale).round() as i32;
+            let h = (height * scale).round() as i32;
+            let gap = (4.0 * scale).round() as i32;
+            // Open to the left; with the menu at the left edge (taskbar on
+            // the left), open to the right instead.
+            let mut info = MONITORINFO {
+                cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+                ..Default::default()
+            };
+            let monitor = MonitorFromWindow(menu, MONITOR_DEFAULTTONEAREST);
+            let work_left = if !monitor.is_null() && GetMonitorInfoW(monitor, &mut info) != 0 {
+                info.rcWork.left
+            } else {
+                0
+            };
+            let left = menu_rect.left - w - gap;
+            let x = if left < work_left {
+                menu_rect.right + gap
+            } else {
+                left
+            };
+            // Keep the flyout inside the menu's vertical span (the menu sits
+            // against the taskbar).
+            let y = (menu_rect.top + ((row_y - 8.0) * scale).round() as i32)
+                .min(menu_rect.bottom - h)
+                .max(menu_rect.top);
+            SetWindowPos(
+                hwnd,
+                HWND_TOPMOST,
+                x,
+                y,
+                w,
+                h,
+                SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            );
+        }
+        apply_rounded_corners(hwnd, 12.0);
+    }
+    SUBMENU_HANDLE.set(hwnd);
+    window.set_resizable(false);
+    Ok(())
+}
+
 fn point_in_hwnd(pt: POINT, hwnd: HWND) -> bool {
-    if hwnd.is_null() {
+    // A hidden popover keeps its rectangle: it must not swallow clicks there.
+    // SAFETY: IsWindowVisible accepts any HWND value and returns 0 if invalid.
+    if hwnd.is_null() || unsafe { IsWindowVisible(hwnd) } == 0 {
         return false;
     }
     let mut rect = RECT::default();
@@ -399,7 +521,11 @@ pub fn is_click_outside_popovers() -> bool {
     if unsafe { GetCursorPos(&mut pt) } == 0 {
         return false;
     }
-    if point_in_hwnd(pt, QUICK_HANDLE.get()) || point_in_hwnd(pt, TRAY_MENU_HANDLE.get()) {
+    if point_in_hwnd(pt, QUICK_HANDLE.get())
+        || point_in_hwnd(pt, TRAY_MENU_HANDLE.get())
+        || point_in_hwnd(pt, SUBMENU_HANDLE.get())
+        || point_in_tray_icon(pt)
+    {
         return false;
     }
     // Exclude the bottom-right `⋯` button on MainWindow so clicking it toggles cleanly.
@@ -960,9 +1086,9 @@ unsafe extern "system" fn nonactivating_window(
         }
         if message == WM_TRAY {
             let event = (lparam as usize & 0xFFFF) as u32;
-            if event == WM_LBUTTONUP {
-                dispatch_tray_action(TrayAction::ToggleVisibility);
-            } else if event == WM_RBUTTONUP || event == WM_CONTEXTMENU {
+            // Left and right click both open the tray menu, as the macOS
+            // menu bar item does.
+            if event == WM_LBUTTONUP || event == WM_RBUTTONUP || event == WM_CONTEXTMENU {
                 dispatch_tray_action(TrayAction::ToggleMenu);
             }
             return 0;
@@ -1060,10 +1186,52 @@ unsafe extern "system" fn quick_settings_window(
             if QUICK_HANDLE.get() == hwnd {
                 QUICK_HANDLE.set(std::ptr::null_mut());
             }
+            RemoveWindowSubclass(hwnd, Some(quick_settings_window), id);
+        }
+        DefSubclassProc(hwnd, message, wparam, lparam)
+    }
+}
+
+/// Tray menu and its submenu flyout: non-activating like Quick Settings,
+/// but a menu has no title bar, so it never reports HTCAPTION. A caption hit on this undecorated
+/// window (Winit keeps WS_CAPTION) lets DefWindowProc start a move and paint
+/// the native caption over the menu.
+unsafe extern "system" fn tray_menu_window(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    id: usize,
+    _data: usize,
+) -> LRESULT {
+    // SAFETY: comctl32 invokes this for the installed live HWND only.
+    unsafe {
+        if message == WM_MOUSEACTIVATE {
+            return MA_NOACTIVATE as LRESULT;
+        }
+        // Winit keeps WS_CAPTION; with a window region set, the default
+        // non-client painting on activation changes draws the classic caption
+        // over the menu. The client area covers the window, so skip it.
+        if message == WM_NCACTIVATE {
+            return DefSubclassProc(hwnd, message, wparam, -1);
+        }
+        if message == WM_NCPAINT {
+            return 0;
+        }
+        if message == WM_STYLECHANGING && wparam as i32 == GWL_EXSTYLE && lparam != 0 {
+            let result = DefSubclassProc(hwnd, message, wparam, lparam);
+            let style = &mut *(lparam as *mut STYLESTRUCT);
+            style.styleNew |= WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+            return result;
+        }
+        if message == WM_NCDESTROY {
             if TRAY_MENU_HANDLE.get() == hwnd {
                 TRAY_MENU_HANDLE.set(std::ptr::null_mut());
             }
-            RemoveWindowSubclass(hwnd, Some(quick_settings_window), id);
+            if SUBMENU_HANDLE.get() == hwnd {
+                SUBMENU_HANDLE.set(std::ptr::null_mut());
+            }
+            RemoveWindowSubclass(hwnd, Some(tray_menu_window), id);
         }
         DefSubclassProc(hwnd, message, wparam, lparam)
     }

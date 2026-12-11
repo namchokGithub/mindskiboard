@@ -66,6 +66,12 @@ transitive notices before shipping.
       Korean Caps Lock, composition watcher) and Compatibility Mode.
 - [ ] macOS runtime of Menu Bar, Hide-to-Tray, Quick Settings and Liquid Glass/
       Mechanical themes (readability, contrast, screen-reader names).
+- [ ] Both OSes: tray/menu bar left and right click open the menu and a
+      second click closes it; resting on Language/Theme opens its flyout to
+      the left (crossing rows on the way does not switch it); a choice closes
+      the menu; clicking outside closes both. Windows: no native caption on
+      the tray menu or flyout, and the flyout sits beside the menu above the
+      taskbar.
 - [ ] Runtime check of the error log (`~/Library/Logs/MindsKiBoard/poc.log`,
       `%LOCALAPPDATA%\MindsKiBoard\logs\poc.log`).
 
