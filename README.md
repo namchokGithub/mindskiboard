@@ -50,12 +50,12 @@ use `--locked`.
 ### macOS test bundle
 
 macOS needs Accessibility permission to type into other apps, so test with an
-app bundle:
+app bundle. `scripts/bundle-macos.sh` builds the release binary, assembles
+`target/release/MindsKiBoard.app` with its Info.plist and app icon (generated
+from `src/logo.png`), and signs it ad hoc:
 
 ```sh
-cargo build --release --locked
-cp target/release/mindskiboard target/release/MindsKiBoard.app/Contents/MacOS/mindskiboard
-codesign --force --sign - target/release/MindsKiBoard.app
+scripts/bundle-macos.sh
 open target/release/MindsKiBoard.app
 ```
 
