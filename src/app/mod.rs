@@ -4,6 +4,7 @@
 mod actions;
 mod board;
 mod quick_settings;
+mod remap;
 mod settings_window;
 mod state;
 mod tray_menu;
@@ -85,6 +86,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let actions = window_actions(&ui, &state, &settings_ui, &repeat);
     wire_window_controls(&ui, &state, &settings_ui, &repeat, &dismiss_timer, &actions);
     install_tray(&ui, &state, &settings_ui, &repeat, &dismiss_timer, &actions);
+    remap::install(&ui, &state, &settings_ui, &composition_timer);
     ui.show()?;
     platform::configure_window(&ui)?;
     slint::run_event_loop()?;
@@ -207,8 +209,10 @@ fn watch_composition(state: &Rc<RefCell<State>>, timer: &Rc<slint::Timer>) {
             let Ok(mut state) = state.try_borrow_mut() else {
                 return;
             };
-            let external =
-                platform::is_click_outside_keyboard() || platform::is_physical_key_down();
+            // With Physical Keyboard Remapping on, hardware keys are input:
+            // only an outside click (or the hook's editing keys) ends it.
+            let external = platform::is_click_outside_keyboard()
+                || (!state.router.enabled() && platform::is_physical_key_down());
             if external {
                 state.end_composition();
             }

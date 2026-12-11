@@ -108,6 +108,9 @@ export component SettingsWindow inherits Window {
     in-out property <float> volume-value: 0.5;
     in property <bool> muted: false;
     in property <bool> key-code-output: false;
+    in property <bool> physical-remap: false;
+    // False when the layout uses the OS input source (Japanese, Chinese, Compatibility Mode).
+    in property <bool> remap-available: true;
     in property <bool> pinned: true;
     in property <color> surface: #20242b;
     in property <color> key-color: #394351;
@@ -123,6 +126,7 @@ export component SettingsWindow inherits Window {
     callback volume-committed(float);
     callback toggle-mute;
     callback toggle-key-code-output;
+    callback toggle-physical-remap;
     callback toggle-always-on-top;
     callback resize-requested(float);
     callback reset-geometry-requested;
@@ -375,6 +379,22 @@ export component SettingsWindow inherits Window {
                     }
                     Text {
                         text: "Turn on only for apps that ignore MindsKiBoard's typing. Then select the matching OS input source.";
+                        color: root.text-color; opacity: 0.78; font-size: 12px; wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        OptionButton {
+                            label: root.physical-remap ? "Physical Keyboard Remapping On" : "Physical Keyboard Remapping Off";
+                            selected: root.physical-remap;
+                            key-color: root.key-color; accent-color: root.pressed-color; text-color: root.text-color;
+                            clicked => { root.toggle-physical-remap(); }
+                        }
+                    }
+                    Text {
+                        text: root.remap-available
+                            ? "Your physical keyboard types the selected language. Turn off any time; hold both Shift keys and press Esc to turn it off at once. Keys are never recorded."
+                            : "Not used with this language or Compatibility Mode: keys go to the OS input source.";
                         color: root.text-color; opacity: 0.78; font-size: 12px; wrap: word-wrap;
                     }
                 }

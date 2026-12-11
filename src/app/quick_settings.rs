@@ -24,6 +24,7 @@ pub(super) fn sync_quick_window(quick_win: &QuickSettingsWindow, state: &State) 
     quick_win.set_volume_value(state.settings.volume as f32);
     quick_win.set_pinned(state.settings.always_on_top);
     quick_win.set_muted(state.settings.muted);
+    quick_win.set_physical_remap(state.settings.physical_remap);
     quick_win.set_surface(color(&state.theme.background));
     quick_win.set_key_color(color(&state.theme.key));
     quick_win.set_pressed_color(color(&state.theme.pressed));
@@ -169,6 +170,18 @@ pub(super) fn create_quick_settings_window(
                 settings.set_volume_value(clamped as f32);
             }
             persist_settings(&ui, &mut state);
+        }
+    });
+    win.on_toggle_physical_remap({
+        let main_weak = main_weak.clone();
+        let aux_ui = aux_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move || {
+            timer.stop();
+            if let Some(ui) = main_weak.upgrade() {
+                super::remap::toggle_remap(&ui, &aux_ui, &mut state.borrow_mut());
+            }
         }
     });
     win.on_toggle_always_on_top({

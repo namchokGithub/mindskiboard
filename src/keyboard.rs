@@ -109,6 +109,121 @@ pub enum Key {
     Numpad9,
 }
 impl Key {
+    /// Every key, in declaration order.
+    pub const ALL: [Key; 100] = [
+        Self::A,
+        Self::S,
+        Self::D,
+        Self::F,
+        Self::H,
+        Self::G,
+        Self::Z,
+        Self::X,
+        Self::C,
+        Self::V,
+        Self::B,
+        Self::Q,
+        Self::W,
+        Self::E,
+        Self::R,
+        Self::Y,
+        Self::T,
+        Self::Digit1,
+        Self::Digit2,
+        Self::Digit3,
+        Self::Digit4,
+        Self::Digit6,
+        Self::Digit5,
+        Self::Equal,
+        Self::Digit9,
+        Self::Digit7,
+        Self::Minus,
+        Self::Digit8,
+        Self::Digit0,
+        Self::RightBracket,
+        Self::O,
+        Self::U,
+        Self::LeftBracket,
+        Self::I,
+        Self::P,
+        Self::Enter,
+        Self::L,
+        Self::J,
+        Self::Quote,
+        Self::K,
+        Self::Semicolon,
+        Self::Backslash,
+        Self::Comma,
+        Self::Slash,
+        Self::N,
+        Self::M,
+        Self::Period,
+        Self::Tab,
+        Self::Space,
+        Self::Backquote,
+        Self::Backspace,
+        Self::Escape,
+        Self::Meta,
+        Self::Shift,
+        Self::Alt,
+        Self::Control,
+        Self::Delete,
+        Self::Home,
+        Self::End,
+        Self::PageUp,
+        Self::PageDown,
+        Self::Left,
+        Self::Right,
+        Self::Down,
+        Self::Up,
+        Self::CapsLock,
+        Self::F1,
+        Self::F2,
+        Self::F3,
+        Self::F4,
+        Self::F5,
+        Self::F6,
+        Self::F7,
+        Self::F8,
+        Self::F9,
+        Self::F10,
+        Self::F11,
+        Self::F12,
+        Self::Insert,
+        Self::PrintScreen,
+        Self::ScrollLock,
+        Self::Pause,
+        Self::ContextMenu,
+        Self::NumLock,
+        Self::NumpadDivide,
+        Self::NumpadMultiply,
+        Self::NumpadSubtract,
+        Self::NumpadAdd,
+        Self::NumpadEnter,
+        Self::NumpadDecimal,
+        Self::Numpad0,
+        Self::Numpad1,
+        Self::Numpad2,
+        Self::Numpad3,
+        Self::Numpad4,
+        Self::Numpad5,
+        Self::Numpad6,
+        Self::Numpad7,
+        Self::Numpad8,
+        Self::Numpad9,
+    ];
+    /// Inverse of `native_code`: the key at a macOS virtual key code.
+    #[cfg(target_os = "macos")]
+    pub fn from_native_code(code: u16) -> Option<Key> {
+        Self::ALL.into_iter().find(|key| key.native_code() == code)
+    }
+    /// Inverse of `native_code` and `extended`: the key at a Windows scan code.
+    #[cfg(target_os = "windows")]
+    pub fn from_scan_code(scan: u16, extended: bool) -> Option<Key> {
+        Self::ALL.into_iter().find(|key| {
+            *key != Self::Pause && key.native_code() == scan && key.extended() == extended
+        })
+    }
     pub fn is_modifier(self) -> bool {
         matches!(self, Self::Shift | Self::Control | Self::Alt | Self::Meta)
     }
@@ -479,6 +594,32 @@ impl Keyboard {
         target: Option<u64>,
         input: &mut impl Input,
     ) -> Result<u64, InputError> {
+        self.tap_inner(key, Modifiers::default(), true, target, input)
+    }
+
+    /// Re-emits a physical key queued by Physical Keyboard Remapping with the
+    /// `wanted` modifiers captured at press time (plus latches), not the ones
+    /// held now. Only modifiers not physically held are pressed and released,
+    /// so a modifier the user still holds is never released.
+    pub fn tap_queued(
+        &mut self,
+        key: Key,
+        wanted: Modifiers,
+        input: &mut impl Input,
+    ) -> Result<u64, InputError> {
+        self.tap_inner(key, wanted, false, None, input)
+    }
+
+    /// `include_physical`: flag the key with modifiers held now (on-screen
+    /// keys) or only with `wanted` and latched ones (queued physical keys).
+    fn tap_inner(
+        &mut self,
+        key: Key,
+        wanted: Modifiers,
+        include_physical: bool,
+        target: Option<u64>,
+        input: &mut impl Input,
+    ) -> Result<u64, InputError> {
         if key.is_modifier() {
             return Err(InputError::not_sent(
                 "Use a modifier latch instead of a key action",
@@ -492,7 +633,16 @@ impl Keyboard {
             return Err(InputError::TargetChanged);
         }
         let physical = input.physical_modifiers();
-        let mut modifiers = physical;
+        let mut modifiers = if include_physical {
+            physical
+        } else {
+            Modifiers {
+                shift: wanted.shift || self.latched.shift,
+                control: wanted.control || self.latched.control,
+                alt: wanted.alt || self.latched.alt,
+                meta: wanted.meta || self.latched.meta,
+            }
+        };
         let synthetic: Vec<_> = [
             Modifier::Shift,
             Modifier::Control,
@@ -500,7 +650,10 @@ impl Keyboard {
             Modifier::Meta,
         ]
         .into_iter()
-        .filter(|modifier| self.latched.active(*modifier) && !physical.active(*modifier))
+        .filter(|modifier| {
+            (self.latched.active(*modifier) || wanted.active(*modifier))
+                && !physical.active(*modifier)
+        })
         .collect();
         let mut events = Vec::with_capacity(2 + synthetic.len() * 2);
         for modifier in &synthetic {
@@ -611,12 +764,20 @@ mod tests {
         target_calls: std::cell::Cell<usize>,
         denied: bool,
         physical_shift: bool,
+        physical_control: bool,
         text: String,
     }
 
     impl Input for RecordingInput {
         fn shift_is_down(&self) -> bool {
             self.physical_shift
+        }
+        fn physical_modifiers(&self) -> Modifiers {
+            Modifiers {
+                shift: self.physical_shift,
+                control: self.physical_control,
+                ..Default::default()
+            }
         }
         fn target(&self) -> Result<u64, InputError> {
             self.target_calls.set(self.target_calls.get() + 1);
@@ -654,6 +815,87 @@ mod tests {
                 shift: shifted,
                 ..Default::default()
             },
+        }
+    }
+
+    fn keys(input: &RecordingInput) -> Vec<(Key, bool)> {
+        input.events.iter().map(|e| (e.key, e.down)).collect()
+    }
+
+    #[test]
+    fn tap_queued_adds_missing_modifiers_only() {
+        let mut input = RecordingInput {
+            physical_shift: true,
+            ..Default::default()
+        };
+        let mut keyboard = Keyboard::default();
+        let wanted = Modifiers {
+            control: true,
+            ..Default::default()
+        };
+        keyboard.tap_queued(Key::A, wanted, &mut input).unwrap();
+        assert_eq!(
+            keys(&input),
+            [
+                (Key::Control, true),
+                (Key::A, true),
+                (Key::A, false),
+                (Key::Control, false)
+            ]
+        );
+        assert!(input.events[1].modifiers.control && !input.events[1].modifiers.shift);
+    }
+
+    #[test]
+    fn tap_queued_does_not_release_held_modifier() {
+        let mut input = RecordingInput {
+            physical_control: true,
+            ..Default::default()
+        };
+        let mut keyboard = Keyboard::default();
+        let wanted = Modifiers {
+            control: true,
+            ..Default::default()
+        };
+        keyboard.tap_queued(Key::A, wanted, &mut input).unwrap();
+        assert_eq!(keys(&input), [(Key::A, true), (Key::A, false)]);
+    }
+
+    #[test]
+    fn tap_queued_flags_only_wanted_modifiers() {
+        let mut input = RecordingInput {
+            physical_control: true,
+            ..Default::default()
+        };
+        let mut keyboard = Keyboard::default();
+        keyboard
+            .tap_queued(Key::Left, Modifiers::default(), &mut input)
+            .unwrap();
+        assert_eq!(keys(&input), [(Key::Left, true), (Key::Left, false)]);
+        assert!(!input.events[0].modifiers.control);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn native_code_round_trip() {
+        for key in Key::ALL {
+            assert_eq!(
+                Key::from_native_code(key.native_code()),
+                Some(key),
+                "{key:?}"
+            );
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn scan_code_round_trip() {
+        for key in Key::ALL.into_iter().filter(|key| *key != Key::Pause) {
+            assert_eq!(
+                Key::from_scan_code(key.native_code(), key.extended()),
+                Some(key),
+                "{key:?}"
+            );
         }
     }
 

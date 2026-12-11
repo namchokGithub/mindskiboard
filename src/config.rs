@@ -175,6 +175,10 @@ pub struct Settings {
     /// source instead of Unicode text, for apps that ignore Unicode events.
     #[serde(default)]
     pub key_code_output: bool,
+    /// Physical Keyboard Remapping: opt-in global key capture that types the
+    /// selected layout from the physical keyboard. Keys are never recorded.
+    #[serde(default)]
+    pub physical_remap: bool,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -189,6 +193,7 @@ impl Default for Settings {
             muted: false,
             always_on_top: true,
             key_code_output: false,
+            physical_remap: false,
         }
     }
 }

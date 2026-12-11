@@ -62,7 +62,9 @@ open target/release/MindsKiBoard.app
 An untrusted app shows the macOS Accessibility dialog at launch and appears in
 the Accessibility list switched off; enable it there. Ad-hoc signing changes
 the code identity on every build, which invalidates the previous grant. Quit
-the app, run `tccutil reset Accessibility dev.mindskiboard.poc`, and reopen.
+the app, run `tccutil reset Accessibility dev.mindskiboard.poc` (and
+`tccutil reset ListenEvent dev.mindskiboard.poc` if you use Physical Keyboard
+Remapping), and reopen.
 Signing with a local code-signing certificate keeps the grant across builds.
 
 ### Windows
@@ -94,6 +96,31 @@ Elevated (administrator) targets reject input from a non-elevated keyboard
   every layout, for apps that ignore Unicode events (some games, remote
   desktop). Then select the matching OS input source.
 
+### Physical Keyboard Remapping (opt-in)
+
+Off by default. When turned on (Settings -> Languages, Quick Settings or the
+tray menu), your physical keyboard types the language selected in
+MindsKiBoard through the same engines, whatever the OS input source is. For
+example, with Korean selected and a Thai OS input source, typing `gksrmf`
+gives `한글`. The tray (Windows) / menu bar (macOS) shows EN, TH or KO while
+it is on, including when the keyboard is hidden.
+
+- Typed through MindsKiBoard: characters, Space, Backspace, Enter, Tab and
+  Caps Lock (a local latch; the OS Caps Lock light may not match). Shortcuts
+  (Ctrl, Alt, Cmd, Win), modifiers, arrows, function keys, Esc and the numpad
+  pass through unchanged. Japanese, Chinese and Compatibility Mode pass every
+  key to the OS input source.
+- **Emergency off:** hold both Shift keys and press Esc.
+- Keys reach the target unchanged in MindsKiBoard's own windows, under macOS
+  Secure Input (password fields) and in apps running at a higher privilege
+  level on Windows. Elevation is never requested.
+- If MindsKiBoard stops responding, remapping turns itself off and passes
+  keys to the OS; keys typed in the last ~250 ms may be lost. Keystrokes are
+  never recorded or sent anywhere.
+- macOS asks for permission when you first turn it on (Input Monitoring
+  and/or Accessibility, as the OS requires). Windows needs no permission.
+  ANSI key positions only.
+
 ## Configuration
 
 Settings locations:
@@ -102,7 +129,8 @@ Settings locations:
 - Windows: `%LOCALAPPDATA%\MindsKiBoard\settings.json`
 
 Changes auto-save the layout, form factor, theme, window position/size,
-opacity, pin, mute, volume and Compatibility Mode. Volume/mute are stored for
+opacity, pin, mute, volume, Compatibility Mode and Physical Keyboard
+Remapping. Volume/mute are stored for
 future audio; no sounds play yet. Version 1 example (missing optional fields
 use defaults):
 
@@ -117,7 +145,8 @@ use defaults):
   "volume": 0.5,
   "muted": false,
   "always_on_top": true,
-  "key_code_output": false
+  "key_code_output": false,
+  "physical_remap": false
 }
 ```
 
@@ -161,6 +190,7 @@ file rotates to `poc.log.1`.
 ```text
 src/app/               Coordinator: wiring, state, board, actions, windows
 src/engine/            Input engines: Direct (English/Thai), Hangul (Korean), passthrough
+src/input/             Physical Keyboard Remapping router (swallow/pass, queue, fail-open)
 src/keyboard.rs        Physical keys, modifier latches, paired events, Unicode output
 src/layout.rs          Proportional ANSI layout engine and Fn layer
 src/config.rs          Versioned JSON validation, fallback, and safe persistence

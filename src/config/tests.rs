@@ -69,6 +69,25 @@ fn legacy_v1_settings_without_form_factor_defaults_to_compact() {
 }
 
 #[test]
+fn physical_remap_defaults_off() {
+    assert!(!Settings::default().physical_remap);
+}
+
+#[test]
+fn settings_without_physical_remap_load() {
+    let legacy = br#"{
+        "version": 1,
+        "layout": "korean",
+        "theme": "neutral",
+        "geometry": { "x": 100.0, "y": 100.0, "width": 820.0, "height": 310.0 },
+        "opacity": 1.0,
+        "volume": 0.5,
+        "key_code_output": false
+    }"#;
+    assert!(!parse::<Settings>(legacy).unwrap().physical_remap);
+}
+
+#[test]
 fn compact_geometry_bounds_and_collapse_preserve_top_edge() {
     let compact = Geometry {
         x: 100.0,

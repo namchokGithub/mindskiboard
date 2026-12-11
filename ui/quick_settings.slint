@@ -164,6 +164,7 @@ export component QuickSettingsWindow inherits Window {
     in-out property <float> volume-value: 0.5;
     in property <bool> pinned: true;
     in property <bool> muted: false;
+    in property <bool> physical-remap: false;
 
     in property <color> surface: #20242b;
     in property <color> key-color: #394351;
@@ -178,6 +179,7 @@ export component QuickSettingsWindow inherits Window {
     callback volume-committed(float);
     callback toggle-always-on-top;
     callback toggle-mute;
+    callback toggle-physical-remap;
     callback open-settings;
     callback close-requested;
 
@@ -194,7 +196,7 @@ export component QuickSettingsWindow inherits Window {
 
     title: "Quick Settings";
     width: 288px;
-    height: 404px;
+    height: 436px;
     no-frame: true;
     background: root.card-bg;
 
@@ -483,6 +485,17 @@ export component QuickSettingsWindow inherits Window {
                     check-fg: root.check-fg;
                     border-tone: root.border-tone;
                     toggled => { root.toggle-mute(); }
+                }
+
+                QuickCheckbox {
+                    label: "Physical keyboard remapping";
+                    checked: root.physical-remap;
+                    text-color: root.text-color;
+                    hover-color: root.hover-color;
+                    check-bg: root.check-bg;
+                    check-fg: root.check-fg;
+                    border-tone: root.border-tone;
+                    toggled => { root.toggle-physical-remap(); }
                 }
             }
 

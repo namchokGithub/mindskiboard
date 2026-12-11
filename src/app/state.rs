@@ -3,11 +3,13 @@
 
 use crate::config::{self, Action, FormFactor, Keymap, MAX_HEIGHT, MIN_HEIGHT, Settings, Store};
 use crate::engine::{self, EngineModifiers, InputEngine, Output};
-use crate::keyboard::{Input, InputError, Key, KeyEvent, Keyboard};
-use crate::platform::NativeInput;
+use crate::input::Router;
+use crate::keyboard::{Input, InputError, Key, KeyEvent, Keyboard, Modifiers};
+use crate::platform::{NativeInput, RemapHook};
 use crate::{QuickSettingsWindow, SettingsWindow, TrayMenuWindow};
 use std::cell::Cell;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 pub(super) struct State {
@@ -37,6 +39,40 @@ pub(super) struct State {
     pub(super) posted: u64,
     pub(super) errors: u64,
     pub(super) repeat: Option<(Key, u64, Instant)>,
+    /// Physical Keyboard Remapping: decisions shared with the hook thread.
+    pub(super) router: Arc<Router>,
+    /// Installed only while remapping is on.
+    pub(super) remap_hook: Option<RemapHook>,
+}
+
+/// Engine modifiers for a stroke. A queued physical press (`Some`) uses the
+/// modifiers captured at press time, never the ones held at drain time.
+pub(super) fn stroke_modifiers(
+    latched: Modifiers,
+    physical: Modifiers,
+    queued: Option<Modifiers>,
+    caps_lock: bool,
+) -> EngineModifiers {
+    match queued {
+        Some(queued) => engine_modifiers(latched, Modifiers::default(), queued, caps_lock),
+        None => engine_modifiers(latched, physical, Modifiers::default(), caps_lock),
+    }
+}
+
+/// Engine modifiers from on-screen latches, physically held modifiers and
+/// the modifiers captured when a physical key was queued.
+pub(super) fn engine_modifiers(
+    latched: Modifiers,
+    held: Modifiers,
+    queued: Modifiers,
+    caps_lock: bool,
+) -> EngineModifiers {
+    let any = |pick: fn(&Modifiers) -> bool| pick(&latched) || pick(&held) || pick(&queued);
+    EngineModifiers {
+        shift: any(|m| m.shift),
+        caps_lock,
+        shortcut: any(|m| m.control) || any(|m| m.alt) || any(|m| m.meta),
+    }
 }
 
 impl State {
@@ -51,6 +87,11 @@ impl State {
     ) -> Self {
         let expanded_height = settings.geometry.height.clamp(MIN_HEIGHT, MAX_HEIGHT);
         let engine = engine::for_layout(&keymap, settings.key_code_output);
+        let router = Arc::new(Router::new());
+        router.set_remappable(!engine::uses_os_input_source(
+            &keymap.id,
+            settings.key_code_output,
+        ));
         Self {
             keyboard: Keyboard::default(),
             settings,
@@ -74,23 +115,45 @@ impl State {
             posted: 0,
             errors: 0,
             repeat: None,
+            router,
+            remap_hook: None,
         }
     }
     pub(super) fn cancel(&mut self) -> Result<(), InputError> {
         self.repeat = None;
         self.fn_active = false;
         self.caps_lock = false;
-        self.engine.reset();
+        self.end_composition();
         self.keyboard.cancel(&mut self.input)
     }
     pub(super) fn set_keymap(&mut self, keymap: Keymap) {
         self.engine = engine::for_layout(&keymap, self.settings.key_code_output);
         self.keymap = keymap;
+        self.sync_router();
     }
     /// Switches compatibility mode (key codes instead of Unicode text).
     pub(super) fn set_key_code_output(&mut self, enabled: bool) {
         self.settings.key_code_output = enabled;
         self.engine = engine::for_layout(&self.keymap, enabled);
+        self.sync_router();
+    }
+    /// Tells the hook thread which keys the active engine types and whether a
+    /// composition is open (editing keys then end it).
+    fn sync_router(&self) {
+        self.router.set_remappable(!engine::uses_os_input_source(
+            &self.keymap.id,
+            self.settings.key_code_output,
+        ));
+        self.router.set_composing(self.engine.composing());
+        self.sync_indicator();
+    }
+    /// Shows the remapped language in the tray/menu bar while remapping is on.
+    pub(super) fn sync_indicator(&self) {
+        crate::platform::set_remap_indicator(super::remap::indicator_code(
+            self.router.enabled(),
+            &self.keymap.id,
+            self.settings.key_code_output,
+        ));
     }
     /// Whether the Caps Lock key toggles the local latch instead of being sent.
     pub(super) fn local_caps_lock(&self) -> bool {
@@ -104,26 +167,32 @@ impl State {
     /// MindsKiBoard (mouse click, hardware keyboard).
     pub(super) fn end_composition(&mut self) {
         self.engine.reset();
+        self.router.set_composing(false);
     }
     pub(super) fn caps_as_shift(&self) -> bool {
         self.engine.caps_as_shift()
     }
     pub(super) fn stroke(&mut self, key: Key, target: Option<u64>) -> Result<u64, InputError> {
+        self.stroke_with(key, target, None)
+    }
+    /// Like `stroke`; `queued` carries the modifiers captured when a physical
+    /// key was pressed (Physical Keyboard Remapping) and replaces the ones
+    /// held now.
+    pub(super) fn stroke_with(
+        &mut self,
+        key: Key,
+        target: Option<u64>,
+        queued: Option<Modifiers>,
+    ) -> Result<u64, InputError> {
         self.input.focus.set(Duration::ZERO);
         self.input.post = Duration::ZERO;
         self.attempts += 1;
-        let latched = self.keyboard.modifiers();
-        let held = self.input.physical_modifiers();
-        let modifiers = EngineModifiers {
-            shift: latched.shift || held.shift,
-            caps_lock: self.caps_lock,
-            shortcut: latched.control
-                || latched.alt
-                || latched.meta
-                || held.control
-                || held.alt
-                || held.meta,
-        };
+        let modifiers = stroke_modifiers(
+            self.keyboard.modifiers(),
+            self.input.physical_modifiers(),
+            queued,
+            self.caps_lock,
+        );
         // Never edit a composition in a different field or app: a target
         // change commits it. Delivery errors are reported by the stroke below.
         let current = self.input.target().ok();
@@ -141,7 +210,10 @@ impl State {
         for output in outputs {
             result = match output {
                 Output::Text(text) => self.keyboard.type_text(&text, target, &mut self.input),
-                Output::Key(key) => self.keyboard.tap(key, target, &mut self.input),
+                Output::Key(key) => match queued {
+                    Some(queued) => self.keyboard.tap_queued(key, queued, &mut self.input),
+                    None => self.keyboard.tap(key, target, &mut self.input),
+                },
             };
             if result.is_err() {
                 break;
@@ -152,6 +224,7 @@ impl State {
         } else {
             self.errors += 1;
         }
+        self.router.set_composing(self.engine.composing());
         result
     }
 }
@@ -196,4 +269,70 @@ pub(super) struct AuxWindows {
     pub(super) quick_open: bool,
     pub(super) tray_menu: Option<TrayMenuWindow>,
     pub(super) tray_menu_open: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::engine_modifiers;
+    use crate::keyboard::Modifiers;
+
+    #[test]
+    fn queued_shift_applies_to_engine() {
+        let queued = Modifiers {
+            shift: true,
+            ..Modifiers::default()
+        };
+        let merged = engine_modifiers(Modifiers::default(), Modifiers::default(), queued, false);
+        assert!(merged.shift && !merged.shortcut);
+    }
+
+    #[test]
+    fn queued_control_is_shortcut() {
+        let queued = Modifiers {
+            control: true,
+            ..Modifiers::default()
+        };
+        let merged = engine_modifiers(Modifiers::default(), Modifiers::default(), queued, true);
+        assert!(merged.shortcut && merged.caps_lock && !merged.shift);
+    }
+
+    #[test]
+    fn queued_press_ignores_modifiers_held_at_drain_time() {
+        let held = Modifiers {
+            control: true,
+            shift: true,
+            ..Modifiers::default()
+        };
+        let merged = super::stroke_modifiers(
+            Modifiers::default(),
+            held,
+            Some(Modifiers::default()),
+            false,
+        );
+        assert!(!merged.shortcut && !merged.shift);
+    }
+
+    #[test]
+    fn on_screen_press_uses_held_modifiers() {
+        let held = Modifiers {
+            control: true,
+            ..Modifiers::default()
+        };
+        let merged = super::stroke_modifiers(Modifiers::default(), held, None, false);
+        assert!(merged.shortcut);
+    }
+
+    #[test]
+    fn latched_and_held_still_apply() {
+        let latched = Modifiers {
+            meta: true,
+            ..Modifiers::default()
+        };
+        let held = Modifiers {
+            shift: true,
+            ..Modifiers::default()
+        };
+        let merged = engine_modifiers(latched, held, Modifiers::default(), false);
+        assert!(merged.shift && merged.shortcut);
+    }
 }

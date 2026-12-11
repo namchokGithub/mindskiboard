@@ -148,7 +148,7 @@ pub fn configure_quick_settings_window() {
     let Some(quick) = quick else {
         return;
     };
-    let size = NSSize::new(288.0, 404.0);
+    let size = NSSize::new(288.0, 436.0);
     quick.panel.setContentMinSize(size);
     quick.panel.setContentMaxSize(size);
     quick.panel.setFloatingPanel(true);
@@ -187,7 +187,7 @@ pub fn configure_tray_menu_window() {
     let Some(tray_panel) = tray_panel else {
         return;
     };
-    let size = NSSize::new(248.0, 320.0);
+    let size = NSSize::new(248.0, 356.0);
     tray_panel.panel.setContentMinSize(size);
     tray_panel.panel.setContentMaxSize(size);
     tray_panel.panel.setFloatingPanel(true);
@@ -348,6 +348,37 @@ pub fn install_tray(on_action: impl Fn(TrayAction) + 'static) -> Result<(), Stri
     Ok(())
 }
 
+/// Physical Keyboard Remapping indicator: the menu bar item shows the active
+/// language code (for example "KO") instead of the logo while remapping is on.
+pub fn set_remap_indicator(code: Option<&str>) {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    TRAY_STATE.with_borrow(|slot| {
+        let Some(button) = slot.as_ref().and_then(|state| state.item.button(mtm)) else {
+            return;
+        };
+        match code {
+            Some(code) => {
+                button.setImage(None);
+                button.setTitle(&NSString::from_str(code));
+                button.setToolTip(Some(&NSString::from_str(&format!(
+                    "MindsKiBoard: physical keyboard remapping ({code})"
+                ))));
+            }
+            None => {
+                if let Some(icon) = image_from_png(TRAY_ICON_PNG, Some(18.0)) {
+                    button.setImage(Some(&icon));
+                    button.setTitle(&NSString::from_str(""));
+                } else {
+                    button.setTitle(&NSString::from_str("⌨"));
+                }
+                button.setToolTip(Some(&NSString::from_str("MindsKiBoard")));
+            }
+        }
+    });
+}
+
 pub fn quit() {
     TRAY_STATE.with_borrow_mut(|slot| {
         if let Some(state) = slot.take() {
@@ -387,7 +418,69 @@ struct Host {
     mtm: MainThreadMarker,
 }
 
+/// Closures posted from other threads by `slint::invoke_from_event_loop`
+/// (the physical remap hook thread). Run on the main thread by the loop.
+static PROXY_QUEUE: std::sync::Mutex<Vec<Box<dyn FnOnce() + Send>>> =
+    std::sync::Mutex::new(Vec::new());
+/// `NSEventTypeApplicationDefined`.
+const APPLICATION_DEFINED_EVENT: usize = 15;
+
+struct Proxy;
+
+impl slint::platform::EventLoopProxy for Proxy {
+    fn quit_event_loop(&self) -> Result<(), slint::EventLoopError> {
+        self.invoke_from_event_loop(Box::new(|| QUIT.set(true)))
+    }
+    fn invoke_from_event_loop(
+        &self,
+        event: Box<dyn FnOnce() + Send>,
+    ) -> Result<(), slint::EventLoopError> {
+        PROXY_QUEUE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(event);
+        // Wake `nextEventMatchingMask` with an application-defined event.
+        // NSApplication documents postEvent:atStart: as callable from subthreads.
+        autoreleasepool(|_| {
+            // SAFETY: class messages with the documented argument types; the
+            // event is autoreleased in this pool after being posted.
+            unsafe {
+                let event: *mut objc2::runtime::AnyObject = msg_send![
+                    objc2::class!(NSEvent),
+                    otherEventWithType: APPLICATION_DEFINED_EVENT,
+                    location: NSPoint::new(0.0, 0.0),
+                    modifierFlags: 0usize,
+                    timestamp: 0.0f64,
+                    windowNumber: 0isize,
+                    context: std::ptr::null_mut::<objc2::runtime::AnyObject>(),
+                    subtype: 0i16,
+                    data1: 0isize,
+                    data2: 0isize
+                ];
+                if event.is_null() {
+                    return;
+                }
+                let app: *mut objc2::runtime::AnyObject =
+                    msg_send![objc2::class!(NSApplication), sharedApplication];
+                let _: () = msg_send![app, postEvent: event, atStart: false];
+            }
+        });
+        Ok(())
+    }
+}
+
+fn run_posted_closures() {
+    let posted = std::mem::take(&mut *PROXY_QUEUE.lock().unwrap_or_else(|e| e.into_inner()));
+    for closure in posted {
+        closure();
+    }
+}
+
 impl Platform for Host {
+    fn new_event_loop_proxy(&self) -> Option<Box<dyn slint::platform::EventLoopProxy>> {
+        Some(Box::new(Proxy))
+    }
+
     fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
         let is_main = self.adapters.borrow().is_empty();
         let adapter = PanelAdapter::new(self.mtm, is_main)?;
@@ -429,6 +522,7 @@ impl Platform for Host {
                 if let Some(event) = event {
                     self.app.sendEvent(&event);
                 }
+                run_posted_closures();
             });
         }
         Ok(())

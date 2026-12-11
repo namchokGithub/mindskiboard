@@ -1,10 +1,13 @@
 //! Windows window ownership stays with Winit. Native controls never activate it.
+mod hook;
+
 use crate::config::{
     COLLAPSED_HEIGHT, Geometry, MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, Settings,
 };
 use crate::keyboard::{Input, InputError, KeyEvent, Modifiers};
 use crate::platform::TrayAction;
 use crate::{MainWindow, QuickSettingsWindow, SettingsWindow, TrayMenuWindow};
+pub use hook::{RemapHook, foreground_target_ok, secure_input_active, start_remap_hook};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::ComponentHandle;
 use slint::winit_030::{WinitWindowAccessor, winit};
@@ -13,8 +16,8 @@ use windows_sys::Win32::Foundation::{
     GetLastError, HWND, LPARAM, LRESULT, POINT, RECT, SetLastError, WPARAM,
 };
 use windows_sys::Win32::Graphics::Gdi::{
-    CreateRoundRectRgn, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
-    SetWindowRgn,
+    CreateBitmap, CreateRoundRectRgn, DeleteObject, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST,
+    MONITORINFO, MonitorFromWindow, SetWindowRgn,
 };
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
@@ -23,21 +26,21 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     VK_LWIN, VK_MENU, VK_PAUSE, VK_RBUTTON, VK_RWIN, VK_SHIFT,
 };
 use windows_sys::Win32::UI::Shell::{
-    DefSubclassProc, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW,
-    RemoveWindowSubclass, SetWindowSubclass, Shell_NotifyIconW,
+    DefSubclassProc, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY,
+    NOTIFYICONDATAW, RemoveWindowSubclass, SetWindowSubclass, Shell_NotifyIconW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateIconFromResourceEx, DestroyIcon, GUITHREADINFO, GWL_EXSTYLE, GetClientRect, GetCursorPos,
-    GetForegroundWindow, GetGUIThreadInfo, GetWindowLongPtrW, GetWindowRect,
-    GetWindowThreadProcessId, HICON, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCAPTION, HTLEFT,
-    HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST, ICON_BIG,
-    ICON_SMALL, IDI_APPLICATION, LR_DEFAULTCOLOR, LWA_ALPHA, LoadIconW, MA_NOACTIVATE, MINMAXINFO,
-    STYLESTRUCT, SW_HIDE, SW_SHOWNOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SWP_NOZORDER, SendMessageW, SetLayeredWindowAttributes, SetWindowLongPtrW,
-    SetWindowPos, ShowWindow, WM_APP, WM_CONTEXTMENU, WM_DISPLAYCHANGE, WM_DPICHANGED,
-    WM_GETMINMAXINFO, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_NCDESTROY, WM_NCHITTEST, WM_RBUTTONUP,
-    WM_SETICON, WM_STYLECHANGING, WM_WINDOWPOSCHANGED, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW,
+    CreateIconFromResourceEx, CreateIconIndirect, DestroyIcon, GUITHREADINFO, GWL_EXSTYLE,
+    GetClientRect, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetWindowLongPtrW,
+    GetWindowRect, GetWindowThreadProcessId, HICON, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT,
+    HTCAPTION, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_NOTOPMOST, HWND_TOP,
+    HWND_TOPMOST, ICON_BIG, ICON_SMALL, ICONINFO, IDI_APPLICATION, LR_DEFAULTCOLOR, LWA_ALPHA,
+    LoadIconW, MA_NOACTIVATE, MINMAXINFO, STYLESTRUCT, SW_HIDE, SW_SHOWNOACTIVATE,
+    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SendMessageW,
+    SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_APP,
+    WM_CONTEXTMENU, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_GETMINMAXINFO, WM_LBUTTONUP,
+    WM_MOUSEACTIVATE, WM_NCDESTROY, WM_NCHITTEST, WM_RBUTTONUP, WM_SETICON, WM_STYLECHANGING,
+    WM_WINDOWPOSCHANGED, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 
 const WM_TRAY: u32 = WM_APP + 1;
@@ -59,6 +62,8 @@ thread_local! {
     static TRAY_INSTALLED: Cell<bool> = const { Cell::new(false) };
     static TRAY_ICON: Cell<HICON> = const { Cell::new(std::ptr::null_mut()) };
     static APP_ICON_BIG: Cell<HICON> = const { Cell::new(std::ptr::null_mut()) };
+    /// Physical remap badge shown in the tray while remapping is on.
+    static BADGE_ICON: Cell<HICON> = const { Cell::new(std::ptr::null_mut()) };
     static TRAY_CALLBACK: RefCell<Option<TrayCallback>> = RefCell::new(None);
 }
 
@@ -553,6 +558,77 @@ fn remove_tray_icon(hwnd: HWND) {
         let big = APP_ICON_BIG.replace(std::ptr::null_mut());
         if !big.is_null() {
             DestroyIcon(big);
+        }
+        let badge = BADGE_ICON.replace(std::ptr::null_mut());
+        if !badge.is_null() {
+            DestroyIcon(badge);
+        }
+    }
+}
+
+/// Builds a 32x32 tray icon showing `code` (see `platform::badge`).
+fn badge_icon(code: &str) -> Option<HICON> {
+    let pixels = super::badge::badge_pixels(code)?;
+    let size = super::badge::SIZE as i32;
+    let mask_bits = [0u8; super::badge::SIZE * super::badge::SIZE / 8];
+    // SAFETY: bitmaps are created from buffers of the declared size and
+    // depth; CreateIconIndirect copies them, so both are deleted afterwards.
+    unsafe {
+        let color = CreateBitmap(size, size, 1, 32, pixels.as_ptr().cast());
+        let mask = CreateBitmap(size, size, 1, 1, mask_bits.as_ptr().cast());
+        let info = ICONINFO {
+            fIcon: 1,
+            xHotspot: 0,
+            yHotspot: 0,
+            hbmMask: mask,
+            hbmColor: color,
+        };
+        let icon = if color.is_null() || mask.is_null() {
+            std::ptr::null_mut()
+        } else {
+            CreateIconIndirect(&info)
+        };
+        if !color.is_null() {
+            DeleteObject(color);
+        }
+        if !mask.is_null() {
+            DeleteObject(mask);
+        }
+        (!icon.is_null()).then_some(icon)
+    }
+}
+
+/// Physical Keyboard Remapping indicator: the tray icon shows the active
+/// language code (for example "KO") while remapping is on.
+pub fn set_remap_indicator(code: Option<&str>) {
+    let hwnd = HANDLE.get();
+    if hwnd.is_null() || !TRAY_INSTALLED.get() {
+        return;
+    }
+    let badge = code.and_then(badge_icon);
+    let icon = badge.unwrap_or_else(|| ensure_app_icons().0);
+    let tip = match code {
+        Some(code) => format!("MindsKiBoard: physical keyboard remapping ({code})"),
+        None => "MindsKiBoard".into(),
+    };
+    let mut nid = NOTIFYICONDATAW {
+        cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: hwnd,
+        uID: TRAY_ID,
+        uFlags: NIF_ICON | NIF_TIP,
+        hIcon: icon,
+        ..Default::default()
+    };
+    for (slot, unit) in nid.szTip.iter_mut().take(127).zip(tip.encode_utf16()) {
+        *slot = unit;
+    }
+    // SAFETY: modifies our own tray icon on the UI thread; the previous badge
+    // is destroyed only after the shell has the new icon.
+    unsafe {
+        Shell_NotifyIconW(NIM_MODIFY, &nid);
+        let previous = BADGE_ICON.replace(badge.unwrap_or(std::ptr::null_mut()));
+        if !previous.is_null() {
+            DestroyIcon(previous);
         }
     }
 }
@@ -1057,7 +1133,7 @@ impl Input for NativeInput {
                         wScan: 0,
                         dwFlags: if event.down { 0 } else { KEYEVENTF_KEYUP },
                         time: 0,
-                        dwExtraInfo: 0,
+                        dwExtraInfo: super::INJECTED_TAG as usize,
                     }
                 } else {
                     let flags = KEYEVENTF_SCANCODE
@@ -1072,7 +1148,7 @@ impl Input for NativeInput {
                         wScan: event.key.native_code(),
                         dwFlags: flags,
                         time: 0,
-                        dwExtraInfo: 0,
+                        dwExtraInfo: super::INJECTED_TAG as usize,
                     }
                 };
                 INPUT {
@@ -1116,7 +1192,7 @@ impl Input for NativeInput {
                             wScan: unit,
                             dwFlags: KEYEVENTF_UNICODE | up,
                             time: 0,
-                            dwExtraInfo: 0,
+                            dwExtraInfo: super::INJECTED_TAG as usize,
                         },
                     },
                 })

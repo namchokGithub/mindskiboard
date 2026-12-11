@@ -69,6 +69,26 @@ transitive notices before shipping.
 - [ ] Runtime check of the error log (`~/Library/Logs/MindsKiBoard/poc.log`,
       `%LOCALAPPDATA%\MindsKiBoard\logs\poc.log`).
 
+### Physical Keyboard Remapping (implemented 2026-12-11, unverified)
+
+Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/2026-12-11-physical-remap-design.md).
+
+- [ ] macOS runtime: OS source Thai + Korean selected, `gksrmf` -> `한글` in
+      Notes, Chrome, VS Code; English/Thai; mixed physical + on-screen syllable;
+      which permission(s) the tap needs (record and update README).
+      Hardware keys must remap at all: the tap treats events whose source state
+      is not HID as injected (text expanders pass); Caps Lock toggles the local
+      latch; fast typing in VS Code must not trigger fail-open (AX target
+      queries per key).
+- [ ] Windows compile (`cargo check --locked`, `cargo clippy --locked
+      --all-targets`) and the same runtime checks in Notepad, Chrome, VS Code.
+- [ ] Both OSes: shortcuts pass (Ctrl/Cmd+C/V/Z/A, Alt+Tab, Cmd+Space); type
+      then Ctrl/Cmd+A at once -> text before select-all; toggle off while
+      holding a letter -> no stuck key; mid-syllable window switch, toggle or
+      password field ends the syllable; emergency chord; permission denied;
+      elevated Notepad and macOS password field get unchanged keys; tray/menu
+      bar indicator while hidden; remap off -> E0-E3 unchanged.
+
 ### Window geometry
 
 - [ ] Restore window geometry safely across missing monitors and DPI changes.

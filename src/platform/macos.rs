@@ -1,21 +1,24 @@
 mod host;
+mod tap;
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::ptr::NonNull;
 
-use core_graphics::event::{CGEvent, CGEventFlags};
+use core_graphics::event::{CGEvent, CGEventFlags, EventField};
 use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
 use objc2_app_kit::NSWorkspace;
 use objc2_foundation::NSString;
 
+use super::INJECTED_TAG;
 use crate::keyboard::{Input, InputError, KeyEvent, Modifiers};
 pub use host::{
     apply_settings, configure_quick_settings_window, configure_tray_menu_window, geometry,
     initialize, install_tray, is_click_outside_keyboard, is_click_outside_popovers,
     is_mouse_button_down, quit, reset_geometry, resize_by, set_always_on_top, set_collapsed,
-    set_opacity, set_visible, set_window_size,
+    set_opacity, set_remap_indicator, set_visible, set_window_size,
 };
+pub use tap::{RemapHook, foreground_target_ok, secure_input_active, start_remap_hook};
 
 #[link(name = "ApplicationServices", kind = "framework")]
 unsafe extern "C" {
@@ -234,6 +237,7 @@ impl Input for NativeInput {
                     flags.set(flag, active);
                 }
                 native.set_flags(flags);
+                native.set_integer_value_field(EventField::EVENT_SOURCE_USER_DATA, INJECTED_TAG);
                 Ok(native)
             })
             .collect::<Result<Vec<_>, InputError>>()?;
@@ -274,6 +278,7 @@ impl Input for NativeInput {
                 // Physical modifiers must not turn text into a shortcut.
                 native.set_flags(CGEventFlags::CGEventFlagNull);
                 native.set_string_from_utf16_unchecked(chunk);
+                native.set_integer_value_field(EventField::EVENT_SOURCE_USER_DATA, INJECTED_TAG);
                 native_events.push(native);
             }
         }

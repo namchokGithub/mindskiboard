@@ -1,0 +1,220 @@
+//! Physical Keyboard Remapping on the UI thread: turning the native hook on
+//! and off, and draining the keys it queued into the shared engine.
+
+use super::actions::{persist_settings, report, sync_if_open};
+use super::state::{AuxWindows, State};
+use super::watch_composition;
+use crate::MainWindow;
+use crate::input::{Notice, Queued};
+use crate::keyboard::{InputError, Key};
+use crate::platform;
+use slint::ComponentHandle;
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+thread_local! {
+    // Set once on the UI thread by `install`; run by `wake` via the event loop.
+    static DRAIN: RefCell<Option<Box<dyn Fn()>>> = const { RefCell::new(None) };
+}
+
+/// Called from the hook thread. Posts at most one pending drain to the UI
+/// thread for a burst of keys.
+fn wake_handle() -> platform::Wake {
+    let scheduled = Arc::new(AtomicBool::new(false));
+    Arc::new(move || {
+        if scheduled.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let scheduled = scheduled.clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            // Clear first: keys queued while draining post a new drain.
+            scheduled.store(false, Ordering::SeqCst);
+            DRAIN.with_borrow(|drain| {
+                if let Some(drain) = drain {
+                    drain();
+                }
+            });
+        });
+    })
+}
+
+/// Registers the UI-thread drain and starts remapping if it was saved on.
+/// At launch no permission prompt is shown; a missing permission leaves
+/// remapping off with a notice.
+pub(super) fn install(
+    ui: &MainWindow,
+    state: &Rc<RefCell<State>>,
+    aux: &Rc<RefCell<AuxWindows>>,
+    composition_timer: &Rc<slint::Timer>,
+) {
+    let weak = ui.as_weak();
+    let drain_state = state.clone();
+    let drain_aux = aux.clone();
+    let timer = composition_timer.clone();
+    DRAIN.with_borrow_mut(|slot| {
+        *slot = Some(Box::new(move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let Ok(mut state) = drain_state.try_borrow_mut() else {
+                // The UI thread is mid-update; the router keeps the keys and
+                // the next wake (or fail-open) handles them.
+                return;
+            };
+            drain(&ui, &drain_aux, &mut state);
+            let composing = state.composing();
+            drop(state);
+            if composing {
+                watch_composition(&drain_state, &timer);
+            }
+        }));
+    });
+    let mut state = state.borrow_mut();
+    if state.settings.physical_remap {
+        set_remap(ui, aux, &mut state, true, false);
+    }
+}
+
+/// Turns remapping on or off. `request` allows an OS permission prompt (a
+/// user toggle), never at launch. Persists only user toggles.
+pub(super) fn set_remap(
+    ui: &MainWindow,
+    aux: &RefCell<AuxWindows>,
+    state: &mut State,
+    on: bool,
+    request: bool,
+) {
+    let mut on = on;
+    if on && state.remap_hook.is_none() {
+        // Ups that arrived after a previous hook was removed never cleared
+        // their keys' decisions.
+        state.router.reset_pairing();
+        match platform::start_remap_hook(state.router.clone(), wake_handle(), request) {
+            Ok(hook) => {
+                state.remap_hook = Some(hook);
+                state.router.set_enabled(true);
+            }
+            Err(error) => {
+                ui.set_notice(error.to_string().into());
+                on = false;
+            }
+        }
+    }
+    if !on {
+        state.router.set_enabled(false);
+        // Dropping the hook removes it: no idle hook while off.
+        state.remap_hook = None;
+        state.end_composition();
+    }
+    state.settings.physical_remap = on;
+    state.sync_indicator();
+    if request {
+        persist_settings(ui, state);
+    }
+    sync_if_open(aux, state);
+}
+
+/// Language code for the tray/menu bar indicator while remapping types it.
+pub(super) fn indicator_code(
+    enabled: bool,
+    layout_id: &str,
+    key_code_output: bool,
+) -> Option<&'static str> {
+    if !enabled || key_code_output {
+        return None;
+    }
+    match layout_id {
+        "english" => Some("EN"),
+        "thai" => Some("TH"),
+        "korean" => Some("KO"),
+        _ => None,
+    }
+}
+
+/// User toggle from Settings, Quick Settings or the tray menu.
+pub(super) fn toggle_remap(ui: &MainWindow, aux: &RefCell<AuxWindows>, state: &mut State) {
+    let on = !state.settings.physical_remap;
+    set_remap(ui, aux, state, on, true);
+}
+
+/// Types the queued physical keys in press order through the shared engine.
+fn drain(ui: &MainWindow, aux: &RefCell<AuxWindows>, state: &mut State) {
+    let foreground_ok = platform::foreground_target_ok();
+    state.router.set_target_ok(foreground_ok);
+    // Secure Input can start without an app switch: re-check before typing,
+    // but never store it in the router (it would outlive the password field).
+    let target_ok = foreground_ok && !platform::secure_input_active();
+    let (items, notice) = state.router.drain();
+    for item in items {
+        let result = match item {
+            Queued::EndComposition => {
+                state.end_composition();
+                Ok(())
+            }
+            Queued::Press { .. } if !target_ok => {
+                state.end_composition();
+                Ok(())
+            }
+            Queued::Press {
+                key: Key::CapsLock,
+                remap: true,
+                ..
+            } if state.local_caps_lock() => {
+                state.caps_lock = !state.caps_lock;
+                Ok(())
+            }
+            Queued::Press {
+                key,
+                modifiers,
+                remap: true,
+            } => state.stroke_with(key, None, Some(modifiers)).map(|_| ()),
+            Queued::Press {
+                key,
+                modifiers,
+                remap: false,
+            } => {
+                // Passed keys may move the caret or run a shortcut.
+                state.end_composition();
+                let State {
+                    keyboard, input, ..
+                } = state;
+                keyboard.tap_queued(key, modifiers, input).map(|_| ())
+            }
+        };
+        let denied = matches!(result, Err(InputError::PermissionDenied));
+        report(ui, "remap", state, result);
+        if denied {
+            set_remap(ui, aux, state, false, true);
+            return;
+        }
+    }
+    if let Some(notice) = notice {
+        set_remap(ui, aux, state, false, true);
+        ui.set_notice(
+            match notice {
+                Notice::FailOpen => {
+                    "Physical keyboard remapping turned off: MindsKiBoard could not keep up. Turn it on again in Settings."
+                }
+                Notice::Emergency => "Physical keyboard remapping turned off (both Shift + Esc).",
+            }
+            .into(),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::indicator_code;
+
+    #[test]
+    fn indicator_shows_engine_languages_only() {
+        assert_eq!(indicator_code(true, "english", false), Some("EN"));
+        assert_eq!(indicator_code(true, "thai", false), Some("TH"));
+        assert_eq!(indicator_code(true, "korean", false), Some("KO"));
+        assert_eq!(indicator_code(true, "japanese", false), None);
+        assert_eq!(indicator_code(true, "korean", true), None);
+        assert_eq!(indicator_code(false, "korean", false), None);
+    }
+}

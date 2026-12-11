@@ -20,6 +20,11 @@ pub(super) fn sync_settings_window(settings_win: &SettingsWindow, state: &State)
         platform::input_source_hint(&state.keymap, state.settings.key_code_output).into(),
     );
     settings_win.set_key_code_output(state.settings.key_code_output);
+    settings_win.set_physical_remap(state.settings.physical_remap);
+    settings_win.set_remap_available(!crate::engine::uses_os_input_source(
+        &state.keymap.id,
+        state.settings.key_code_output,
+    ));
     settings_win.set_settings_path(state.settings_path_display.clone().into());
     settings_win.set_os_name(platform::OS_NAME.into());
     settings_win.set_app_version(env!("CARGO_PKG_VERSION").into());
@@ -194,6 +199,18 @@ pub(super) fn create_settings_window(
             }
         }
     });
+    win.on_toggle_physical_remap({
+        let main_weak = main_weak.clone();
+        let settings_ui = settings_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move || {
+            timer.stop();
+            if let Some(ui) = main_weak.upgrade() {
+                super::remap::toggle_remap(&ui, &settings_ui, &mut state.borrow_mut());
+            }
+        }
+    });
     win.on_toggle_key_code_output({
         let main_weak = main_weak.clone();
         let settings_ui = settings_ui.clone();
@@ -283,6 +300,7 @@ pub(super) fn create_settings_window(
             state.collapsed = false;
             state.expanded_height = defaults.geometry.height;
             state.settings = defaults.clone();
+            super::remap::set_remap(&ui, &settings_ui, &mut state, false, false);
             state.set_keymap(keymap);
             state.form_factor = form_factor;
             state.theme = theme;

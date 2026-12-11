@@ -14,6 +14,7 @@ pub(super) fn sync_tray_menu_window(tray_win: &TrayMenuWindow, state: &State) {
     tray_win.set_current_theme(state.theme.id.clone().into());
     tray_win.set_keyboard_visible(state.visible);
     tray_win.set_pinned(state.settings.always_on_top);
+    tray_win.set_physical_remap(state.settings.physical_remap);
     tray_win.set_surface(color(&state.theme.background));
     tray_win.set_key_color(color(&state.theme.key));
     tray_win.set_pressed_color(color(&state.theme.pressed));
@@ -80,6 +81,18 @@ pub(super) fn create_tray_menu_window(
             timer.stop();
             if let Some(ui) = main_weak.upgrade() {
                 select_theme(&ui, &aux_ui, &mut state.borrow_mut(), id.as_str());
+            }
+        }
+    });
+    win.on_toggle_physical_remap({
+        let main_weak = main_weak.clone();
+        let aux_ui = aux_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move || {
+            timer.stop();
+            if let Some(ui) = main_weak.upgrade() {
+                super::remap::toggle_remap(&ui, &aux_ui, &mut state.borrow_mut());
             }
         }
     });

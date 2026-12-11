@@ -1,6 +1,7 @@
 mod app;
 mod config;
 mod engine;
+mod input;
 mod keyboard;
 mod layout;
 mod log;

@@ -84,6 +84,7 @@ export component TrayMenuWindow inherits Window {
     in property <string> current-theme: "neutral";
     in property <bool> keyboard-visible: true;
     in property <bool> pinned: true;
+    in property <bool> physical-remap: false;
     in-out property <int> submenu: 0; // 0 = Main, 1 = Language, 2 = Theme
 
     in property <color> surface: #20242b;
@@ -95,6 +96,7 @@ export component TrayMenuWindow inherits Window {
     callback layout-selected(string);
     callback theme-selected(string);
     callback toggle-always-on-top;
+    callback toggle-physical-remap;
     callback open-settings;
     callback open-about;
     callback quit-requested;
@@ -108,7 +110,7 @@ export component TrayMenuWindow inherits Window {
 
     title: "MindsKiBoard";
     width: 248px;
-    height: 320px;
+    height: 356px;
     no-frame: true;
     background: root.card-bg;
 
@@ -204,6 +206,15 @@ export component TrayMenuWindow inherits Window {
                 text-color: root.text-color;
                 hover-color: root.hover-color;
                 clicked => { root.toggle-always-on-top(); }
+            }
+
+            TrayRow {
+                icon: "keyboard";
+                label: "Physical Keyboard Remapping";
+                checked: root.physical-remap;
+                text-color: root.text-color;
+                hover-color: root.hover-color;
+                clicked => { root.toggle-physical-remap(); }
             }
 
             Rectangle {

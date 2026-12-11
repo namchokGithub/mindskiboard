@@ -1,3 +1,32 @@
+/// Marks every key event MindsKiBoard injects ("MKBR"), so the physical
+/// remap hook passes them instead of processing them again. Stored in
+/// `kCGEventSourceUserData` on macOS and `KEYBDINPUT.dwExtraInfo` on Windows.
+pub const INJECTED_TAG: i64 = 0x4D4B_4252;
+
+/// Wakes the UI thread to drain the physical remap queue. Called from the
+/// native hook thread, so it must be cheap and thread-safe.
+pub type Wake = std::sync::Arc<dyn Fn() + Send + Sync>;
+
+/// Why Physical Keyboard Remapping could not start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RemapError {
+    /// The named OS permission is missing (a prompt may have been shown).
+    PermissionNeeded(&'static str),
+    Failed(String),
+}
+
+impl std::fmt::Display for RemapError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::PermissionNeeded(name) => write!(
+                f,
+                "Physical keyboard remapping needs {name} permission. Enable MindsKiBoard in System Settings, then turn remapping on again."
+            ),
+            Self::Failed(message) => write!(f, "Physical keyboard remapping failed: {message}"),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayAction {
     ToggleMenu,
@@ -5,6 +34,8 @@ pub enum TrayAction {
     ToggleVisibility,
 }
 
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+mod badge;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "windows")]
@@ -12,16 +43,18 @@ mod windows;
 
 #[cfg(target_os = "macos")]
 pub use macos::{
-    NativeInput, apply_settings, geometry, initialize, install_tray, is_click_outside_keyboard,
-    is_click_outside_popovers, is_mouse_button_down, is_physical_key_down, quit,
+    NativeInput, RemapHook, apply_settings, foreground_target_ok, geometry, initialize,
+    install_tray, is_click_outside_keyboard, is_click_outside_popovers, is_mouse_button_down,
+    is_physical_key_down, quit, secure_input_active, set_remap_indicator, start_remap_hook,
 };
 #[cfg(target_os = "windows")]
 pub use windows::{
-    NativeInput, apply_settings, configure_quick_settings_window, configure_settings_window,
-    configure_tray_menu_window, configure_window, geometry, initialize, install_tray,
-    is_click_outside_keyboard, is_click_outside_popovers, is_mouse_button_down,
-    is_physical_key_down, quit, reset_geometry, resize_by, set_always_on_top, set_collapsed,
-    set_opacity, set_visible, set_window_size,
+    NativeInput, RemapHook, apply_settings, configure_quick_settings_window,
+    configure_settings_window, configure_tray_menu_window, configure_window, foreground_target_ok,
+    geometry, initialize, install_tray, is_click_outside_keyboard, is_click_outside_popovers,
+    is_mouse_button_down, is_physical_key_down, quit, reset_geometry, resize_by,
+    secure_input_active, set_always_on_top, set_collapsed, set_opacity, set_remap_indicator,
+    set_visible, set_window_size, start_remap_hook,
 };
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]

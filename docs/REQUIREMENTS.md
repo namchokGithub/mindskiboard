@@ -39,7 +39,9 @@ Engine; see CHANGELOG 2026-12-10) so typing does not depend on the OS input sour
 - Use legible labels, accessible names, clear modifier states, and sufficiently
   large pointer targets. Verify screen-reader behavior without breaking target
   focus; document unresolved accessibility trade-offs from the PoC.
-- Keep typing local. Do not record typed text or require global key capture.
+- Keep typing local. Never record typed text. Global key capture happens only
+  while the user has turned on Physical Keyboard Remapping (opt-in, off by
+  default).
 - No privilege escalation or bypass of secure input/protected OS surfaces.
 
 ## PoC release gate
