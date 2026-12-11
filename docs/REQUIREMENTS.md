@@ -3,13 +3,12 @@
 ## Scope and status
 
 Build a local desktop virtual keyboard for Windows and macOS with Rust + Slint,
-native OS input/window APIs, and JSON configuration. Initialization delivered
-documentation and a minimal placeholder window. macOS now has native input and
-a P2 keyboard/configuration implementation; runtime acceptance is tracked in
-PLAN.md. Requirements below describe target behavior, not blanket verification. Linux, mobile, WebView/Electron, cloud accounts,
+native OS input/window APIs, and JSON configuration. Open work and runtime
+acceptance are tracked in PLAN.md; completed work in CHANGELOG.md.
+Requirements below describe target behavior, not blanket verification. Linux, mobile, WebView/Electron, cloud accounts,
 telemetry, and a full application are outside initial scope. User decision
 (2026-12-10): MindsKiBoard includes its own input engines (Independent Input
-Engine, PLAN phase 3b) so typing does not depend on the OS input source.
+Engine; see CHANGELOG 2026-12-10) so typing does not depend on the OS input source.
 
 ## Functional requirements
 
@@ -27,7 +26,10 @@ Engine, PLAN phase 3b) so typing does not depend on the OS input source.
 
 ## Resource and accessibility requirements
 
-- Event-driven UI/input with no polling, continuous idle animation, or busy loops.
+- Event-driven UI/input with no continuous polling, idle animation, or busy loops.
+  Short-lived timers are allowed only while needed: held-key repeat, popover
+  outside-click dismissal, and the Hangul composition watcher (40 ms, only
+  while a syllable is being composed).
 - Measure release builds on named hardware/OS versions. Provisional PoC targets:
   average idle CPU below 1% of one logical core over 60 seconds after warm-up,
   and idle resident memory at or below 100 MiB. Record process metrics, renderer,

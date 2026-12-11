@@ -1,0 +1,131 @@
+# Changelog
+
+Completed work by date. Open work and the roadmap live in
+[docs/PLAN.md](docs/PLAN.md). Runtime results are user-reported; "pending"
+means not yet verified on that OS. Windows has not been compiled or run since
+the 2026-12-07 P1 closure unless stated.
+
+## 2026-12-11
+
+### Added
+- macOS asks for Accessibility permission at launch with the system dialog
+  (`AXIsProcessTrustedWithOptions`); the app then appears in the Accessibility
+  list. Key presses still only check permission.
+- Meta key draws an OS icon: ⌘ on macOS, Windows logo on Windows
+  (`ui/icons/windows.svg`). The embedded bitmap font has no ⌘ glyph, so the
+  English layout showed an empty key.
+
+### Fixed
+- Korean composition reused text deleted outside MindsKiBoard (for example
+  typing 의 after deleting 우 with a hardware Backspace gave 우의). A watcher
+  that runs only while composing (40 ms) ends the syllable on a mouse click
+  outside the keyboard or any hardware key press. It reads a yes/no key state
+  only, with no hook, monitor or logging.
+- Korean Caps Lock now acts as Shift (ㅂ -> ㅃ), consistent with Thai.
+
+## 2026-12-10
+
+### Added
+- Independent Input Engine (`src/engine/`): English and Thai (`Direct`) and
+  Korean (`Hangul`) are typed as Unicode text, independent of the OS input
+  source. Shortcuts with Ctrl/Alt/Cmd/Win and editing keys stay physical key
+  events. Japanese and Chinese use `Passthrough` to the OS input source/IME.
+  - Unicode output: macOS `CGEventKeyboardSetUnicodeString` (<= 20 UTF-16 units
+    per event), Windows `SendInput` with `KEYEVENTF_UNICODE`.
+  - Hangul 2-beolsik composition, shown inline in the target (Backspace then
+    the new syllable). Tables ported from Jamozy (MIT, same author); the
+    free-typing state machine is new. Backspace removes one jamo; a final
+    consonant moves to the next syllable (닭 + ㅏ -> 달가); Space while
+    composing only ends the syllable and a second Space types a space.
+    Composition ends on a target/focus change, any cancel and non-jamo keys.
+  - Local Caps Lock latch: letter case for English, Shift for Thai.
+- Compatibility Mode (Settings -> Languages, persisted `key_code_output`,
+  default off): sends physical key codes for every layout for apps that ignore
+  Unicode events.
+- Toolbar dropdowns for language and keyboard size (replacing cycling).
+
+### Changed
+- `src/app.rs` split into `src/app/` (state, board, actions, settings window,
+  Quick Settings, tray menu); behavior unchanged.
+- Hide to tray from the minimize button; the close button quits.
+- App logo in main window, tray menu and Settings headers; logo embedded for
+  the macOS menu bar/app icon and the Windows executable/tray.
+- Custom themed tray menu window replaces the native menu on both OSes.
+- Floating Quick Settings popover window; popovers close on outside click.
+
+### Fixed
+- Thai, Korean, Japanese and Chinese labels rendered blank: the UI embeds a
+  bitmap copy of the default font (software renderer) with no fallback. Each
+  language now uses a named system font (macOS: Sukhumvit Set, Apple SD Gothic
+  Neo, Hiragino Sans, Heiti SC; Windows: Leelawadee UI, Malgun Gothic,
+  Yu Gothic UI, Microsoft YaHei UI). Sukhumvit Set also removes dotted circles
+  on Thai marks.
+- Lucide icons rendered at 32x32 for crisp 16px software rendering.
+- Quick Settings and tray menu panels sized and clipped to their rounded shape.
+- Unpinned keyboard comes to front on click and tray show; macOS dragging is
+  limited to the title bar, as on Windows.
+
+### Verified (user-reported, macOS)
+- Unicode output in Chrome, Terminal, Notes, VS Code and a chat input, with
+  the OS input source set to English and to Thai.
+- English/Thai engine, Hangul composition and Space behavior.
+
+## 2026-12-07
+
+### Added
+- Native System Tray (Windows `Shell_NotifyIconW`) and Menu Bar (macOS
+  `NSStatusBar`) with Show/Hide, Settings, Reset Position and Quit.
+- Quick Settings popover (opacity, reset modifiers/position, all settings, quit).
+- Liquid Glass and Mechanical themes (software-rendered keycap styling, no
+  native blur or idle animation).
+
+### Fixed
+- Windows Settings window: frameless title-bar dragging, fixed size, activation
+  on show.
+
+### Closed
+- Windows P1 gate closed by user decision (no critical issues on English/Thai).
+
+## 2026-12-06
+
+### Added
+- Proportional ANSI layout engine (`src/layout.rs`): form factors `compact`,
+  `extended`, `full`, separated from five language keymaps; 2D non-overlap
+  validation; `Fn` layer; full 104-key `Key` coverage.
+- Compact main window: 28px title bar, collapse/expand, bottom toolbar,
+  always-on-top, auto-save.
+- Separate 8-section Settings window with two-way sync and Reset to Defaults;
+  macOS multi-window host.
+
+## 2026-12-04
+
+### Added
+- Native input PoC for macOS and Windows; shared Slint UI and Rust coordinator.
+- macOS native AppKit host: a non-activating `NSPanel` behind Slint's
+  `Platform`/`WindowAdapter` (software renderer). Winit's macOS window is an
+  `NSWindow` that becomes key, so it could not meet the focus requirement.
+- Versioned JSON settings, layouts, form factors and themes with validation,
+  safe fallback and guarded replacement writes; five layouts; Fluent theme.
+- Windows parity: paired scan codes, non-activating drag/resize, work-area/DPI
+  geometry recovery, layered opacity.
+- Privacy-safe error log (`poc.log`): no typed text, key names, app/window
+  names or PIDs.
+
+### Fixed
+- Chrome failed every stroke with `NoTarget`: Chromium hides
+  `AXFocusedUIElement` without assistive technology. Fall back to the
+  frontmost app's PID (field changes inside such apps are not detected).
+- CotEditor lost strokes (for example 20 posted, 18 received): a single click
+  on the non-activating panel briefly routed keyboard input to this app, which
+  dropped HID-tap strokes. Strokes are posted with `CGEventPostToPid`.
+
+### Closed
+- macOS P1 gate closed by user decision under the per-OS gate. User-reported:
+  all PoC keys, repeat and release, no focus stealing on click/drag/hide/show,
+  Accessibility-denied and Secure Input errors shown. Snapshot (release
+  bundle, visible-idle): 8.3 MB bundle, 0.0% CPU, 32.9 MB real memory.
+
+## 2026-12-03
+
+- Repository initialized: Rust 2024 + Slint 1.19.1 skeleton, requirements and
+  roadmap.
