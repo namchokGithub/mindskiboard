@@ -129,6 +129,7 @@ pub(super) fn set_remap(
         state.end_composition();
     }
     state.settings.physical_remap = on;
+    ui.set_physical_remap(on);
     state.sync_indicator();
     if request {
         persist_settings(ui, state);

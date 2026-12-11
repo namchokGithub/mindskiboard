@@ -43,6 +43,7 @@ export component MainWindow inherits Window {
     in property <bool> pinned: true;
     in property <bool> collapsed: false;
     in property <bool> quick-settings-open: false;
+    in property <bool> physical-remap: false;
     in property <bool> ready;
     in property <color> surface: #20242b;
     in property <color> key-color: #394351;
@@ -60,6 +61,7 @@ export component MainWindow inherits Window {
     callback toggle-collapse;
     callback open-settings;
     callback toggle-quick-settings;
+    callback toggle-physical-remap;
     callback hide-requested;
     callback quit-requested;
 
@@ -254,6 +256,21 @@ export component MainWindow inherits Window {
                     root.menu-anchor-x = self.absolute-position.x;
                     root.menu-anchor-y = self.absolute-position.y;
                     root.open-menu = root.open-menu == 2 ? 0 : 2;
+                }
+            }
+            ToolbarChip {
+                icon: "keyboard";
+                label: "Remap";
+                accessible-name: root.physical-remap
+                    ? "Turn off physical keyboard remapping"
+                    : "Turn on physical keyboard remapping";
+                active: root.physical-remap;
+                text-color: root.text-color;
+                hover-color: root.hover-color;
+                active-color: root.pressed-color;
+                clicked => {
+                    root.open-menu = 0;
+                    root.toggle-physical-remap();
                 }
             }
 

@@ -248,6 +248,18 @@ fn wire_toolbar(
             }
         }
     });
+    ui.on_toggle_physical_remap({
+        let weak = ui.as_weak();
+        let settings_ui = settings_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move || {
+            timer.stop();
+            if let Some(ui) = weak.upgrade() {
+                remap::toggle_remap(&ui, &settings_ui, &mut state.borrow_mut());
+            }
+        }
+    });
     ui.on_form_factor_selected({
         let weak = ui.as_weak();
         let settings_ui = settings_ui.clone();

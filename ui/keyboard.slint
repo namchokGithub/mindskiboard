@@ -181,11 +181,15 @@ export component ToolbarChip inherits Rectangle {
     in property <string> accessible-name: root.label;
     in property <color> text-color: #f1f3f5;
     in property <color> hover-color: #394351;
+    // Toggle chips: highlighted while on.
+    in property <bool> active: false;
+    in property <color> active-color: #5277b0;
     callback clicked;
 
     height: 26px;
     border-radius: 6px;
-    background: touch.pressed || touch.has-hover ? root.hover-color : transparent;
+    background: touch.pressed || touch.has-hover ? root.hover-color
+        : root.active ? root.active-color : transparent;
     accessible-role: button;
     accessible-label: root.accessible-name;
     accessible-action-default => { root.clicked(); }

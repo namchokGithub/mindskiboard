@@ -98,8 +98,8 @@ Elevated (administrator) targets reject input from a non-elevated keyboard
 
 ### Physical Keyboard Remapping (opt-in)
 
-Off by default. When turned on (Settings -> Languages, Quick Settings or the
-tray menu), your physical keyboard types the language selected in
+Off by default. When turned on (the Remap button next to the keyboard size,
+Settings -> Languages, Quick Settings or the tray menu), your physical keyboard types the language selected in
 MindsKiBoard through the same engines, whatever the OS input source is. For
 example, with Korean selected and a Thai OS input source, typing `gksrmf`
 gives `한글`. The tray (Windows) / menu bar (macOS) shows EN, TH or KO while
