@@ -170,7 +170,7 @@ impl InputEngine for Hangul {
             return Vec::new();
         }
         let label = self.keys.get(&key).filter(|_| !modifiers.shortcut);
-        let text = label.map(|label| label_text(label, modifiers, false).to_owned());
+        let text = label.map(|label| label_text(label, modifiers, true).to_owned());
         let mut chars = text.as_deref().unwrap_or_default().chars();
         if let (Some(jamo), None) = (chars.next(), chars.next())
             && (is_consonant(jamo) || is_vowel(jamo))
@@ -188,7 +188,16 @@ impl InputEngine for Hangul {
         self.commit();
     }
 
+    fn composing(&self) -> bool {
+        !self.seq.is_empty()
+    }
+
     fn local_caps_lock(&self) -> bool {
+        true
+    }
+
+    /// Caps Lock acts as Shift (ㅂ -> ㅃ), matching Thai.
+    fn caps_as_shift(&self) -> bool {
         true
     }
 }
@@ -229,6 +238,13 @@ mod tests {
         // Space ends the syllable; only a second Space types a space.
         assert_eq!(typed(&[R, K, Space, R, K]).0, "가가");
         assert_eq!(typed(&[R, K, Space, Space, R, K]).0, "가 가");
+        // Caps Lock acts as Shift, as for Thai.
+        let caps = EngineModifiers {
+            caps_lock: true,
+            ..Default::default()
+        };
+        let (_, mut engine) = typed(&[]);
+        assert_eq!(engine.press(Q, caps), [Output::Text("ㅃ".into())]);
     }
 
     #[test]

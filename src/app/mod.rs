@@ -77,8 +77,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let settings_ui: Rc<RefCell<AuxWindows>> = Rc::new(RefCell::new(AuxWindows::default()));
     let repeat = Rc::new(slint::Timer::default());
     let dismiss_timer = Rc::new(slint::Timer::default());
+    let composition_timer = Rc::new(slint::Timer::default());
 
-    wire_keys(&ui, &state, &repeat);
+    wire_keys(&ui, &state, &repeat, &composition_timer);
     wire_toolbar(&ui, &state, &settings_ui, &repeat);
     wire_collapse(&ui, &state, &settings_ui, &repeat);
     let actions = window_actions(&ui, &state, &settings_ui, &repeat);
@@ -97,8 +98,14 @@ fn join_notices(notices: impl IntoIterator<Item = Option<String>>) -> Option<Str
 }
 
 /// Key press, auto-repeat and release.
-fn wire_keys(ui: &MainWindow, state: &Rc<RefCell<State>>, repeat: &Rc<slint::Timer>) {
+fn wire_keys(
+    ui: &MainWindow,
+    state: &Rc<RefCell<State>>,
+    repeat: &Rc<slint::Timer>,
+    composition_timer: &Rc<slint::Timer>,
+) {
     ui.on_key_pressed({
+        let composition_timer = composition_timer.clone();
         let weak = ui.as_weak();
         let state = state.clone();
         let timer = repeat.clone();
@@ -140,6 +147,9 @@ fn wire_keys(ui: &MainWindow, state: &Rc<RefCell<State>>, repeat: &Rc<slint::Tim
                 state_mut.repeat = Some((key, target, Instant::now()));
             });
             report(&ui, "tap", &state_mut, result);
+            if state_mut.composing() {
+                watch_composition(&state, &composition_timer);
+            }
             if state_mut.repeat.is_none() {
                 return;
             }
@@ -179,6 +189,36 @@ fn wire_keys(ui: &MainWindow, state: &Rc<RefCell<State>>, repeat: &Rc<slint::Tim
             state.borrow_mut().repeat = None;
         }
     });
+}
+
+/// While a composition is open, ends it when the user clicks outside the
+/// keyboard or presses a hardware key: the target text may have changed where
+/// the engine cannot see it. Runs only while composing.
+fn watch_composition(state: &Rc<RefCell<State>>, timer: &Rc<slint::Timer>) {
+    if timer.running() {
+        return;
+    }
+    let state = state.clone();
+    let weak_timer = Rc::downgrade(timer);
+    timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(40),
+        move || {
+            let Ok(mut state) = state.try_borrow_mut() else {
+                return;
+            };
+            let external =
+                platform::is_click_outside_keyboard() || platform::is_physical_key_down();
+            if external {
+                state.end_composition();
+            }
+            if (external || !state.composing())
+                && let Some(timer) = weak_timer.upgrade()
+            {
+                timer.stop();
+            }
+        },
+    );
 }
 
 /// Toolbar: language and size dropdowns, theme, mute and always-on-top.

@@ -229,6 +229,18 @@ pub fn is_mouse_button_down() -> bool {
     NSEvent::pressedMouseButtons() != 0
 }
 
+/// Whether a mouse button is down outside the main keyboard panel.
+pub fn is_click_outside_keyboard() -> bool {
+    if !is_mouse_button_down() {
+        return false;
+    }
+    let pt = NSEvent::mouseLocation();
+    !PANEL.with_borrow(|weak| {
+        weak.upgrade()
+            .is_some_and(|a| a.panel.isVisible() && point_in_rect(pt, a.panel.frame()))
+    })
+}
+
 pub fn is_click_outside_popovers() -> bool {
     if !is_mouse_button_down() {
         return false;

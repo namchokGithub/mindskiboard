@@ -12,9 +12,9 @@ use objc2_foundation::NSString;
 use crate::keyboard::{Input, InputError, KeyEvent, Modifiers};
 pub use host::{
     apply_settings, configure_quick_settings_window, configure_tray_menu_window, geometry,
-    initialize, install_tray, is_click_outside_popovers, is_mouse_button_down, quit,
-    reset_geometry, resize_by, set_always_on_top, set_collapsed, set_opacity, set_visible,
-    set_window_size,
+    initialize, install_tray, is_click_outside_keyboard, is_click_outside_popovers,
+    is_mouse_button_down, quit, reset_geometry, resize_by, set_always_on_top, set_collapsed,
+    set_opacity, set_visible, set_window_size,
 };
 
 #[link(name = "ApplicationServices", kind = "framework")]
@@ -53,6 +53,16 @@ unsafe extern "C" {
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
     fn CGEventSourceKeyState(state_id: i32, key: u16) -> bool;
+}
+
+/// Whether any non-modifier key is down on a hardware keyboard. Reads only a
+/// yes/no state (never which key) and installs no key monitor.
+pub fn is_physical_key_down() -> bool {
+    // Virtual key codes 0x00-0x7F; 0x36-0x3F are modifiers and Fn.
+    (0u16..0x80)
+        .filter(|code| !(0x36..=0x3F).contains(code))
+        // SAFETY: public synchronous hardware key-state query.
+        .any(|code| unsafe { CGEventSourceKeyState(1, code) })
 }
 
 /// At launch, asks macOS to show its Accessibility permission dialog when the

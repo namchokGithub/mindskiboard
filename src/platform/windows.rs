@@ -356,6 +356,33 @@ pub fn is_mouse_button_down() -> bool {
     unsafe { GetAsyncKeyState(VK_LBUTTON as i32) < 0 || GetAsyncKeyState(VK_RBUTTON as i32) < 0 }
 }
 
+/// Whether a mouse button is down outside the main keyboard window.
+pub fn is_click_outside_keyboard() -> bool {
+    if !is_mouse_button_down() {
+        return false;
+    }
+    let mut pt = POINT::default();
+    // SAFETY: valid output POINT struct.
+    if unsafe { GetCursorPos(&mut pt) } == 0 {
+        return false;
+    }
+    !point_in_hwnd(pt, HANDLE.get())
+}
+
+/// Whether any non-modifier key is down. Reads only a yes/no state (never
+/// which key) and installs no hook. Injected strokes are paired down/up in one
+/// batch, so they are already released when this is polled.
+pub fn is_physical_key_down() -> bool {
+    // Shift/Ctrl/Alt (generic and left/right) and Win keys.
+    const MODIFIERS: [u16; 11] = [
+        0x10, 0x11, 0x12, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C,
+    ];
+    (0x08u16..=0xFE)
+        .filter(|vk| !MODIFIERS.contains(vk))
+        // SAFETY: GetAsyncKeyState is safe to call on any thread.
+        .any(|vk| unsafe { GetAsyncKeyState(vk as i32) } < 0)
+}
+
 pub fn is_click_outside_popovers() -> bool {
     if !is_mouse_button_down() {
         return false;

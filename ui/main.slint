@@ -14,6 +14,7 @@ export struct KeyItem {
     dual: bool,
     modifier: int, // 1 Shift, 2 Ctrl, 3 Alt, 4 Meta, 5 Caps Lock
     is-fn: bool,
+    icon: string, // vector icon instead of the label ("command", "windows"), or ""
 }
 
 export component MainWindow inherits Window {
@@ -213,6 +214,7 @@ export component MainWindow inherits Window {
                     radius: root.key-radius;
                     theme-style: root.current-theme;
                     font-family: root.key-font-family;
+                    icon: key.icon;
                     latched: (key.modifier == 1 && root.shift-active)
                         || (key.modifier == 2 && root.control-active)
                         || (key.modifier == 3 && root.alt-active)

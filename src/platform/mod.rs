@@ -12,15 +12,16 @@ mod windows;
 
 #[cfg(target_os = "macos")]
 pub use macos::{
-    NativeInput, apply_settings, geometry, initialize, install_tray, is_click_outside_popovers,
-    is_mouse_button_down, quit,
+    NativeInput, apply_settings, geometry, initialize, install_tray, is_click_outside_keyboard,
+    is_click_outside_popovers, is_mouse_button_down, is_physical_key_down, quit,
 };
 #[cfg(target_os = "windows")]
 pub use windows::{
     NativeInput, apply_settings, configure_quick_settings_window, configure_settings_window,
     configure_tray_menu_window, configure_window, geometry, initialize, install_tray,
-    is_click_outside_popovers, is_mouse_button_down, quit, reset_geometry, resize_by,
-    set_always_on_top, set_collapsed, set_opacity, set_visible, set_window_size,
+    is_click_outside_keyboard, is_click_outside_popovers, is_mouse_button_down,
+    is_physical_key_down, quit, reset_geometry, resize_by, set_always_on_top, set_collapsed,
+    set_opacity, set_visible, set_window_size,
 };
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -44,6 +45,12 @@ pub fn configure_quick_settings_window(_win: &crate::QuickSettingsWindow) {
 pub fn configure_tray_menu_window(_win: &crate::TrayMenuWindow) {
     macos::configure_tray_menu_window();
 }
+
+/// Vector icon for the Meta key (`ui/icons.slint`): Command or Windows logo.
+#[cfg(target_os = "macos")]
+pub const META_ICON: &str = "command";
+#[cfg(target_os = "windows")]
+pub const META_ICON: &str = "windows";
 
 #[cfg(target_os = "macos")]
 pub const OS_NAME: &str = "macOS";

@@ -42,6 +42,10 @@ pub trait InputEngine {
     }
     /// Ends any composition, leaving shown text in the target.
     fn reset(&mut self) {}
+    /// Whether a syllable is being composed (and may still be replaced).
+    fn composing(&self) -> bool {
+        false
+    }
 }
 
 /// Creates the engine for `keymap`. Layouts without an engine yet (Japanese,

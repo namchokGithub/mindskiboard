@@ -147,10 +147,11 @@ cancel repeat and reset latches.
 English, Thai and Korean type their layout characters as Unicode text,
 independent of the OS input source; Ctrl/Alt/Cmd/Win shortcuts and editing keys
 (Space, Enter, Backspace, arrows) are still sent as physical keys, and Caps Lock
-is a local latch (letter case for English, Shift for Thai). Korean composes
+is a local latch (letter case for English, Shift for Thai and Korean). Korean composes
 2-beolsik syllables inline (Backspace removes one jamo; Space ends the syllable
-and a second Space types a space); moving the caret by
-mouse inside the same field mid-syllable is not detected. Settings -> Languages ->
+and a second Space types a space). A mouse click outside the keyboard or a
+hardware key press ends the syllable, so text edited outside MindsKiBoard is
+never rewritten; a hardware tap shorter than 40 ms may be missed. Settings -> Languages ->
 Compatibility Mode sends physical key codes for every layout instead, for apps
 that ignore Unicode events. Japanese and Chinese
 still send physical keys: select the matching OS input source (Japanese Romaji

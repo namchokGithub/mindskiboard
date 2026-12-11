@@ -96,6 +96,15 @@ impl State {
     pub(super) fn local_caps_lock(&self) -> bool {
         self.engine.local_caps_lock()
     }
+    /// Whether an engine composition is open; see `end_composition`.
+    pub(super) fn composing(&self) -> bool {
+        self.engine.composing()
+    }
+    /// Ends the composition when the target text may have changed outside
+    /// MindsKiBoard (mouse click, hardware keyboard).
+    pub(super) fn end_composition(&mut self) {
+        self.engine.reset();
+    }
     pub(super) fn caps_as_shift(&self) -> bool {
         self.engine.caps_as_shift()
     }

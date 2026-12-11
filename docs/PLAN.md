@@ -460,8 +460,12 @@ function keys) keeps the existing paired physical key events.
       Tests: 가, 각, 닭, 닭+ㅏ -> 달가, 의, jamo-level Backspace.
       Implemented 2026-12-10 (`src/engine/hangul.rs`). Composition also ends
       on target/focus change and on any cancel. Space while composing only
-      ends the syllable; a second Space types a space (user decision). Caret moves by mouse within
-      the same field are not detected. Also: Thai Caps Lock now acts as Shift
+      ends the syllable; a second Space types a space (user decision). Issue fixes 2026-12-11:
+      a 40 ms watcher, running only while composing, ends the syllable on a
+      mouse click outside the keyboard or any hardware key press (yes/no key
+      state only, no hook or monitor); Korean Caps Lock acts as Shift; the
+      Meta key draws a ⌘ (macOS) or Windows-logo icon because the embedded
+      bitmap font lacks ⌘. Also: Thai Caps Lock now acts as Shift
       (user decision). macOS runtime passed (user-reported 2026-12-10);
       Windows compile and runtime pending.
 - [ ] **E3 — Compatibility fallback and docs.** Settings option to send key
@@ -491,7 +495,7 @@ function keys) keeps the existing paired physical key events.
 Risks: some apps ignore Unicode events (games/raw input, remote desktop, some
 legacy Win32); an active OS IME may intercept events; inline Hangul replacement
 can delete the wrong character if the caret moves mid-syllable (mitigated by
-committing on click/focus change). The composition buffer is typed text and
+committing on click, hardware key press or focus change). The composition buffer is typed text and
 must never be logged. Windows remains compile/runtime unverified until tested.
 
 ### 4 — Portable release validation & remaining MVP gates
