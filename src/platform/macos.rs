@@ -20,6 +20,8 @@ pub use host::{
 #[link(name = "ApplicationServices", kind = "framework")]
 unsafe extern "C" {
     fn AXIsProcessTrusted() -> bool;
+    fn AXIsProcessTrustedWithOptions(options: *const c_void) -> bool;
+    static kAXTrustedCheckOptionPrompt: *const c_void;
     fn AXUIElementCreateSystemWide() -> *mut c_void;
     fn AXUIElementCopyAttributeValue(
         element: *const c_void,
@@ -30,6 +32,17 @@ unsafe extern "C" {
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
     fn CFRelease(value: *const c_void);
+    fn CFDictionaryCreate(
+        allocator: *const c_void,
+        keys: *const *const c_void,
+        values: *const *const c_void,
+        count: isize,
+        key_callbacks: *const c_void,
+        value_callbacks: *const c_void,
+    ) -> *const c_void;
+    static kCFBooleanTrue: *const c_void;
+    static kCFTypeDictionaryKeyCallBacks: u8;
+    static kCFTypeDictionaryValueCallBacks: u8;
     fn CFEqual(left: *const c_void, right: *const c_void) -> u8;
 }
 #[link(name = "Carbon", kind = "framework")]
@@ -40,6 +53,34 @@ unsafe extern "C" {
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
     fn CGEventSourceKeyState(state_id: i32, key: u16) -> bool;
+}
+
+/// At launch, asks macOS to show its Accessibility permission dialog when the
+/// app is not trusted yet; macOS also adds the app (switched off) to the list.
+/// Shown once per app identity. Key presses only check, never prompt.
+pub(crate) fn request_accessibility() {
+    // SAFETY: CF objects created and released here; the key and value are
+    // immortal framework constants and the callbacks are CF's own.
+    unsafe {
+        if AXIsProcessTrusted() {
+            return;
+        }
+        let keys = [kAXTrustedCheckOptionPrompt];
+        let values = [kCFBooleanTrue];
+        let options = CFDictionaryCreate(
+            std::ptr::null(),
+            keys.as_ptr(),
+            values.as_ptr(),
+            1,
+            (&raw const kCFTypeDictionaryKeyCallBacks).cast(),
+            (&raw const kCFTypeDictionaryValueCallBacks).cast(),
+        );
+        if options.is_null() {
+            return;
+        }
+        AXIsProcessTrustedWithOptions(options);
+        CFRelease(options);
+    }
 }
 
 #[derive(Default)]

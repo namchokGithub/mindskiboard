@@ -82,8 +82,9 @@ Runtime/UI validation is performed by the user.
 The local macOS test bundle uses ad-hoc signing. Rebuilding can change its code
 identity and invalidate the previous Accessibility grant. If the new build is
 denied despite an enabled switch, quit it, reset only its grant with
-`tccutil reset Accessibility dev.mindskiboard.poc`, then add the current bundle
-in Accessibility and enable it again before reopening.
+`tccutil reset Accessibility dev.mindskiboard.poc`, then reopen it. An untrusted
+app shows the macOS Accessibility dialog at launch and appears in the
+Accessibility list switched off; enable it there.
 
 ## Configuration (P2)
 

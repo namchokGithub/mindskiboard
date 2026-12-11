@@ -359,6 +359,7 @@ pub fn initialize() -> Result<(), Box<dyn std::error::Error>> {
         unsafe { app.setApplicationIconImage(Some(&icon)) };
     }
     app.finishLaunching();
+    super::request_accessibility();
     QUIT.set(false);
     slint::platform::set_platform(Box::new(Host {
         app,
