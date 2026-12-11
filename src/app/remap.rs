@@ -19,23 +19,38 @@ thread_local! {
     static DRAIN: RefCell<Option<Box<dyn Fn()>>> = const { RefCell::new(None) };
 }
 
+/// Posts one drain unless one is already pending. `post` returns whether the
+/// drain was posted; a failed post clears the flag so a later wake retries
+/// instead of waiting forever.
+fn schedule_once(scheduled: &Arc<AtomicBool>, post: impl FnOnce(Arc<AtomicBool>) -> bool) {
+    if scheduled.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    if !post(scheduled.clone()) {
+        scheduled.store(false, Ordering::SeqCst);
+    }
+}
+
+fn run_drain() {
+    DRAIN.with_borrow(|drain| {
+        if let Some(drain) = drain {
+            drain();
+        }
+    });
+}
+
 /// Called from the hook thread. Posts at most one pending drain to the UI
 /// thread for a burst of keys.
 fn wake_handle() -> platform::Wake {
     let scheduled = Arc::new(AtomicBool::new(false));
     Arc::new(move || {
-        if scheduled.swap(true, Ordering::SeqCst) {
-            return;
-        }
-        let scheduled = scheduled.clone();
-        let _ = slint::invoke_from_event_loop(move || {
-            // Clear first: keys queued while draining post a new drain.
-            scheduled.store(false, Ordering::SeqCst);
-            DRAIN.with_borrow(|drain| {
-                if let Some(drain) = drain {
-                    drain();
-                }
-            });
+        schedule_once(&scheduled, |scheduled| {
+            slint::invoke_from_event_loop(move || {
+                // Clear first: keys queued while draining post a new drain.
+                scheduled.store(false, Ordering::SeqCst);
+                run_drain();
+            })
+            .is_ok()
         });
     })
 }
@@ -59,8 +74,10 @@ pub(super) fn install(
                 return;
             };
             let Ok(mut state) = drain_state.try_borrow_mut() else {
-                // The UI thread is mid-update; the router keeps the keys and
-                // the next wake (or fail-open) handles them.
+                // The UI thread is mid-update; the router keeps the keys.
+                // Retry once the current update returns, without waiting for
+                // another key.
+                slint::Timer::single_shot(std::time::Duration::ZERO, run_drain);
                 return;
             };
             drain(&ui, &drain_aux, &mut state);
@@ -147,6 +164,7 @@ fn drain(ui: &MainWindow, aux: &RefCell<AuxWindows>, state: &mut State) {
     // but never store it in the router (it would outlive the password field).
     let target_ok = foreground_ok && !platform::secure_input_active();
     let (items, notice) = state.router.drain();
+    let mut dropped = false;
     for item in items {
         let result = match item {
             Queued::EndComposition => {
@@ -154,6 +172,7 @@ fn drain(ui: &MainWindow, aux: &RefCell<AuxWindows>, state: &mut State) {
                 Ok(())
             }
             Queued::Press { .. } if !target_ok => {
+                dropped = true;
                 state.end_composition();
                 Ok(())
             }
@@ -190,6 +209,13 @@ fn drain(ui: &MainWindow, aux: &RefCell<AuxWindows>, state: &mut State) {
             return;
         }
     }
+    if dropped {
+        // Once per drain, not per key. Remapping stays on.
+        ui.set_notice(
+            "Some keys were not typed: the active window is protected (password field, administrator app or MindsKiBoard)."
+                .into(),
+        );
+    }
     if let Some(notice) = notice {
         set_remap(ui, aux, state, false, true);
         ui.set_notice(
@@ -206,7 +232,38 @@ fn drain(ui: &MainWindow, aux: &RefCell<AuxWindows>, state: &mut State) {
 
 #[cfg(test)]
 mod tests {
-    use super::indicator_code;
+    use super::{indicator_code, schedule_once};
+    use std::cell::Cell;
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
+
+    #[test]
+    fn failed_post_does_not_block_later_wakes() {
+        let scheduled = Arc::new(AtomicBool::new(false));
+        let posts = Cell::new(0);
+        schedule_once(&scheduled, |_| {
+            posts.set(posts.get() + 1);
+            false
+        });
+        schedule_once(&scheduled, |_| {
+            posts.set(posts.get() + 1);
+            true
+        });
+        assert_eq!(posts.get(), 2);
+    }
+
+    #[test]
+    fn pending_drain_coalesces_wakes() {
+        let scheduled = Arc::new(AtomicBool::new(false));
+        let posts = Cell::new(0);
+        for _ in 0..3 {
+            schedule_once(&scheduled, |_| {
+                posts.set(posts.get() + 1);
+                true
+            });
+        }
+        assert_eq!(posts.get(), 1);
+    }
 
     #[test]
     fn indicator_shows_engine_languages_only() {

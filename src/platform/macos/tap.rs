@@ -4,7 +4,7 @@
 
 use std::ffi::c_void;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::thread::JoinHandle;
 
@@ -45,10 +45,11 @@ unsafe extern "C" {
     fn CFMachPortInvalidate(port: *mut c_void);
     fn CFRunLoopGetCurrent() -> *mut c_void;
     fn CFRunLoopAddSource(run_loop: *mut c_void, source: *mut c_void, mode: *const c_void);
-    fn CFRunLoopRun();
+    fn CFRunLoopRunInMode(mode: *const c_void, seconds: f64, return_after_source: u8) -> i32;
     fn CFRunLoopStop(run_loop: *mut c_void);
     fn CFRelease(value: *const c_void);
     static kCFRunLoopCommonModes: *const c_void;
+    static kCFRunLoopDefaultMode: *const c_void;
 }
 
 const SESSION_TAP: u32 = 1;
@@ -169,6 +170,7 @@ pub fn secure_input_active() -> bool {
 /// Create and drop on the main thread.
 pub struct RemapHook {
     run_loop: usize,
+    stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
     observer: Retained<ForegroundObserver>,
 }
@@ -181,6 +183,10 @@ impl Drop for RemapHook {
                 .notificationCenter()
                 .removeObserver(&self.observer);
         }
+        // The flag covers a stop that lands before the run loop is running
+        // (CFRunLoopStop is then a no-op): the loop re-checks it at least
+        // every RUN_SLICE_SECONDS.
+        self.stop.store(true, Ordering::SeqCst);
         // SAFETY: CFRunLoopStop is thread-safe; the run loop belongs to the
         // tap thread, which is joined right after.
         unsafe { CFRunLoopStop(self.run_loop as *mut c_void) };
@@ -203,9 +209,11 @@ pub fn start_remap_hook(
     let (ready, started) = mpsc::channel::<Result<usize, ()>>();
     let thread_router = router.clone();
     let thread_wake = wake.clone();
+    let stop = Arc::new(AtomicBool::new(false));
+    let thread_stop = stop.clone();
     let thread = std::thread::Builder::new()
         .name("mindskiboard-remap".into())
-        .spawn(move || run_tap(thread_router, thread_wake, ready))
+        .spawn(move || run_tap(thread_router, thread_wake, thread_stop, ready))
         .map_err(|error| RemapError::Failed(error.to_string()))?;
     let Ok(Ok(run_loop)) = started.recv() else {
         let _ = thread.join();
@@ -226,12 +234,21 @@ pub fn start_remap_hook(
     }
     Ok(RemapHook {
         run_loop,
+        stop,
         thread: Some(thread),
         observer,
     })
 }
 
-fn run_tap(router: Arc<Router>, wake: Wake, ready: mpsc::Sender<Result<usize, ()>>) {
+/// Longest wait for the tap thread to notice a stop that raced its start.
+const RUN_SLICE_SECONDS: f64 = 0.5;
+
+fn run_tap(
+    router: Arc<Router>,
+    wake: Wake,
+    stop: Arc<AtomicBool>,
+    ready: mpsc::Sender<Result<usize, ()>>,
+) {
     let context = Box::into_raw(Box::new(TapContext {
         router,
         wake,
@@ -260,7 +277,10 @@ fn run_tap(router: Arc<Router>, wake: Wake, ready: mpsc::Sender<Result<usize, ()
         CFRunLoopAddSource(run_loop, source, kCFRunLoopCommonModes);
         CGEventTapEnable(port, true);
         let _ = ready.send(Ok(run_loop as usize));
-        CFRunLoopRun();
+        // The source is added to the common modes, which include the default.
+        while !stop.load(Ordering::SeqCst) {
+            CFRunLoopRunInMode(kCFRunLoopDefaultMode, RUN_SLICE_SECONDS, 0);
+        }
         CGEventTapEnable(port, false);
         CFMachPortInvalidate(port);
         CFRelease(source);

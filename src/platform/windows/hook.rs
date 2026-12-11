@@ -4,8 +4,8 @@
 //! text and never logs.
 
 use std::cell::RefCell;
-use std::sync::Arc;
 use std::sync::mpsc;
+use std::sync::{Arc, OnceLock};
 use std::thread::JoinHandle;
 
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, LRESULT, WPARAM};
@@ -13,6 +13,7 @@ use windows_sys::Win32::Security::{
     GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, TOKEN_MANDATORY_LABEL,
     TOKEN_QUERY, TokenIntegrityLevel,
 };
+use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcess, GetCurrentThreadId, OpenProcess, OpenProcessToken,
     PROCESS_QUERY_LIMITED_INFORMATION,
@@ -146,6 +147,14 @@ fn integrity_level(process: HANDLE) -> Option<u32> {
 /// Whether the foreground window may receive remapped output: not owned by
 /// MindsKiBoard and not running at a higher integrity level (UIPI would block
 /// SendInput). Unknown means not OK, so keys pass unchanged.
+/// Our own integrity level never changes: read it once instead of on every
+/// foreground switch (which runs on the keyboard hook's thread).
+fn own_integrity_level() -> Option<u32> {
+    static OWN: OnceLock<Option<u32>> = OnceLock::new();
+    // SAFETY: the current-process pseudo handle needs no closing.
+    *OWN.get_or_init(|| integrity_level(unsafe { GetCurrentProcess() }))
+}
+
 pub fn foreground_target_ok() -> bool {
     // SAFETY: plain Win32 queries; handles are closed before returning.
     unsafe {
@@ -164,8 +173,7 @@ pub fn foreground_target_ok() -> bool {
         }
         let target = integrity_level(process);
         CloseHandle(process);
-        let own = integrity_level(GetCurrentProcess());
-        matches!((target, own), (Some(target), Some(own)) if target <= own)
+        matches!((target, own_integrity_level()), (Some(target), Some(own)) if target <= own)
     }
 }
 
@@ -225,8 +233,12 @@ fn run_hooks(router: Arc<Router>, wake: Wake, ready: mpsc::Sender<Result<u32, St
     // SAFETY: hooks are installed and removed on this thread, which runs the
     // message loop their callbacks need.
     unsafe {
-        let keyboard: HHOOK =
-            SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_proc), std::ptr::null_mut(), 0);
+        let keyboard: HHOOK = SetWindowsHookExW(
+            WH_KEYBOARD_LL,
+            Some(keyboard_proc),
+            GetModuleHandleW(std::ptr::null()),
+            0,
+        );
         if keyboard.is_null() {
             let _ = ready.send(Err(format!(
                 "cannot install keyboard hook ({})",

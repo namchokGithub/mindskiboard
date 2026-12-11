@@ -140,9 +140,14 @@ impl Router {
     }
     /// The foreground target changed: end any composition.
     pub fn target_changed(&self, now_ms: u64) {
-        self.lock_queue()
-            .items
-            .push_back((now_ms, Queued::EndComposition));
+        let mut queue = self.lock_queue();
+        // One pending marker is enough: repeated switches while the UI thread
+        // is busy must not grow the queue past its bound.
+        if !matches!(queue.items.back(), Some((_, Queued::EndComposition)))
+            && queue.items.len() < QUEUE_LIMIT
+        {
+            queue.items.push_back((now_ms, Queued::EndComposition));
+        }
     }
 
     /// Whether work is queued; the hook wakes the UI thread when it is, even
@@ -376,6 +381,15 @@ mod tests {
     fn target_changed_queues_end_composition() {
         let router = router();
         router.target_changed(0);
+        assert_eq!(router.drain(), (vec![Queued::EndComposition], None));
+    }
+
+    #[test]
+    fn repeated_target_changes_queue_one_marker() {
+        let router = router();
+        for time in 0..200 {
+            router.target_changed(time);
+        }
         assert_eq!(router.drain(), (vec![Queued::EndComposition], None));
     }
 
