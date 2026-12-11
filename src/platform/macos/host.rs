@@ -190,6 +190,7 @@ pub fn configure_tray_menu_window() {
         return;
     };
     let size = NSSize::new(248.0, 356.0);
+    tray_panel.title_drag.set(false);
     tray_panel.panel.setContentMinSize(size);
     tray_panel.panel.setContentMaxSize(size);
     tray_panel.panel.setFloatingPanel(true);
@@ -235,6 +236,7 @@ pub fn configure_tray_submenu_window(height: f64, row_y: f64) {
         return;
     };
     let size = NSSize::new(200.0, height);
+    flyout.title_drag.set(false);
     flyout.panel.setContentMinSize(size);
     flyout.panel.setContentMaxSize(size);
     flyout.panel.setFloatingPanel(true);
@@ -588,6 +590,9 @@ impl Platform for Host {
 
 struct PanelAdapter {
     is_main: bool,
+    /// The top 36px drags the window (main keyboard, Settings, Quick
+    /// Settings). Menus have no title bar: their first row must stay clickable.
+    title_drag: Cell<bool>,
     window: Window,
     renderer: SoftwareRenderer,
     panel: Retained<KeyboardPanel>,
@@ -624,6 +629,7 @@ impl PanelAdapter {
         }
         let adapter = Rc::new_cyclic(|weak: &Weak<Self>| Self {
             is_main,
+            title_drag: Cell::new(true),
             window: Window::new(weak.clone()),
             renderer: SoftwareRenderer::new_with_repaint_buffer_type(RepaintBufferType::NewBuffer),
             panel,
@@ -868,7 +874,9 @@ define_class!(
                 let point = self.convertPoint_fromView(event.locationInWindow(), None);
                 let width = self.bounds().size.width;
                 let right_reserved = if adapter.is_main { 104.0 } else { 44.0 };
-                if crate::platform::is_title_drag_point(point.x, point.y, width, right_reserved) {
+                if adapter.title_drag.get()
+                    && crate::platform::is_title_drag_point(point.x, point.y, width, right_reserved)
+                {
                     adapter.panel.performWindowDragWithEvent(event);
                 } else {
                     adapter.pointer(self, event, Some(true));
