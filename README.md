@@ -114,6 +114,11 @@ it is on, including when the keyboard is hidden.
 - Keys reach the target unchanged in MindsKiBoard's own windows, under macOS
   Secure Input (password fields) and in apps running at a higher privilege
   level on Windows. Elevation is never requested.
+- macOS Secure Input blocks typing only into the app that holds it (its
+  password field). While another app holds it (for example a password field
+  in a background browser tab), the on-screen keyboard still types, but the OS
+  hides physical keys from remapping; a notice says so until that field is
+  closed.
 - If MindsKiBoard stops responding, remapping turns itself off and passes
   keys to the OS; keys typed in the last ~250 ms may be lost. Keystrokes are
   never recorded or sent anywhere.

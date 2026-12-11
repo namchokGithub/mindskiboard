@@ -10,7 +10,7 @@ use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
 use objc2_app_kit::NSWorkspace;
 use objc2_foundation::NSString;
 
-use super::INJECTED_TAG;
+use super::{INJECTED_TAG, SecureInput};
 use crate::keyboard::{Input, InputError, KeyEvent, Modifiers};
 pub use host::{
     apply_settings, configure_quick_settings_window, configure_tray_menu_window, geometry,
@@ -18,11 +18,12 @@ pub use host::{
     is_mouse_button_down, quit, reset_geometry, resize_by, set_always_on_top, set_collapsed,
     set_opacity, set_remap_indicator, set_visible, set_window_size,
 };
-pub use tap::{RemapHook, foreground_target_ok, secure_input_active, start_remap_hook};
+pub use tap::{RemapHook, foreground_target_ok, start_remap_hook};
 
 #[link(name = "ApplicationServices", kind = "framework")]
 unsafe extern "C" {
     fn AXIsProcessTrusted() -> bool;
+    fn CGSessionCopyCurrentDictionary() -> *const c_void;
     fn AXIsProcessTrustedWithOptions(options: *const c_void) -> bool;
     static kAXTrustedCheckOptionPrompt: *const c_void;
     fn AXUIElementCreateSystemWide() -> *mut c_void;
@@ -35,6 +36,8 @@ unsafe extern "C" {
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
     fn CFRelease(value: *const c_void);
+    fn CFDictionaryGetValue(dictionary: *const c_void, key: *const c_void) -> *const c_void;
+    fn CFNumberGetValue(number: *const c_void, number_type: isize, value: *mut c_void) -> u8;
     fn CFDictionaryCreate(
         allocator: *const c_void,
         keys: *const *const c_void,
@@ -289,6 +292,56 @@ impl Input for NativeInput {
     }
 }
 
+/// `kCFNumberSInt32Type`.
+const CF_NUMBER_SINT32: isize = 3;
+
+/// Process that holds Secure Input, from the login session dictionary.
+/// Reads one number only; never logged.
+fn secure_input_owner() -> Option<i32> {
+    let key = NSString::from_str("kCGSSessionSecureInputPID");
+    // SAFETY: the session dictionary follows the Copy rule and is released
+    // below; NSString is toll-free bridged to CFString; the value is read
+    // into a local i32 only when it is a CFNumber the dictionary owns.
+    unsafe {
+        let session = CGSessionCopyCurrentDictionary();
+        if session.is_null() {
+            return None;
+        }
+        let value = CFDictionaryGetValue(session, (&*key as *const NSString).cast());
+        let mut pid = 0i32;
+        let ok = !value.is_null()
+            && CFNumberGetValue(value, CF_NUMBER_SINT32, (&mut pid as *mut i32).cast()) != 0;
+        CFRelease(session);
+        (ok && pid > 0).then_some(pid)
+    }
+}
+
+/// Secure Input as it affects `target`.
+pub(crate) fn secure_input_for(target: Option<i32>) -> SecureInput {
+    // SAFETY: Carbon query with no arguments; reads a global flag only.
+    let enabled = unsafe { IsSecureEventInputEnabled() } != 0;
+    let owner = if enabled { secure_input_owner() } else { None };
+    super::secure_input(enabled, owner, target)
+}
+
+fn frontmost_pid() -> Option<i32> {
+    NSWorkspace::sharedWorkspace()
+        .frontmostApplication()
+        .map(|app| app.processIdentifier())
+}
+
+/// Warning while another app holds Secure Input (the remap tap then sees no
+/// physical keys). `None` when it is off or the frontmost app owns it.
+pub fn secure_input_warning() -> Option<&'static str> {
+    (secure_input_for(frontmost_pid()) == SecureInput::Elsewhere)
+        .then_some(super::SECURE_INPUT_ELSEWHERE)
+}
+
+/// Whether the frontmost app owns Secure Input; remapped output is dropped.
+pub fn secure_input_active() -> bool {
+    secure_input_for(frontmost_pid()) == SecureInput::Target
+}
+
 /// `CGEventKeyboardSetUnicodeString` limit per event.
 const MAX_UNICODE_UNITS: usize = 20;
 
@@ -303,9 +356,11 @@ impl NativeInput {
         if pid <= 0 {
             return Err(InputError::NoTarget);
         }
-        if unsafe { IsSecureEventInputEnabled() } != 0 {
+        // Only the app that owns Secure Input (its password field) is
+        // protected; another app holding it does not block this target.
+        if secure_input_for(Some(pid)) == SecureInput::Target {
             return Err(InputError::not_sent(
-                "Secure Input is enabled; input is disabled.",
+                "Secure Input is on in this app (for example a password field); input is disabled.",
             ));
         }
         Ok(pid)

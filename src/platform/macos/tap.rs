@@ -14,7 +14,7 @@ use objc2::{DefinedClass, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{NSWorkspace, NSWorkspaceDidActivateApplicationNotification};
 use objc2_foundation::{MainThreadMarker, NSNotification};
 
-use super::{AXIsProcessTrusted, IsSecureEventInputEnabled, request_accessibility};
+use super::{AXIsProcessTrusted, request_accessibility};
 use crate::input::{HookEvent, Router, now_ms};
 use crate::keyboard::{Key, Modifiers};
 use crate::platform::{INJECTED_TAG, RemapError, Wake};
@@ -158,12 +158,6 @@ pub fn foreground_target_ok() -> bool {
     NSWorkspace::sharedWorkspace()
         .frontmostApplication()
         .is_some_and(|app| app.processIdentifier() as u32 != std::process::id())
-}
-
-/// Whether Secure Input (password fields) is on; remapped output is dropped.
-pub fn secure_input_active() -> bool {
-    // SAFETY: Carbon query with no arguments; reads a global flag only.
-    (unsafe { IsSecureEventInputEnabled() }) != 0
 }
 
 /// Running remap hook. Dropping it stops the tap thread and removes the tap.

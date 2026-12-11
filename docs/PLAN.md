@@ -88,6 +88,9 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
       password field ends the syllable; emergency chord; permission denied;
       elevated Notepad and macOS password field get unchanged keys; tray/menu
       bar indicator while hidden; remap off -> E0-E3 unchanged.
+- [ ] macOS: with a password field focused in a background Chrome tab, the
+      on-screen keyboard types into Notes (posted events still delivered?) and
+      the Secure Input notice shows while remapping is on.
 
 ### Window geometry
 
@@ -140,7 +143,9 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
 - Apps that ignore Unicode events (games/raw input, remote desktop, some legacy
   Win32) need Compatibility Mode and the matching OS input source.
 - Elevated/protected targets (Windows UIPI) and macOS Secure Input block input
-  by design; errors are shown, never bypassed.
+  by design; errors are shown, never bypassed. On macOS only the app that holds
+  Secure Input is blocked; while another app holds it, physical remapping sees
+  no keys and a notice says so.
 - Apps without an AX focused element (Chromium) are tracked by PID: a field
   change inside the app does not end a held-key repeat or a composition, but a
   click outside the keyboard or a hardware key press does end a composition.

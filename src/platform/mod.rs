@@ -27,6 +27,34 @@ impl std::fmt::Display for RemapError {
     }
 }
 
+/// macOS Secure Input as it affects one target app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub enum SecureInput {
+    Off,
+    /// The target owns it (its password field is focused), or the owner or
+    /// target is unknown: nothing may be typed.
+    Target,
+    /// Another app owns it: typing into the target works, but the OS hides
+    /// physical keys from the remap tap.
+    Elsewhere,
+}
+
+/// Classifies Secure Input for `target`, given whether it is on and which
+/// process owns it.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn secure_input(enabled: bool, owner: Option<i32>, target: Option<i32>) -> SecureInput {
+    match (enabled, owner, target) {
+        (false, _, _) => SecureInput::Off,
+        (true, Some(owner), Some(target)) if owner != target => SecureInput::Elsewhere,
+        _ => SecureInput::Target,
+    }
+}
+
+/// Shown while remapping is on and another app holds Secure Input.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub const SECURE_INPUT_ELSEWHERE: &str = "Another app has Secure Input on (for example a password field in a browser tab). Physical keyboard remapping cannot see your keys until that field is closed.";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayAction {
     ToggleMenu,
@@ -45,7 +73,8 @@ mod windows;
 pub use macos::{
     NativeInput, RemapHook, apply_settings, foreground_target_ok, geometry, initialize,
     install_tray, is_click_outside_keyboard, is_click_outside_popovers, is_mouse_button_down,
-    is_physical_key_down, quit, secure_input_active, set_remap_indicator, start_remap_hook,
+    is_physical_key_down, quit, secure_input_active, secure_input_warning, set_remap_indicator,
+    start_remap_hook,
 };
 #[cfg(target_os = "windows")]
 pub use windows::{
@@ -53,8 +82,8 @@ pub use windows::{
     configure_settings_window, configure_tray_menu_window, configure_window, foreground_target_ok,
     geometry, initialize, install_tray, is_click_outside_keyboard, is_click_outside_popovers,
     is_mouse_button_down, is_physical_key_down, quit, reset_geometry, resize_by,
-    secure_input_active, set_always_on_top, set_collapsed, set_opacity, set_remap_indicator,
-    set_visible, set_window_size, start_remap_hook,
+    secure_input_active, secure_input_warning, set_always_on_top, set_collapsed, set_opacity,
+    set_remap_indicator, set_visible, set_window_size, start_remap_hook,
 };
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -186,5 +215,18 @@ mod tests {
         // Below the title bar (y >= 36) is NOT dragged
         assert!(!is_title_drag_point(200.0, 36.0, width, 104.0));
         assert!(!is_title_drag_point(200.0, 120.0, width, 104.0));
+    }
+
+    #[test]
+    fn secure_input_blocks_only_its_owner() {
+        assert_eq!(secure_input(false, Some(7), Some(7)), SecureInput::Off);
+        assert_eq!(secure_input(true, Some(7), Some(7)), SecureInput::Target);
+        assert_eq!(secure_input(true, Some(7), Some(9)), SecureInput::Elsewhere);
+    }
+
+    #[test]
+    fn unknown_secure_input_owner_blocks() {
+        assert_eq!(secure_input(true, None, Some(9)), SecureInput::Target);
+        assert_eq!(secure_input(true, Some(7), None), SecureInput::Target);
     }
 }

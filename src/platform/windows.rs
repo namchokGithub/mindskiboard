@@ -7,7 +7,9 @@ use crate::config::{
 use crate::keyboard::{Input, InputError, KeyEvent, Modifiers};
 use crate::platform::TrayAction;
 use crate::{MainWindow, QuickSettingsWindow, SettingsWindow, TrayMenuWindow};
-pub use hook::{RemapHook, foreground_target_ok, secure_input_active, start_remap_hook};
+pub use hook::{
+    RemapHook, foreground_target_ok, secure_input_active, secure_input_warning, start_remap_hook,
+};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::ComponentHandle;
 use slint::winit_030::{WinitWindowAccessor, winit};

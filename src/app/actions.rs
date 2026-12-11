@@ -45,7 +45,17 @@ pub(super) fn report(
     ui.set_fn_active(state.fn_active);
     ui.set_caps_active(state.caps_lock);
     match result {
-        Ok(()) => ui.set_notice("".into()),
+        // Remapping on while another app holds Secure Input: physical keys
+        // cannot be seen, so keep saying so instead of clearing the notice.
+        Ok(()) => ui.set_notice(
+            state
+                .router
+                .enabled()
+                .then(platform::secure_input_warning)
+                .flatten()
+                .unwrap_or("")
+                .into(),
+        ),
         Err(error) => {
             log_error(context, state, &error);
             ui.set_notice(error.to_string().into());

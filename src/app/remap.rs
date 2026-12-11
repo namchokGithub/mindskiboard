@@ -112,6 +112,9 @@ pub(super) fn set_remap(
             Ok(hook) => {
                 state.remap_hook = Some(hook);
                 state.router.set_enabled(true);
+                if let Some(warning) = platform::secure_input_warning() {
+                    ui.set_notice(warning.into());
+                }
             }
             Err(error) => {
                 ui.set_notice(error.to_string().into());
@@ -208,6 +211,13 @@ fn drain(ui: &MainWindow, aux: &RefCell<AuxWindows>, state: &mut State) {
             set_remap(ui, aux, state, false, true);
             return;
         }
+    }
+    // Runs on every app switch: warn when the new app is not the Secure
+    // Input owner but the tap is blind to physical keys.
+    if state.router.enabled()
+        && let Some(warning) = platform::secure_input_warning()
+    {
+        ui.set_notice(warning.into());
     }
     if dropped {
         // Once per drain, not per key. Remapping stays on.

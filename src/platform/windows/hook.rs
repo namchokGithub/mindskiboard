@@ -183,6 +183,11 @@ pub fn secure_input_active() -> bool {
     false
 }
 
+/// No Secure Input on Windows.
+pub fn secure_input_warning() -> Option<&'static str> {
+    None
+}
+
 /// Running remap hook. Dropping it stops the hook thread and removes both hooks.
 pub struct RemapHook {
     thread_id: u32,
