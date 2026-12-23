@@ -119,6 +119,22 @@ pub(super) fn select_layout(
     }
 }
 
+/// Shows and types kana (`true`) or romaji letters on the Japanese keys.
+pub(super) fn select_japanese_kana(
+    ui: &MainWindow,
+    settings_ui: &RefCell<AuxWindows>,
+    state: &mut State,
+    kana: bool,
+) {
+    if state.settings.japanese_kana == kana {
+        return;
+    }
+    state.set_japanese_kana(kana);
+    rebuild_board(ui, state);
+    persist_settings(ui, state);
+    sync_if_open(settings_ui, state);
+}
+
 pub(super) fn select_form_factor(
     ui: &MainWindow,
     settings_ui: &RefCell<AuxWindows>,

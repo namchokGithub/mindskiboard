@@ -66,6 +66,11 @@ transitive notices before shipping.
       fonts (Leelawadee UI, Malgun Gothic, Yu Gothic UI, Microsoft YaHei UI).
 - [ ] **macOS runtime** of 2026-12-11 changes (Accessibility prompt, Meta icon,
       Korean Caps Lock, composition watcher) and Compatibility Mode.
+- [ ] macOS and Windows runtime of the redesigned Settings window: every
+      control, scrolling, Open Folder, reset confirmation; on Windows also Tab,
+      Space and arrow keys.
+- [ ] Text uses bitmap fonts embedded for 100% scale, so Latin text is drawn
+      too small on Retina and scaled Windows displays. Embed larger sizes.
 - [ ] macOS runtime of Menu Bar, Hide-to-Tray, Quick Settings and Liquid Glass/
       Mechanical themes (readability, contrast, screen-reader names).
 - [ ] Both OSes: tray/menu bar left and right click open the menu and a

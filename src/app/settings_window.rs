@@ -1,16 +1,91 @@
 //! Separate Settings window: creation, callbacks and sync.
 
 use super::actions::{
-    cancel_ui, persist_settings, report, select_form_factor, select_layout, select_theme,
-    sync_if_open, toggle_always_on_top, toggle_key_code_output, toggle_mute,
+    cancel_ui, persist_settings, report, select_form_factor, select_japanese_kana, select_layout,
+    select_theme, sync_if_open, toggle_always_on_top, toggle_key_code_output, toggle_mute,
 };
-use super::board::{apply_theme, color, fit_strip, layout_fonts, rebuild_board};
+use super::board::{
+    apply_theme, color, fit_strip, layout_fonts, luminance, rebuild_board, text_on,
+};
 use super::state::{AuxWindows, State};
-use crate::config::{self, Settings};
-use crate::{MainWindow, SettingsWindow, platform};
+use crate::config::{self, Settings, Theme};
+use crate::{
+    BoardPreview, KeyPreview, MainWindow, SettingsPalette, SettingsWindow, ThemePreview, layout,
+    platform,
+};
 use slint::ComponentHandle;
 use std::cell::RefCell;
 use std::rc::Rc;
+
+/// Longest settings path that fits beside its button.
+const PATH_CHARS: usize = 58;
+
+/// Cuts the middle out of a long path, so that its start and file name stay.
+fn shorten_path(path: &str) -> String {
+    let chars: Vec<char> = path.chars().collect();
+    if chars.len() <= PATH_CHARS {
+        return path.into();
+    }
+    let head: String = chars[..PATH_CHARS / 3].iter().collect();
+    let tail: String = chars[chars.len() - (PATH_CHARS - PATH_CHARS / 3 - 1)..]
+        .iter()
+        .collect();
+    format!("{head}…{tail}")
+}
+
+fn apply_palette(win: &SettingsWindow, theme: &Theme) {
+    let surface = color(&theme.background);
+    let text = color(&theme.text);
+    let accent = color(theme.accent.as_ref().unwrap_or(&theme.pressed));
+    let palette = win.global::<SettingsPalette>();
+    palette.set_surface(surface);
+    palette.set_key(color(&theme.key));
+    palette.set_text(text);
+    palette.set_accent(accent);
+    palette.set_on_accent(text_on(accent, text, surface));
+    palette.set_light(luminance(surface) > 0.5);
+}
+
+/// Pictures of every theme and keyboard size, drawn from their own files.
+fn set_previews(win: &SettingsWindow, state: &State) {
+    let themes: Vec<ThemePreview> = config::THEME_IDS
+        .iter()
+        .map(|id| {
+            let (theme, _) = config::load_theme(&state.root, id);
+            ThemePreview {
+                background: color(&theme.background),
+                key: color(&theme.key),
+                accent: color(&theme.pressed),
+                text: color(&theme.text),
+                radius: theme.radius,
+            }
+        })
+        .collect();
+    win.set_theme_previews(Rc::new(slint::VecModel::from(themes)).into());
+    let boards: Vec<BoardPreview> = config::FORM_FACTOR_IDS
+        .iter()
+        .map(|id| {
+            let (form_factor, _) = config::load_form_factor(&state.root, id);
+            let board =
+                layout::resolve_board(&form_factor, &state.keymap, false, |_, label| label.into());
+            let keys: Vec<KeyPreview> = board
+                .keys
+                .iter()
+                .map(|key| KeyPreview {
+                    x: key.x / board.cols,
+                    y: key.y / board.rows,
+                    w: key.w / board.cols,
+                    h: key.h / board.rows,
+                })
+                .collect();
+            BoardPreview {
+                aspect: board.cols / board.rows,
+                keys: Rc::new(slint::VecModel::from(keys)).into(),
+            }
+        })
+        .collect();
+    win.set_board_previews(Rc::new(slint::VecModel::from(boards)).into());
+}
 
 pub(super) fn sync_settings_window(settings_win: &SettingsWindow, state: &State) {
     settings_win.set_current_layout(state.keymap.id.clone().into());
@@ -22,17 +97,17 @@ pub(super) fn sync_settings_window(settings_win: &SettingsWindow, state: &State)
     settings_win.set_key_code_output(state.settings.key_code_output);
     settings_win.set_physical_remap(state.settings.physical_remap);
     settings_win.set_remap_available(!state.uses_os_source());
-    settings_win.set_settings_path(state.settings_path_display.clone().into());
+    settings_win.set_pack_status(state.pack_status().into());
+    settings_win.set_kana_choice(state.has_kana_choice());
+    settings_win.set_kana_keys(state.settings.japanese_kana);
+    settings_win.set_settings_path(shorten_path(&state.settings_path_display).into());
     settings_win.set_os_name(platform::OS_NAME.into());
     settings_win.set_app_version(env!("CARGO_PKG_VERSION").into());
     settings_win.set_opacity_value(state.settings.opacity as f32);
     settings_win.set_volume_value(state.settings.volume as f32);
     settings_win.set_muted(state.settings.muted);
     settings_win.set_pinned(state.settings.always_on_top);
-    settings_win.set_surface(color(&state.theme.background));
-    settings_win.set_key_color(color(&state.theme.key));
-    settings_win.set_pressed_color(color(&state.theme.pressed));
-    settings_win.set_text_color(color(&state.theme.text));
+    apply_palette(settings_win, &state.theme);
 }
 
 pub(super) fn create_settings_window(
@@ -43,8 +118,32 @@ pub(super) fn create_settings_window(
 ) -> Result<SettingsWindow, slint::PlatformError> {
     let win = SettingsWindow::new()?;
     win.set_layout_fonts(layout_fonts());
+    set_previews(&win, &state.borrow());
     sync_settings_window(&win, &state.borrow());
 
+    win.on_open_settings_folder({
+        let main_weak = main_weak.clone();
+        move || {
+            let result = config::settings_path().and_then(|path| platform::reveal_file(&path));
+            if let Err(error) = result
+                && let Some(ui) = main_weak.upgrade()
+            {
+                ui.set_notice(error.into());
+            }
+        }
+    });
+    win.on_kana_keys_selected({
+        let main_weak = main_weak.clone();
+        let settings_ui = settings_ui.clone();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move |kana| {
+            timer.stop();
+            if let Some(ui) = main_weak.upgrade() {
+                select_japanese_kana(&ui, &settings_ui, &mut state.borrow_mut(), kana);
+            }
+        }
+    });
     win.on_layout_selected({
         let main_weak = main_weak.clone();
         let settings_ui = settings_ui.clone();

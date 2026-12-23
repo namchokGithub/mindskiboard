@@ -231,6 +231,10 @@ pub struct Theme {
     pub key: String,
     pub pressed: String,
     pub text: String,
+    /// Color of switches and selections in Settings, for themes whose
+    /// `pressed` color is too close to the background.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent: Option<String>,
     pub radius: f32,
 }
 impl Validate for Theme {
@@ -239,7 +243,8 @@ impl Validate for Theme {
         if !identifier(&self.id)
             || !bounded(self.radius as f64, 0.0, 20.0)
             || [&self.background, &self.key, &self.pressed, &self.text]
-                .iter()
+                .into_iter()
+                .chain(&self.accent)
                 .any(|s| {
                     s.len() != 7
                         || !s.starts_with('#')

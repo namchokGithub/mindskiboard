@@ -16,8 +16,9 @@ use crate::engine::Composition;
 use crate::keyboard::Key;
 use crate::platform;
 use actions::{
-    accepts_selection, cancel_ui, persist_settings, report, select_form_factor, select_layout,
-    select_theme, sync_if_open, toggle_always_on_top, toggle_mute,
+    accepts_selection, cancel_ui, persist_settings, report, select_form_factor,
+    select_japanese_kana, select_layout, select_theme, sync_if_open, toggle_always_on_top,
+    toggle_mute,
 };
 use board::{apply_theme, layout_fonts, rebuild_board};
 use quick_settings::{hide_quick_window, toggle_quick_settings};
@@ -302,18 +303,13 @@ fn wire_toolbar(
     });
     ui.on_kana_keys_selected({
         let weak = ui.as_weak();
+        let settings_ui = settings_ui.clone();
         let state = state.clone();
         let timer = repeat.clone();
         move |kana| {
             timer.stop();
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
-            let mut state = state.borrow_mut();
-            if state.settings.japanese_kana != kana {
-                state.set_japanese_kana(kana);
-                rebuild_board(&ui, &mut state);
-                persist_settings(&ui, &mut state);
+            if let Some(ui) = weak.upgrade() {
+                select_japanese_kana(&ui, &settings_ui, &mut state.borrow_mut(), kana);
             }
         }
     });
@@ -475,6 +471,7 @@ fn window_actions(
             if let Some(win) = settings_ui.borrow().settings.as_ref() {
                 sync_settings_window(win, &state.borrow());
                 win.set_active_section(section);
+                win.set_confirming_reset(false);
                 if let Err(error) = win.show() {
                     ui.set_notice(format!("Cannot show Settings: {error}").into());
                 } else {

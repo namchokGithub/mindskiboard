@@ -4,6 +4,7 @@
   "background": "#f3f3f3",
   "key": "#ffffff",
   "pressed": "#cce4f7",
+  "accent": "#0067c0",
   "text": "#202020",
   "radius": 6
 }

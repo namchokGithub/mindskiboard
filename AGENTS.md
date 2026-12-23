@@ -59,7 +59,7 @@ src/input/             # Physical Keyboard Remapping router shared by the native
 src/log.rs             # Privacy-safe error log
 src/packs.rs           # Optional language packs, checked by SHA-256
 src/platform/          # Target-specific Windows (Win32/Winit) and macOS (AppKit/CG) backends
-ui/                    # Shared Slint UI: main, keyboard, settings, quick_settings, tray_menu, icons (+ icons/*.svg)
+ui/                    # Shared Slint UI: main, keyboard, settings (+ settings_controls), quick_settings, tray_menu, icons (+ icons/*.svg)
 assets/                # Embedded form_factors/, layouts/, and themes/ JSON assets
 docs/REQUIREMENTS.md   # Target features and acceptance criteria
 docs/PLAN.md           # Architecture, open work, known limitations, and risks

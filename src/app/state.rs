@@ -212,6 +212,23 @@ impl State {
     pub(super) fn uses_panel(&self) -> bool {
         self.engine.uses_panel()
     }
+    /// Whether the Japanese keys can show and type kana.
+    pub(super) fn has_kana_choice(&self) -> bool {
+        self.uses_panel() && self.keymap.id == "japanese"
+    }
+    /// State of the language pack as Settings names it; "" when the language
+    /// or Compatibility Mode needs none.
+    pub(super) fn pack_status(&self) -> &'static str {
+        if !engine::needs_pack(&self.keymap.id, self.settings.key_code_output) {
+            ""
+        } else if self.engine_pending {
+            "loading"
+        } else if self.uses_os_source() {
+            "unavailable"
+        } else {
+            "ready"
+        }
+    }
     /// Window height to add for the candidate strip, or to give back without
     /// it, so that the keys keep their size. `None` when nothing changes.
     pub(super) fn take_strip_change(&mut self) -> Option<f64> {

@@ -5,6 +5,27 @@ Completed work by date. Open work and the roadmap live in
 means not yet verified on that OS. Windows has not been compiled or run since
 the 2026-12-07 P1 closure unless stated.
 
+## 2026-12-24
+
+### Changed
+- Settings window redesign, all 8 sections: cards with one row per setting,
+  switches instead of long toggle buttons, pictures of each keyboard size and
+  theme, shortcuts drawn as keys, and library credits in About. The window
+  opens at 720 x 480 and scrolls when it is smaller.
+- Selected controls now have readable text (at least 4.5:1) in every theme.
+  Themes accept an optional `accent` color; `fluent` uses it.
+- "Reset all settings" asks for confirmation first.
+
+### Added
+- Settings: Open Folder, the ENG / JP choice for Japanese keys, and the state
+  of the language pack.
+- Settings controls take keyboard focus on Windows. On macOS the window never
+  takes the keyboard from the app you type in, so it stays mouse-only.
+- macOS panels receive the scroll wheel.
+
+Checked with offscreen renders of every section and theme, unit tests and
+clippy. Runtime on macOS and Windows: pending.
+
 ## 2026-12-23
 
 ### Added

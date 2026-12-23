@@ -659,7 +659,7 @@ impl PanelAdapter {
         let frame = if is_main {
             NSRect::new(NSPoint::new(160.0, 160.0), NSSize::new(820.0, 310.0))
         } else {
-            NSRect::new(NSPoint::new(220.0, 220.0), NSSize::new(680.0, 440.0))
+            NSRect::new(NSPoint::new(220.0, 220.0), NSSize::new(720.0, 480.0))
         };
         // SAFETY: Main-thread allocation, valid AppKit frame/style; panel ownership
         // is retained by the adapter and released normally, never by close().
@@ -850,6 +850,20 @@ impl PanelAdapter {
         };
         self.window.dispatch_event(event);
     }
+    fn scroll(&self, view: &KeyboardView, event: &NSEvent) {
+        let point = view.convertPoint_fromView(event.locationInWindow(), None);
+        // A wheel without precise deltas counts lines; Slint uses 60 px a line.
+        let unit = if event.hasPreciseScrollingDeltas() {
+            1.0
+        } else {
+            60.0
+        };
+        self.window.dispatch_event(WindowEvent::PointerScrolled {
+            position: LogicalPosition::new(point.x as f32, point.y as f32),
+            delta_x: (event.scrollingDeltaX() * unit) as f32,
+            delta_y: (event.scrollingDeltaY() * unit) as f32,
+        });
+    }
     fn bring_to_front(&self) {
         if self.panel.level() == NSNormalWindowLevel {
             // Temporarily bump to floating level so WindowServer promotes an
@@ -947,6 +961,10 @@ define_class!(
         #[unsafe(method(mouseMoved:))]
         fn mouse_moved(&self, event: &NSEvent) {
             if let Some(adapter) = self.ivars().upgrade() { adapter.pointer(self, event, None); }
+        }
+        #[unsafe(method(scrollWheel:))]
+        fn scroll_wheel(&self, event: &NSEvent) {
+            if let Some(adapter) = self.ivars().upgrade() { adapter.scroll(self, event); }
         }
         #[unsafe(method(mouseExited:))]
         fn mouse_exited(&self, _event: &NSEvent) {

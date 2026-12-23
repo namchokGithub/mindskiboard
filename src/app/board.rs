@@ -66,7 +66,7 @@ pub(super) fn rebuild_board(ui: &MainWindow, state: &mut State) {
     ui.set_current_form_factor_name(state.form_factor.name.clone().into());
     ui.set_fn_active(state.fn_active);
     ui.set_candidate_strip(state.uses_panel());
-    ui.set_kana_choice(state.uses_panel() && state.keymap.id == "japanese");
+    ui.set_kana_choice(state.has_kana_choice());
     ui.set_kana_keys(state.settings.japanese_kana);
     ui.set_caps_shifts_all(state.caps_as_shift());
     fit_strip(state);
@@ -114,6 +114,41 @@ pub(super) fn layout_fonts() -> slint::ModelRc<slint::SharedString> {
 pub(super) fn color(hex: &str) -> slint::Color {
     let value = u32::from_str_radix(&hex[1..], 16).expect("validated theme color");
     slint::Color::from_rgb_u8((value >> 16) as u8, (value >> 8) as u8, value as u8)
+}
+
+/// Relative luminance, as WCAG defines it: 0 for black, 1 for white.
+pub(super) fn luminance(color: slint::Color) -> f32 {
+    let linear = |channel: u8| {
+        let value = f32::from(channel) / 255.0;
+        if value <= 0.04045 {
+            value / 12.92
+        } else {
+            ((value + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * linear(color.red()) + 0.7152 * linear(color.green()) + 0.0722 * linear(color.blue())
+}
+
+fn contrast(a: slint::Color, b: slint::Color) -> f32 {
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+/// Text color for an accent-colored control: the theme's own text if it is
+/// readable there (4.5:1), else white or the theme's background.
+pub(super) fn text_on(
+    accent: slint::Color,
+    text: slint::Color,
+    background: slint::Color,
+) -> slint::Color {
+    let white = slint::Color::from_rgb_u8(255, 255, 255);
+    if contrast(text, accent) >= 4.5 {
+        text
+    } else if contrast(white, accent) >= contrast(background, accent) {
+        white
+    } else {
+        background
+    }
 }
 
 pub(super) fn apply_theme(ui: &MainWindow, theme: &config::Theme) {

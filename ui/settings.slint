@@ -1,106 +1,120 @@
-import { Slider } from "std-widgets.slint";
 import { ChromeButton } from "keyboard.slint";
-import { VectorIcon } from "icons.slint";
+import {
+    Badge, Card, ChoiceCard, Divider, Heading, KeyCombo, NavItem, Paragraph, PushButton, Row,
+    ScrollPane, Segment, SegmentGroup, SettingsPalette, Switch, ValueSlider
+} from "settings_controls.slint";
 
-component NavItem inherits Rectangle {
-    in property <string> icon;
-    in property <string> label;
-    in property <bool> selected: false;
-    in property <color> text-color: #f1f3f5;
-    in property <color> accent-color: #5277b0;
-    in property <color> hover-color: #394351;
-    callback clicked;
+export { SettingsPalette }
 
-    height: 32px;
-    border-radius: 6px;
-    background: root.selected ? root.accent-color
-        : touch.has-hover ? root.hover-color : transparent;
-    accessible-role: button;
-    accessible-label: root.label;
-    accessible-action-default => { root.clicked(); }
+// A built-in theme's own colors, for its preview.
+export struct ThemePreview {
+    background: color,
+    key: color,
+    accent: color,
+    text: color,
+    radius: length,
+}
 
-    HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
-        spacing: 8px;
-        Rectangle {
-            width: 15px;
-            height: 32px;
-            VectorIcon {
-                x: 0px;
-                y: (parent.height - self.height) / 2;
-                name: root.icon;
-                icon-color: root.text-color;
-                icon-size: 16px;
-            }
+// A key's place in a keyboard picture, as fractions of the board.
+export struct KeyPreview {
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+}
+
+export struct BoardPreview {
+    aspect: float, // width / height
+    keys: [KeyPreview],
+}
+
+component BoardPicture inherits Rectangle {
+    in property <BoardPreview> board;
+    property <length> board-width: min(root.width, root.height * root.board.aspect);
+    property <length> board-height: root.board-width / max(root.board.aspect, 0.1);
+    Rectangle {
+        width: root.board-width;
+        height: root.board-height;
+        for key in root.board.keys : Rectangle {
+            x: key.x * parent.width;
+            y: key.y * parent.height;
+            width: max(key.w * parent.width - 1px, 1px);
+            height: max(key.h * parent.height - 1px, 1px);
+            border-radius: 1px;
+            background: SettingsPalette.outline;
         }
-        Text {
-            text: root.label;
-            color: root.text-color;
-            font-size: 13px;
-            font-weight: root.selected ? 600 : 400;
-            vertical-alignment: center;
-        }
-    }
-
-    touch := TouchArea {
-        clicked => { root.clicked(); }
     }
 }
 
-component OptionButton inherits Rectangle {
-    in property <string> label;
-    // Named family for non-Latin labels; "" uses the default font.
-    in property <string> font-family: "";
-    in property <bool> selected: false;
-    in property <bool> enabled: true;
-    in property <color> key-color: #394351;
-    in property <color> accent-color: #5277b0;
-    in property <color> text-color: #f1f3f5;
-    callback clicked;
-
-    height: 30px;
+component ThemePicture inherits Rectangle {
+    in property <ThemePreview> theme;
     border-radius: 6px;
-    opacity: root.enabled ? 1.0 : 0.45;
-    background: root.selected ? root.accent-color
-        : touch.pressed ? root.accent-color
-        : touch.has-hover && root.enabled ? root.key-color.darker(0.08) : root.key-color;
-    accessible-role: button;
-    accessible-label: root.label;
-    accessible-action-default => {
-        if (root.enabled) {
-            root.clicked();
-        }
-    }
-
+    border-width: 1px;
+    border-color: SettingsPalette.line;
+    background: root.theme.background;
     HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        Text {
-            text: root.label;
-            color: root.text-color;
-            font-family: root.font-family;
-            font-size: 12px;
-            font-weight: root.selected ? 600 : 400;
-            horizontal-alignment: center;
-            vertical-alignment: center;
+        padding: 9px;
+        spacing: 5px;
+        for label[index] in ["A", "S", "D"] : Rectangle {
+            border-radius: root.theme.radius / 1.5;
+            background: index == 1 ? root.theme.accent : root.theme.key;
+            Text {
+                text: label;
+                color: root.theme.text;
+                font-size: 12px;
+            }
         }
     }
+}
 
-    touch := TouchArea {
-        enabled: root.enabled;
-        clicked => { root.clicked(); }
+component Credit inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> purpose;
+    spacing: 12px;
+    Text {
+        width: 170px;
+        text: root.name;
+        color: SettingsPalette.text;
+        font-size: 12px;
+    }
+    Paragraph {
+        horizontal-stretch: 1;
+        text: root.purpose;
+    }
+}
+
+component Shortcut inherits HorizontalLayout {
+    in property <[string]> keys;
+    in property <string> result;
+    padding-left: 14px;
+    padding-right: 14px;
+    padding-top: 7px;
+    padding-bottom: 7px;
+    KeyCombo {
+        horizontal-stretch: 1;
+        keys: root.keys;
+    }
+    Text {
+        text: root.result;
+        color: SettingsPalette.text;
+        font-size: 12px;
+        vertical-alignment: center;
     }
 }
 
 export component SettingsWindow inherits Window {
     // Per-language font families in LAYOUT_IDS order (english, thai, korean, japanese, chinese).
     in property <[string]> layout-fonts: ["", "", "", "", ""];
+    // In THEME_IDS and FORM_FACTOR_IDS order.
+    in property <[ThemePreview]> theme-previews;
+    in property <[BoardPreview]> board-previews;
     in-out property <int> active-section: 0;
     in property <string> current-layout: "english";
     in property <string> current-form-factor: "compact";
     in property <string> current-theme: "neutral";
     in property <string> input-source-hint: "ABC / U.S.";
+    // "" when the language needs no pack, else "ready", "loading" or "unavailable".
+    in property <string> pack-status: "";
     in property <string> settings-path: "";
     in property <string> os-name: "macOS";
     in property <string> app-version: "0.1.0";
@@ -111,15 +125,17 @@ export component SettingsWindow inherits Window {
     in property <bool> physical-remap: false;
     // False when the layout uses the OS input source (Compatibility Mode, or no language pack).
     in property <bool> remap-available: true;
+    // The Japanese keys can show and type kana.
+    in property <bool> kana-choice: false;
+    in property <bool> kana-keys: false;
     in property <bool> pinned: true;
-    in property <color> surface: #20242b;
-    in property <color> key-color: #394351;
-    in property <color> pressed-color: #5277b0;
-    in property <color> text-color: #f1f3f5;
+    // The reset row asks for confirmation.
+    in-out property <bool> confirming-reset: false;
 
     callback layout-selected(int);
     callback form-factor-selected(int);
     callback theme-selected(int);
+    callback kana-keys-selected(bool);
     callback opacity-changed(float);
     callback opacity-committed(float);
     callback volume-changed(float);
@@ -131,34 +147,42 @@ export component SettingsWindow inherits Window {
     callback resize-requested(float);
     callback reset-geometry-requested;
     callback reset-defaults-requested;
+    callback open-settings-folder;
     callback close-requested;
 
+    property <[{ icon: string, label: string }]> sections: [
+        { icon: "gear", label: "General" },
+        { icon: "keyboard", label: "Keyboard" },
+        { icon: "globe", label: "Languages" },
+        { icon: "palette", label: "Appearance" },
+        { icon: "sound-on", label: "Sound" },
+        { icon: "shortcuts", label: "Shortcuts" },
+        { icon: "window", label: "Window" },
+        { icon: "info", label: "About" },
+    ];
+
+    changed active-section => {
+        root.confirming-reset = false;
+        pane.offset = 0px;
+    }
+
     title: "MindsKiBoard Settings";
-    preferred-width: 680px;
-    preferred-height: 440px;
-    min-width: 560px;
+    // Matches the first panel size in src/platform/macos/host.rs.
+    preferred-width: 720px;
+    preferred-height: 480px;
+    min-width: 640px;
     min-height: 380px;
     no-frame: true;
-    background: root.surface;
-
-    property <color> sidebar-color: root.current-theme == "fluent"
-        ? root.surface.darker(0.06)
-        : root.surface.darker(0.28);
-    property <color> card-color: root.current-theme == "fluent"
-        ? root.surface.darker(0.04)
-        : root.surface.darker(0.18);
-    property <color> hover-color: root.current-theme == "fluent"
-        ? root.surface.darker(0.08)
-        : root.key-color;
+    background: SettingsPalette.surface;
 
     VerticalLayout {
         // Custom frameless title bar matching MainWindow
         Rectangle {
             height: 36px;
-            background: root.sidebar-color;
+            background: SettingsPalette.sidebar;
 
             HorizontalLayout {
-                padding-left: 12px;
+                padding-left: 14px;
                 padding-right: 8px;
                 padding-top: 4px;
                 padding-bottom: 4px;
@@ -169,7 +193,8 @@ export component SettingsWindow inherits Window {
                     height: 28px;
 
                     HorizontalLayout {
-                        spacing: 7px;
+                        spacing: 8px;
+                        alignment: start;
                         Rectangle {
                             width: 16px;
                             height: 28px;
@@ -184,21 +209,10 @@ export component SettingsWindow inherits Window {
                         }
                         Text {
                             text: "MindsKiBoard Settings";
-                            color: root.text-color;
+                            color: SettingsPalette.text;
                             font-size: 13px;
                             font-weight: 600;
                             vertical-alignment: center;
-                        }
-                        Rectangle {
-                            horizontal-stretch: 1;
-                            Text {
-                                text: "⋮⋮";
-                                color: root.text-color;
-                                opacity: 0.45;
-                                font-size: 13px;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                            }
                         }
                     }
                 }
@@ -206,9 +220,9 @@ export component SettingsWindow inherits Window {
                 ChromeButton {
                     icon: "close";
                     accessible-name: "Close Settings";
-                    text-color: root.text-color;
-                    hover-color: root.hover-color;
-                    active-color: root.pressed-color;
+                    text-color: SettingsPalette.text;
+                    hover-color: SettingsPalette.hover;
+                    active-color: SettingsPalette.hover;
                     clicked => { root.close-requested(); }
                 }
             }
@@ -216,366 +230,364 @@ export component SettingsWindow inherits Window {
 
         HorizontalLayout {
             vertical-stretch: 1;
-            // Left navigation sidebar
             Rectangle {
-                width: 164px;
-                background: root.sidebar-color;
+                width: 168px;
+                background: SettingsPalette.sidebar;
 
                 VerticalLayout {
                     padding: 10px;
-                    spacing: 4px;
+                    spacing: 3px;
                     alignment: start;
 
-                    for item[idx] in [
-                        { icon: "gear", label: "General" },
-                        { icon: "keyboard", label: "Keyboard" },
-                        { icon: "globe", label: "Languages" },
-                        { icon: "palette", label: "Appearance" },
-                        { icon: "sound-on", label: "Sound" },
-                        { icon: "shortcuts", label: "Shortcuts" },
-                        { icon: "window", label: "Window" },
-                        { icon: "info", label: "About" },
-                    ] : NavItem {
-                        icon: item.icon;
-                        label: item.label;
-                        selected: root.active-section == idx;
-                        text-color: root.text-color;
-                        accent-color: root.pressed-color;
-                        hover-color: root.key-color;
-                        clicked => { root.active-section = idx; }
+                    for section[index] in root.sections : NavItem {
+                        icon: section.icon;
+                        label: section.label;
+                        selected: root.active-section == index;
+                        activated => { root.active-section = index; }
                     }
                 }
             }
 
-        // Right content pane
-        Rectangle {
-            horizontal-stretch: 1;
-            background: root.surface;
+            pane := ScrollPane {
+                horizontal-stretch: 1;
 
-            VerticalLayout {
-                padding: 18px;
-                spacing: 12px;
-                alignment: start;
-
-                // 0: General
-                if root.active-section == 0 : VerticalLayout {
+                VerticalLayout {
+                    padding-left: 22px;
+                    padding-right: 22px;
+                    padding-top: 16px;
+                    padding-bottom: 20px;
                     spacing: 12px;
-                    Text { text: "General"; color: root.text-color; font-size: 18px; font-weight: 600; }
+
                     Text {
-                        text: "Changes are saved automatically to your local settings file.";
-                        color: root.text-color; opacity: 0.78; font-size: 12px; wrap: word-wrap;
+                        text: root.sections[root.active-section].label;
+                        color: SettingsPalette.text;
+                        font-size: 20px;
+                        font-weight: 600;
                     }
-                    Rectangle {
-                        border-radius: 8px;
-                        background: root.card-color;
-                        VerticalLayout {
-                            padding: 10px;
-                            spacing: 4px;
-                            Text { text: "Settings File"; color: root.text-color; font-size: 12px; font-weight: 600; }
-                            Text {
-                                text: root.settings-path;
-                                color: root.text-color; opacity: 0.75; font-size: 11px; wrap: word-wrap;
+
+                    // 0: General
+                    if root.active-section == 0 : VerticalLayout {
+                        spacing: 12px;
+                        Card {
+                            Row {
+                                title: "Settings file";
+                                description: root.settings-path;
+                                PushButton {
+                                    label: "Open Folder";
+                                    activated => { root.open-settings-folder(); }
+                                }
+                            }
+                        }
+                        Paragraph { text: "Changes are saved automatically."; }
+                        Card {
+                            Row {
+                                title: root.confirming-reset ? "Reset every setting?" : "Reset all settings";
+                                description: root.confirming-reset
+                                    ? "This cannot be undone."
+                                    : "Language, theme, size and all other choices return to their defaults.";
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    if !root.confirming-reset : PushButton {
+                                        label: "Reset…";
+                                        accessible-name: "Reset all settings";
+                                        activated => { root.confirming-reset = true; }
+                                    }
+                                    if root.confirming-reset : PushButton {
+                                        label: "Cancel";
+                                        activated => { root.confirming-reset = false; }
+                                    }
+                                    if root.confirming-reset : PushButton {
+                                        label: "Reset Settings";
+                                        primary: true;
+                                        activated => {
+                                            root.confirming-reset = false;
+                                            root.reset-defaults-requested();
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        alignment: start;
-                        OptionButton {
-                            label: "Reset All Settings to Defaults";
-                            key-color: root.key-color; accent-color: root.pressed-color; text-color: root.text-color;
-                            clicked => { root.reset-defaults-requested(); }
-                        }
-                    }
-                }
 
-                // 1: Keyboard
-                if root.active-section == 1 : VerticalLayout {
-                    spacing: 12px;
-                    Text { text: "Keyboard"; color: root.text-color; font-size: 18px; font-weight: 600; }
-                    Text { text: "Form Factor"; color: root.text-color; font-size: 13px; font-weight: 600; }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        OptionButton {
-                            label: "Compact (16u)";
-                            selected: root.current-form-factor == "compact";
-                            key-color: root.key-color; accent-color: root.pressed-color; text-color: root.text-color;
-                            clicked => { root.form-factor-selected(0); }
-                        }
-                        OptionButton {
-                            label: "Extended (TKL)";
-                            selected: root.current-form-factor == "extended";
-                            key-color: root.key-color; accent-color: root.pressed-color; text-color: root.text-color;
-                            clicked => { root.form-factor-selected(1); }
-                        }
-                        OptionButton {
-                            label: "Full Size (104)";
-                            selected: root.current-form-factor == "full";
-                            key-color: root.key-color; accent-color: root.pressed-color; text-color: root.text-color;
-                            clicked => { root.form-factor-selected(2); }
-                        }
-                    }
-                    Rectangle {
-                        border-radius: 8px;
-                        background: root.card-color;
-                        VerticalLayout {
-                            padding: 10px;
-                            spacing: 4px;
-                            Text { text: "Input Behavior"; color: root.text-color; font-size: 12px; font-weight: 600; }
-                            Text {
-                                text: "Modifiers (Shift, Ctrl, Alt, Cmd/Win) act as local latches and release automatically after each stroke. Holding a key repeats after 400 ms and stops if the target app changes.";
-                                color: root.text-color; opacity: 0.78; font-size: 11px; wrap: word-wrap;
-                            }
-                        }
-                    }
-                }
-
-                // 2: Languages
-                if root.active-section == 2 : VerticalLayout {
-                    spacing: 12px;
-                    Text { text: "Languages"; color: root.text-color; font-size: 18px; font-weight: 600; }
-                    Text {
-                        text: "MindsKiBoard types every language as Unicode text. Compatibility mode, and Japanese or Chinese without its language pack, send physical key codes through your active OS input source / IME.";
-                        color: root.text-color; opacity: 0.78; font-size: 12px; wrap: word-wrap;
-                    }
-                    HorizontalLayout {
-                        spacing: 6px;
-                        for lang[idx] in [
-                            { id: "english", name: "English" },
-                            { id: "thai", name: "ไทย" },
-                            { id: "korean", name: "한국어" },
-                            { id: "japanese", name: "日本語" },
-                            { id: "chinese", name: "中文" },
-                        ] : OptionButton {
-                            label: lang.name;
-                            font-family: root.layout-fonts[idx];
-                            selected: root.current-layout == lang.id;
-                            key-color: root.key-color; accent-color: root.pressed-color; text-color: root.text-color;
-                            clicked => { root.layout-selected(idx); }
-                        }
-                    }
-                    Rectangle {
-                        border-radius: 8px;
-                        background: root.card-color;
-                        VerticalLayout {
-                            padding: 10px;
-                            spacing: 4px;
-                            Text { text: "OS Input Source"; color: root.text-color; font-size: 12px; font-weight: 600; }
-                            Text {
-                                text: root.os-name + ": " + root.input-source-hint;
-                                color: root.text-color; opacity: 0.85; font-size: 12px;
-                            }
-                        }
-                    }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        alignment: start;
-                        OptionButton {
-                            label: root.key-code-output ? "Compatibility Mode On (Click for Unicode)" : "Compatibility Mode Off (Click for Key Codes)";
-                            selected: root.key-code-output;
-                            key-color: root.key-color; accent-color: root.pressed-color; text-color: root.text-color;
-                            clicked => { root.toggle-key-code-output(); }
-                        }
-                    }
-                    Text {
-                        text: "Turn on only for apps that ignore MindsKiBoard's typing. Then select the matching OS input source.";
-                        color: root.text-color; opacity: 0.78; font-size: 12px; wrap: word-wrap;
-                    }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        alignment: start;
-                        OptionButton {
-                            label: root.physical-remap ? "Physical Keyboard Remapping On" : "Physical Keyboard Remapping Off";
-                            selected: root.physical-remap;
-                            key-color: root.key-color; accent-color: root.pressed-color; text-color: root.text-color;
-                            clicked => { root.toggle-physical-remap(); }
-                        }
-                    }
-                    Text {
-                        text: root.remap-available
-                            ? "Your physical keyboard types the selected language. Turn off any time; hold both Shift keys and press Esc to turn it off at once. Keys are never recorded."
-                            : "Not used with this language or Compatibility Mode: keys go to the OS input source.";
-                        color: root.text-color; opacity: 0.78; font-size: 12px; wrap: word-wrap;
-                    }
-                }
-
-                // 3: Appearance
-                if root.active-section == 3 : VerticalLayout {
-                    spacing: 12px;
-                    Text { text: "Appearance"; color: root.text-color; font-size: 18px; font-weight: 600; }
-                    Text { text: "Theme"; color: root.text-color; font-size: 13px; font-weight: 600; }
-                    VerticalLayout {
-                        spacing: 6px;
+                    // 1: Keyboard
+                    if root.active-section == 1 : VerticalLayout {
+                        spacing: 12px;
+                        Heading { text: "Layout size"; }
                         HorizontalLayout {
-                            spacing: 8px;
-                            OptionButton {
-                                label: "Neutral";
-                                selected: root.current-theme == "neutral";
-                                key-color: root.key-color; accent-color: root.pressed-color; text-color: root.text-color;
-                                clicked => { root.theme-selected(0); }
-                            }
-                            OptionButton {
-                                label: "Fluent";
-                                selected: root.current-theme == "fluent";
-                                key-color: root.key-color; accent-color: root.pressed-color; text-color: root.text-color;
-                                clicked => { root.theme-selected(1); }
+                            spacing: 10px;
+                            for choice[index] in [
+                                { id: "compact", name: "Compact", detail: "F1–F12 with Fn" },
+                                { id: "extended", name: "Extended", detail: "With F1–F12 keys" },
+                                { id: "full", name: "Full Size", detail: "With number pad" },
+                            ] : ChoiceCard {
+                                label: choice.name;
+                                detail: choice.detail;
+                                selected: root.current-form-factor == choice.id;
+                                activated => { root.form-factor-selected(index); }
+                                BoardPicture { board: root.board-previews[index]; }
                             }
                         }
+                        Heading { text: "Typing"; }
+                        Card {
+                            Row {
+                                title: "Modifier keys";
+                                description: "Shift, Ctrl, Alt and Cmd or Win stay on for the next key, then release.";
+                            }
+                            Divider { }
+                            Row {
+                                title: "Key repeat";
+                                description: "A held key repeats after 400 ms and stops when you switch apps.";
+                            }
+                        }
+                    }
+
+                    // 2: Languages
+                    if root.active-section == 2 : VerticalLayout {
+                        spacing: 12px;
+                        SegmentGroup {
+                            for lang[index] in [
+                                { id: "english", name: "English" },
+                                { id: "thai", name: "ไทย" },
+                                { id: "korean", name: "한국어" },
+                                { id: "japanese", name: "日本語" },
+                                { id: "chinese", name: "中文" },
+                            ] : Segment {
+                                horizontal-stretch: 1;
+                                label: lang.name;
+                                font-family: root.layout-fonts[index];
+                                selected: root.current-layout == lang.id;
+                                activated => { root.layout-selected(index); }
+                            }
+                        }
+                        Card {
+                            if root.kana-choice : Row {
+                                title: "Japanese keys";
+                                description: "Type with English letters, or directly in kana.";
+                                SegmentGroup {
+                                    Segment {
+                                        label: "ENG";
+                                        selected: !root.kana-keys;
+                                        activated => { root.kana-keys-selected(false); }
+                                    }
+                                    Segment {
+                                        label: "JP";
+                                        selected: root.kana-keys;
+                                        activated => { root.kana-keys-selected(true); }
+                                    }
+                                }
+                            }
+                            if root.kana-choice : Divider { }
+                            if root.pack-status != "" : Row {
+                                title: "Language pack";
+                                description: root.pack-status == "unavailable"
+                                    ? "Not installed or damaged. Keys go to the OS input source."
+                                    : "Converts what you type on this computer.";
+                                Badge {
+                                    label: root.pack-status == "ready" ? "Ready"
+                                        : root.pack-status == "loading" ? "Loading…" : "Unavailable";
+                                }
+                            }
+                            if root.pack-status != "" : Divider { }
+                            Row {
+                                title: "Physical keyboard remapping";
+                                description: root.remap-available
+                                    ? "Your real keyboard types the selected language. Keys are never recorded."
+                                    : "Not used now: keys go to the OS input source.";
+                                Switch {
+                                    label: "Physical keyboard remapping";
+                                    checked: root.physical-remap;
+                                    activated => { root.toggle-physical-remap(); }
+                                }
+                            }
+                            Divider { }
+                            Row {
+                                title: "Compatibility Mode";
+                                description: "Turn on only for apps that ignore MindsKiBoard's typing.";
+                                Switch {
+                                    label: "Compatibility Mode";
+                                    checked: root.key-code-output;
+                                    activated => { root.toggle-key-code-output(); }
+                                }
+                            }
+                            if !root.remap-available : Divider { }
+                            if !root.remap-available : Row {
+                                title: root.os-name + " input source";
+                                description: "Select this input source in your system: " + root.input-source-hint;
+                            }
+                        }
+                    }
+
+                    // 3: Appearance
+                    if root.active-section == 3 : VerticalLayout {
+                        spacing: 12px;
+                        Heading { text: "Theme"; }
                         HorizontalLayout {
-                            spacing: 8px;
-                            OptionButton {
-                                label: "Liquid Glass";
-                                selected: root.current-theme == "liquid_glass";
-                                key-color: root.key-color; accent-color: root.pressed-color; text-color: root.text-color;
-                                clicked => { root.theme-selected(2); }
+                            spacing: 10px;
+                            for choice[index] in [
+                                { id: "neutral", name: "Neutral", detail: "Calm dark" },
+                                { id: "fluent", name: "Fluent", detail: "Light" },
+                                { id: "liquid_glass", name: "Liquid Glass", detail: "Deep blue" },
+                                { id: "mechanical", name: "Mechanical", detail: "Warm dark" },
+                            ] : ChoiceCard {
+                                label: choice.name;
+                                detail: choice.detail;
+                                picture-height: 50px;
+                                selected: root.current-theme == choice.id;
+                                activated => { root.theme-selected(index); }
+                                ThemePicture { theme: root.theme-previews[index]; }
                             }
-                            OptionButton {
-                                label: "Mechanical";
-                                selected: root.current-theme == "mechanical";
-                                key-color: root.key-color; accent-color: root.pressed-color; text-color: root.text-color;
-                                clicked => { root.theme-selected(3); }
+                        }
+                        Card {
+                            Row {
+                                title: "Keyboard opacity";
+                                description: Math.round(root.opacity-value * 100) + "%";
+                                ValueSlider {
+                                    label: "Keyboard opacity";
+                                    minimum: 0.3;
+                                    value <=> root.opacity-value;
+                                    changed(value) => { root.opacity-changed(value); }
+                                    committed(value) => { root.opacity-committed(value); }
+                                }
                             }
                         }
                     }
-                    VerticalLayout {
-                        spacing: 6px;
-                        Text {
-                            text: "Window Opacity: " + Math.round(root.opacity-value * 100) + "%";
-                            color: root.text-color; font-size: 13px; font-weight: 600;
-                        }
-                        Slider {
-                            minimum: 0.3;
-                            maximum: 1.0;
-                            step: 0.05;
-                            value <=> root.opacity-value;
-                            changed(value) => { root.opacity-changed(value); }
-                            released(value) => { root.opacity-committed(value); }
-                        }
-                    }
-                }
 
-                // 4: Sound
-                if root.active-section == 4 : VerticalLayout {
-                    spacing: 12px;
-                    Text { text: "Sound"; color: root.text-color; font-size: 18px; font-weight: 600; }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        alignment: start;
-                        OptionButton {
-                            label: root.muted ? "Muted (Click to Unmute)" : "Sound Enabled (Click to Mute)";
-                            selected: !root.muted;
-                            key-color: root.key-color; accent-color: root.pressed-color; text-color: root.text-color;
-                            clicked => { root.toggle-mute(); }
+                    // 4: Sound
+                    if root.active-section == 4 : VerticalLayout {
+                        spacing: 12px;
+                        Card {
+                            Row {
+                                title: "Key sounds";
+                                description: "There is no sound yet. Your choices here are saved for later.";
+                                Badge { label: "Coming soon"; }
+                            }
+                            Divider { }
+                            Row {
+                                title: "Sound";
+                                Switch {
+                                    label: "Sound";
+                                    checked: !root.muted;
+                                    activated => { root.toggle-mute(); }
+                                }
+                            }
+                            Divider { }
+                            Row {
+                                title: "Volume";
+                                description: Math.round(root.volume-value * 100) + "%";
+                                ValueSlider {
+                                    label: "Volume";
+                                    value <=> root.volume-value;
+                                    changed(value) => { root.volume-changed(value); }
+                                    committed(value) => { root.volume-committed(value); }
+                                }
+                            }
                         }
                     }
-                    VerticalLayout {
-                        spacing: 6px;
-                        Text {
-                            text: "Volume: " + Math.round(root.volume-value * 100) + "%";
-                            color: root.text-color; font-size: 13px; font-weight: 600;
-                        }
-                        Slider {
-                            minimum: 0.0;
-                            maximum: 1.0;
-                            step: 0.05;
-                            value <=> root.volume-value;
-                            changed(value) => { root.volume-changed(value); }
-                            released(value) => { root.volume-committed(value); }
-                        }
-                    }
-                    Text {
-                        text: "Mute and volume preferences are saved now; Jamozy audio sample playback is planned for Phase 3.";
-                        color: root.text-color; opacity: 0.72; font-size: 11px; wrap: word-wrap;
-                    }
-                }
 
-                // 5: Shortcuts
-                if root.active-section == 5 : VerticalLayout {
-                    spacing: 10px;
-                    Text { text: "Shortcuts"; color: root.text-color; font-size: 18px; font-weight: 600; }
-                    Text {
-                        text: "Compact Form Factor Fn Layer";
-                        color: root.text-color; font-size: 13px; font-weight: 600;
-                    }
-                    Rectangle {
-                        border-radius: 8px;
-                        background: root.card-color;
-                        VerticalLayout {
-                            padding: 12px;
-                            spacing: 6px;
-                            Text { text: "Fn + 1 .. 0, -, =   →   F1 .. F12"; color: root.text-color; font-size: 12px; }
-                            Text { text: "Fn + ⌫ (Backspace)  →   Delete"; color: root.text-color; font-size: 12px; }
-                            Text { text: "Fn + ← / →          →   Home / End"; color: root.text-color; font-size: 12px; }
-                            Text { text: "Fn + ↑ / ↓          →   PageUp / PageDown"; color: root.text-color; font-size: 12px; }
+                    // 5: Shortcuts
+                    if root.active-section == 5 : VerticalLayout {
+                        spacing: 12px;
+                        Heading { text: "Fn keys on the Compact layout"; }
+                        Card {
+                            Shortcut { keys: ["Fn", "1 to 0, -, ="]; result: "F1 to F12"; }
+                            Divider { }
+                            Shortcut { keys: ["Fn", "Backspace"]; result: "Delete"; }
+                            Divider { }
+                            Shortcut { keys: ["Fn", "Left / Right"]; result: "Home / End"; }
+                            Divider { }
+                            Shortcut { keys: ["Fn", "Up / Down"]; result: "Page Up / Page Down"; }
+                        }
+                        Heading { text: "On your physical keyboard"; }
+                        Card {
+                            Shortcut { keys: ["Left Shift", "Right Shift", "Esc"]; result: "Turn remapping off"; }
                         }
                     }
-                    Text {
-                        text: "Global show/hide hotkeys will be added together with the System Tray / Menu Bar.";
-                        color: root.text-color; opacity: 0.72; font-size: 11px; wrap: word-wrap;
-                    }
-                }
 
-                // 6: Window
-                if root.active-section == 6 : VerticalLayout {
-                    spacing: 12px;
-                    Text { text: "Window"; color: root.text-color; font-size: 18px; font-weight: 600; }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        alignment: start;
-                        OptionButton {
-                            label: root.pinned ? "Always on Top: On" : "Always on Top: Off";
-                            selected: root.pinned;
-                            key-color: root.key-color; accent-color: root.pressed-color; text-color: root.text-color;
-                            clicked => { root.toggle-always-on-top(); }
+                    // 6: Window
+                    if root.active-section == 6 : VerticalLayout {
+                        spacing: 12px;
+                        Card {
+                            Row {
+                                title: "Always on top";
+                                description: "Keep the keyboard above other windows.";
+                                Switch {
+                                    label: "Always on top";
+                                    checked: root.pinned;
+                                    activated => { root.toggle-always-on-top(); }
+                                }
+                            }
+                            Divider { }
+                            Row {
+                                title: "Keyboard size";
+                                description: "Each step changes the size by 10%.";
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    PushButton {
+                                        label: "–";
+                                        accessible-name: "Smaller";
+                                        activated => { root.resize-requested(0.9); }
+                                    }
+                                    PushButton {
+                                        label: "+";
+                                        accessible-name: "Larger";
+                                        activated => { root.resize-requested(1.1); }
+                                    }
+                                }
+                            }
+                            Divider { }
+                            Row {
+                                title: "Size and position";
+                                description: "Return the keyboard to its default place.";
+                                PushButton {
+                                    label: "Reset";
+                                    accessible-name: "Reset size and position";
+                                    activated => { root.reset-geometry-requested(); }
+                                }
+                            }
                         }
                     }
-                    Text { text: "Keyboard Size & Position"; color: root.text-color; font-size: 13px; font-weight: 600; }
-                    VerticalLayout {
-                        spacing: 6px;
+
+                    // 7: About
+                    if root.active-section == 7 : VerticalLayout {
+                        spacing: 12px;
                         HorizontalLayout {
-                            spacing: 8px;
-                            OptionButton {
-                                label: "Smaller (-10%)";
-                                key-color: root.key-color; accent-color: root.pressed-color; text-color: root.text-color;
-                                clicked => { root.resize-requested(0.9); }
+                            spacing: 14px;
+                            Image {
+                                width: 56px;
+                                height: 56px;
+                                source: @image-url("../src/logo-128x128.png");
+                                image-fit: contain;
                             }
-                            OptionButton {
-                                label: "Larger (+10%)";
-                                key-color: root.key-color; accent-color: root.pressed-color; text-color: root.text-color;
-                                clicked => { root.resize-requested(1.1); }
-                            }
-                        }
-                        HorizontalLayout {
-                            spacing: 8px;
-                            alignment: start;
-                            OptionButton {
-                                label: "Reset Size & Position";
-                                key-color: root.key-color; accent-color: root.pressed-color; text-color: root.text-color;
-                                clicked => { root.reset-geometry-requested(); }
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 3px;
+                                Text {
+                                    text: "MindsKiBoard " + root.app-version;
+                                    color: SettingsPalette.text;
+                                    font-size: 16px;
+                                    font-weight: 600;
+                                }
+                                Paragraph { text: root.os-name + " · MIT License"; }
                             }
                         }
-                    }
-                }
-
-                // 7: About
-                if root.active-section == 7 : VerticalLayout {
-                    spacing: 10px;
-                    Text { text: "About MindsKiBoard"; color: root.text-color; font-size: 18px; font-weight: 600; }
-                    Rectangle {
-                        border-radius: 8px;
-                        background: root.card-color;
-                        VerticalLayout {
-                            padding: 12px;
-                            spacing: 6px;
-                            Text { text: "MindsKiBoard v" + root.app-version; color: root.text-color; font-size: 14px; font-weight: 600; }
-                            Text { text: "Lightweight, customizable, portable virtual keyboard"; color: root.text-color; opacity: 0.82; font-size: 12px; }
-                            Text { text: "Platform: " + root.os-name + " · Rust + Slint (Software Renderer)"; color: root.text-color; opacity: 0.72; font-size: 11px; }
-                            Text { text: "License: MIT"; color: root.text-color; opacity: 0.72; font-size: 11px; }
+                        Heading { text: "Made with"; }
+                        Card {
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 8px;
+                                Credit { name: "Slint"; purpose: "User interface"; }
+                                Credit { name: "Lucide"; purpose: "Icons"; }
+                                Credit { name: "osk-core"; purpose: "Japanese conversion"; }
+                                Credit { name: "Mozc dictionary data"; purpose: "Japanese words, with IPAdic and Okinawa"; }
+                                Credit { name: "librime"; purpose: "Chinese conversion"; }
+                                Credit { name: "rime-pinyin-simp"; purpose: "Simplified Chinese words"; }
+                                Credit { name: "Rust crates"; purpose: "objc2, core-graphics, windows-sys, raw-window-handle, libloading, serde, sha2"; }
+                            }
                         }
+                        Paragraph { text: "Licenses are in THIRD_PARTY_NOTICES.md."; }
                     }
                 }
             }
-        }
         }
     }
 }

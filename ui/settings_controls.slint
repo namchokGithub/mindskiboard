@@ -1,0 +1,515 @@
+// Building blocks of the Settings window: cards, rows and controls.
+import { VectorIcon } from "icons.slint";
+
+// Colors of the active theme, set by `apply_palette` in src/app/settings_window.rs.
+export global SettingsPalette {
+    in property <color> surface: #20242b;
+    in property <color> key: #394351;
+    // Contrasts with `surface` by at least 3:1.
+    in property <color> accent: #5277b0;
+    // Readable text on `accent`.
+    in property <color> on-accent: #ffffff;
+    in property <color> text: #f1f3f5;
+    in property <bool> light: false;
+
+    out property <color> sidebar: root.surface.darker(root.light ? 0.04 : 0.22);
+    out property <color> card: root.light ? root.key : root.text.with-alpha(0.05);
+    out property <color> line: root.text.with-alpha(root.light ? 0.12 : 0.09);
+    out property <color> control: root.text.with-alpha(root.light ? 0.06 : 0.09);
+    out property <color> hover: root.text.with-alpha(root.light ? 0.10 : 0.15);
+    out property <color> muted: root.text.with-alpha(0.74);
+    out property <color> outline: root.text.with-alpha(0.55);
+    out property <duration> motion: 130ms;
+}
+
+// Clickable area that also takes keyboard focus and shows it.
+component Pressable inherits Rectangle {
+    in property <bool> enabled: true;
+    in property <length> ring-radius: root.border-radius;
+    out property <bool> hovered: touch.has-hover && root.enabled;
+    out property <bool> pressed: touch.pressed;
+    callback activated;
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.activated(); }
+    }
+
+    scope := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                root.activated();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    @children
+
+    if scope.has-focus : Rectangle {
+        x: -3px;
+        y: -3px;
+        width: root.width + 6px;
+        height: root.height + 6px;
+        border-radius: root.ring-radius + 3px;
+        border-width: 2px;
+        border-color: SettingsPalette.text;
+    }
+}
+
+export component NavItem inherits Pressable {
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> selected: false;
+
+    height: 34px;
+    border-radius: 7px;
+    background: root.selected ? SettingsPalette.hover
+        : root.hovered ? SettingsPalette.control : transparent;
+    accessible-role: tab;
+    accessible-label: root.label;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.activated(); }
+
+    if root.selected : Rectangle {
+        x: 0px;
+        y: (parent.height - self.height) / 2;
+        width: 3px;
+        height: 16px;
+        border-radius: 1.5px;
+        background: SettingsPalette.accent;
+    }
+
+    VectorIcon {
+        x: 12px;
+        y: (parent.height - self.height) / 2;
+        name: root.icon;
+        icon-color: root.selected ? SettingsPalette.text : SettingsPalette.muted;
+        icon-size: 16px;
+    }
+
+    Text {
+        x: 38px;
+        width: parent.width - 44px;
+        height: parent.height;
+        text: root.label;
+        color: root.selected ? SettingsPalette.text : SettingsPalette.muted;
+        font-size: 13px;
+        font-weight: root.selected ? 600 : 400;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+export component Card inherits Rectangle {
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: SettingsPalette.line;
+    background: SettingsPalette.card;
+    VerticalLayout {
+        @children
+    }
+}
+
+export component Divider inherits Rectangle {
+    height: 1px;
+    background: SettingsPalette.line;
+}
+
+export component Heading inherits Text {
+    color: SettingsPalette.muted;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+export component Paragraph inherits Text {
+    color: SettingsPalette.muted;
+    font-size: 12px;
+    wrap: word-wrap;
+}
+
+// One setting: title and explanation on the left, its control on the right.
+export component Row inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> description;
+    padding-left: 14px;
+    padding-right: 14px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    spacing: 16px;
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 3px;
+        Text {
+            text: root.title;
+            color: SettingsPalette.text;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        if root.description != "" : Paragraph { text: root.description; }
+    }
+
+    VerticalLayout {
+        horizontal-stretch: 0;
+        alignment: center;
+        @children
+    }
+}
+
+export component Switch inherits Pressable {
+    in property <string> label;
+    in property <bool> checked: false;
+
+    width: 40px;
+    height: 22px;
+    border-radius: 11px;
+    border-width: root.checked ? 0px : 1.5px;
+    border-color: SettingsPalette.outline;
+    background: root.checked ? SettingsPalette.accent
+        : root.hovered ? SettingsPalette.hover : SettingsPalette.accent.with-alpha(0);
+    opacity: root.enabled ? 1.0 : 0.45;
+    animate background { duration: SettingsPalette.motion; easing: ease-out; }
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.activated(); } }
+
+    Rectangle {
+        x: root.checked ? parent.width - self.width - 4px : 4px;
+        y: (parent.height - self.height) / 2;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: root.checked ? SettingsPalette.on-accent : SettingsPalette.outline;
+        animate x, background { duration: SettingsPalette.motion; easing: ease-out; }
+    }
+}
+
+export component PushButton inherits Pressable {
+    in property <string> label;
+    in property <string> accessible-name: root.label;
+    in property <bool> primary: false;
+
+    height: 30px;
+    min-width: 34px;
+    border-radius: 7px;
+    background: root.primary ? SettingsPalette.accent
+        : root.hovered || root.pressed ? SettingsPalette.hover : SettingsPalette.control;
+    accessible-role: button;
+    accessible-label: root.accessible-name;
+    accessible-action-default => { root.activated(); }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text {
+            text: root.label;
+            color: root.primary ? SettingsPalette.on-accent : SettingsPalette.text;
+            font-size: 12px;
+            font-weight: root.primary ? 600 : 400;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// Choices side by side; the parent holds `Segment` children.
+export component SegmentGroup inherits Rectangle {
+    height: 32px;
+    border-radius: 8px;
+    background: SettingsPalette.control;
+    HorizontalLayout {
+        padding: 3px;
+        spacing: 2px;
+        @children
+    }
+}
+
+export component Segment inherits Pressable {
+    in property <string> label;
+    // Named family for non-Latin labels; "" uses the default font.
+    in property <string> font-family: "";
+    in property <bool> selected: false;
+
+    border-radius: 6px;
+    background: root.selected ? SettingsPalette.accent
+        : root.hovered ? SettingsPalette.hover : transparent;
+    accessible-role: radio-button;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.activated(); }
+
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 11px;
+        Text {
+            text: root.label;
+            color: root.selected ? SettingsPalette.on-accent : SettingsPalette.text;
+            font-family: root.font-family;
+            font-size: 12px;
+            font-weight: root.selected ? 600 : 400;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// Large choice with a picture (children) above its name.
+export component ChoiceCard inherits Pressable {
+    in property <string> label;
+    in property <string> detail;
+    in property <bool> selected: false;
+    in property <length> picture-height: 60px;
+
+    horizontal-stretch: 1;
+    height: root.picture-height + 58px;
+    border-radius: 10px;
+    border-width: root.selected ? 2px : 1px;
+    border-color: root.selected ? SettingsPalette.accent : SettingsPalette.line;
+    background: root.hovered ? SettingsPalette.hover : SettingsPalette.card;
+    accessible-role: radio-button;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.activated(); }
+
+    Rectangle {
+        x: 10px;
+        y: 10px;
+        width: parent.width - 20px;
+        height: root.picture-height;
+        @children
+    }
+
+    Text {
+        x: 12px;
+        y: root.picture-height + 16px;
+        width: parent.width - 24px;
+        text: root.label;
+        color: SettingsPalette.text;
+        font-size: 13px;
+        font-weight: root.selected ? 600 : 400;
+        overflow: elide;
+    }
+    Text {
+        x: 12px;
+        y: root.picture-height + 34px;
+        width: parent.width - 24px;
+        text: root.detail;
+        color: SettingsPalette.muted;
+        font-size: 12px;
+        overflow: elide;
+    }
+
+    if root.selected : Rectangle {
+        // On the picture's corner, so that the name keeps the full width.
+        x: parent.width - self.width - 5px;
+        y: 5px;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: SettingsPalette.accent;
+        VectorIcon {
+            x: 2px;
+            y: 2px;
+            name: "check";
+            icon-color: SettingsPalette.on-accent;
+            icon-size: 12px;
+        }
+    }
+}
+
+export component ValueSlider inherits Rectangle {
+    in property <string> label;
+    in property <float> minimum: 0.0;
+    in property <float> maximum: 1.0;
+    in property <float> step: 0.05;
+    in-out property <float> value: 1.0;
+    callback changed(float);
+    callback committed(float);
+
+    property <length> thumb: 16px;
+    property <length> travel: max(root.width - root.thumb, 1px);
+    property <float> ratio: clamp((root.value - root.minimum) / (root.maximum - root.minimum), 0.0, 1.0);
+
+    width: 190px;
+    height: 24px;
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: Math.round(root.value * 100);
+    accessible-value-minimum: Math.round(root.minimum * 100);
+    accessible-value-maximum: Math.round(root.maximum * 100);
+    accessible-value-step: Math.round(root.step * 100);
+    accessible-action-increment => { root.move-to(root.value + root.step); root.committed(root.value); }
+    accessible-action-decrement => { root.move-to(root.value - root.step); root.committed(root.value); }
+
+    function move-to(target: float) {
+        root.value = clamp(Math.round(target / root.step) * root.step, root.minimum, root.maximum);
+        root.changed(root.value);
+    }
+    function follow(pointer: length) {
+        root.move-to(root.minimum
+            + clamp((pointer - root.thumb / 2) / root.travel, 0.0, 1.0) * (root.maximum - root.minimum));
+    }
+
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: 4px;
+        border-radius: 2px;
+        background: SettingsPalette.hover;
+    }
+    Rectangle {
+        x: 0px;
+        y: (parent.height - self.height) / 2;
+        width: root.travel * root.ratio + root.thumb / 2;
+        height: 4px;
+        border-radius: 2px;
+        background: SettingsPalette.accent;
+    }
+    Rectangle {
+        x: root.travel * root.ratio;
+        y: (parent.height - self.height) / 2;
+        width: root.thumb;
+        height: root.thumb;
+        border-radius: root.thumb / 2;
+        background: #ffffff;
+        border-width: scope.has-focus ? 3px : 2px;
+        border-color: scope.has-focus ? SettingsPalette.text : SettingsPalette.accent;
+    }
+
+    TouchArea {
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left) {
+                if (event.kind == PointerEventKind.down) {
+                    root.follow(self.mouse-x);
+                } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                    root.committed(root.value);
+                }
+            }
+        }
+        moved => { if (self.pressed) { root.follow(self.mouse-x); } }
+    }
+
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.RightArrow || event.text == Key.UpArrow) {
+                root.move-to(root.value + root.step);
+            } else if (event.text == Key.LeftArrow || event.text == Key.DownArrow) {
+                root.move-to(root.value - root.step);
+            } else {
+                return reject;
+            }
+            root.committed(root.value);
+            return accept;
+        }
+    }
+}
+
+// Keys drawn as caps, for example "Fn" + "1".
+export component KeyCombo inherits HorizontalLayout {
+    in property <[string]> keys;
+    spacing: 5px;
+    alignment: start;
+    for key[index] in root.keys : HorizontalLayout {
+        spacing: 5px;
+        if index > 0 : Text {
+            text: "+";
+            color: SettingsPalette.muted;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            height: 22px;
+            border-radius: 5px;
+            border-width: 1px;
+            border-color: SettingsPalette.line;
+            background: SettingsPalette.control;
+            HorizontalLayout {
+                padding-left: 7px;
+                padding-right: 7px;
+                Text {
+                    text: key;
+                    color: SettingsPalette.text;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}
+
+export component Badge inherits Rectangle {
+    in property <string> label;
+    height: 20px;
+    border-radius: 10px;
+    background: SettingsPalette.control;
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        Text {
+            text: root.label;
+            color: SettingsPalette.text;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// Scrolls with the wheel or its bar. Dragging the content does nothing, so
+// that sliders inside it keep their pointer.
+export component ScrollPane inherits Rectangle {
+    in-out property <length> offset <=> flick.content-y;
+    property <length> hidden-height: max(flick.content-height - root.height, 0px);
+    clip: true;
+
+    flick := Flickable {
+        interactive: false;
+        content-width: root.width;
+        content-height: content.preferred-height;
+        content := VerticalLayout {
+            width: root.width;
+            alignment: start;
+            @children
+        }
+    }
+
+    if root.hidden-height > 0px : Rectangle {
+        x: parent.width - 10px;
+        width: 10px;
+        property <length> bar: max(root.height * (root.height / flick.content-height), 28px);
+        property <length> travel: max(root.height - self.bar, 1px);
+        Rectangle {
+            x: 3px;
+            y: parent.travel * (-flick.content-y / root.hidden-height);
+            width: 4px;
+            height: parent.bar;
+            border-radius: 2px;
+            background: scroll-touch.has-hover || scroll-touch.pressed
+                ? SettingsPalette.outline : SettingsPalette.hover;
+        }
+        scroll-touch := TouchArea {
+            property <length> start;
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down) { self.start = flick.content-y; }
+            }
+            moved => {
+                if (self.pressed) {
+                    flick.content-y = clamp(
+                        self.start - (self.mouse-y - self.pressed-y) / parent.travel * root.hidden-height,
+                        -root.hidden-height, 0px);
+                }
+            }
+        }
+    }
+}

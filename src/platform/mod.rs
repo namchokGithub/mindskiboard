@@ -115,6 +115,38 @@ pub fn configure_tray_submenu_window(_win: &crate::TraySubmenuWindow, height: f3
     macos::configure_tray_submenu_window(f64::from(height), f64::from(row_y));
 }
 
+/// Shows a file in Finder or File Explorer, or its folder while the file does
+/// not exist yet.
+pub fn reveal_file(path: &std::path::Path) -> Result<(), String> {
+    let target = if path.exists() {
+        path
+    } else {
+        path.parent()
+            .filter(|folder| folder.exists())
+            .ok_or("The settings folder does not exist yet")?
+    };
+    #[cfg(target_os = "macos")]
+    let mut command = {
+        let mut command = std::process::Command::new("/usr/bin/open");
+        command.arg("-R").arg(target);
+        command
+    };
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        use std::os::windows::process::CommandExt;
+        let mut command = std::process::Command::new("explorer.exe");
+        // Explorer reads quotes only around the path, not the whole argument.
+        command.raw_arg(format!("/select,\"{}\"", target.display()));
+        command
+    };
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("Cannot open the settings folder: {error}"))?;
+    // Explorer returns a failure code even when it works, so only reap it.
+    std::thread::spawn(move || child.wait());
+    Ok(())
+}
+
 /// A screen rectangle with a top-left origin.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rect {
