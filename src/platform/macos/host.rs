@@ -669,8 +669,10 @@ impl Platform for Host {
                 let adapters: Vec<_> = self.adapters.borrow().clone();
                 for adapter in adapters {
                     adapter.sync_geometry();
-                    if adapter.dirty.replace(false)
-                        && adapter.panel.isVisible()
+                    // A hidden panel stays dirty until it is shown: Slint asks
+                    // for no further redraw until this one is drawn.
+                    if adapter.panel.isVisible()
+                        && adapter.dirty.replace(false)
                         && let Some(view) = adapter.view.borrow().as_ref()
                     {
                         view.setNeedsDisplay(true);

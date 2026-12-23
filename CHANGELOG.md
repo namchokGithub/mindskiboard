@@ -26,6 +26,9 @@ the 2026-12-07 P1 closure unless stated.
 - "Reset all settings" asks for confirmation first.
 
 ### Fixed
+- macOS: after hiding the keyboard and showing it again from the menu bar, the
+  window stopped updating, so language, remap and theme changes were not seen
+  until a restart. A redraw requested while the window was hidden was lost.
 - Default-font text was drawn too small on Retina and scaled Windows displays,
   because only the 100% font sizes were embedded. `build.rs` now embeds sizes
   up to 200% (about 2 MB more).
