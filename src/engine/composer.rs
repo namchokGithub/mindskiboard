@@ -69,6 +69,8 @@ pub struct Composer {
     undo: Option<Buffer>,
     /// Whether the next double and single quotes close a pair.
     closing_quotes: [bool; 2],
+    /// `closing_quotes` before the last key, until its delivery is known.
+    quotes_before: [bool; 2],
 }
 
 /// Half-width cells of `text`: CJK glyphs are about as wide as the font size.
@@ -141,6 +143,7 @@ impl Composer {
             highlighted: 0,
             undo: None,
             closing_quotes: [false; 2],
+            quotes_before: [false; 2],
         }
     }
 
@@ -417,7 +420,8 @@ impl Composer {
             Key::Backspace => self.backspace(),
             Key::Escape => {
                 if !self.back_to_reading() {
-                    self.reset();
+                    self.buffer = Buffer::default();
+                    self.refresh();
                 }
             }
             Key::Left if shift => self.resize(-1),
@@ -476,6 +480,7 @@ impl Composer {
 impl InputEngine for Composer {
     fn press(&mut self, key: Key, modifiers: EngineModifiers) -> Vec<Output> {
         self.undo = None;
+        self.quotes_before = self.closing_quotes;
         if modifiers.shortcut {
             return vec![Output::Key(key)];
         }
@@ -524,6 +529,8 @@ impl InputEngine for Composer {
     fn reset(&mut self) {
         self.buffer = Buffer::default();
         self.undo = None;
+        self.closing_quotes = [false; 2];
+        self.quotes_before = [false; 2];
         self.refresh();
     }
 
@@ -579,6 +586,7 @@ impl InputEngine for Composer {
 
     fn act(&mut self, action: PanelAction) -> Vec<Output> {
         self.undo = None;
+        self.quotes_before = self.closing_quotes;
         match action {
             PanelAction::Pick(index) if index < self.page().len() => {
                 return self.pick(self.page_start + index);
@@ -594,6 +602,9 @@ impl InputEngine for Composer {
 
     fn settle(&mut self, delivered: bool) {
         let undo = self.undo.take();
+        if !delivered {
+            self.closing_quotes = self.quotes_before;
+        }
         if !delivered && let Some(buffer) = undo {
             self.buffer = buffer;
             self.refresh();

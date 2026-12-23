@@ -183,12 +183,9 @@ impl State {
         self.engine_pending = false;
         let packs = std::env::current_exe()
             .ok()
-            .and_then(|exe| crate::packs::root(&exe));
-        (self.engine, self.engine_notice) = engine::for_layout(
-            &self.keymap,
-            self.settings.key_code_output,
-            packs.as_deref(),
-        );
+            .and_then(|exe| crate::packs::Location::beside(&exe));
+        (self.engine, self.engine_notice) =
+            engine::for_layout(&self.keymap, self.settings.key_code_output, packs.as_ref());
         self.apply_labels();
         self.sync_router();
     }

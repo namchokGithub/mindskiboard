@@ -25,7 +25,6 @@ macOS is the primary test platform. Windows has not been compiled or run since
 
 ## Planned features
 
-- Chinese engine (Japanese is implemented; runtime unverified).
 - Jamozy keyboard sounds, once asset rights are confirmed.
 - Portable Windows and macOS releases with low memory and idle CPU use.
 
@@ -42,7 +41,7 @@ Checked with Rust/Cargo 1.100.0; minimum supported versions are not established.
 cargo fmt --all -- --check  # Check Rust formatting
 cargo check --locked       # Compile-check Rust and the Slint UI
 cargo test --locked        # Unit tests (config, keyboard, layout, engines, log)
-scripts/fetch-packs.sh target/debug  # Once: language packs (Japanese typing)
+scripts/fetch-packs.sh target/debug  # Once: language packs (Japanese, Chinese)
 cargo run --locked         # User-only: launch for manual validation
 ```
 
@@ -97,11 +96,15 @@ Elevated (administrator) targets reject input from a non-elevated keyboard
   romaji, Space converts, digits or a click pick, Enter commits. The text and
   its candidates show in a strip above the keys, or in a floating panel at the
   bottom of the screen while the keyboard is hidden or collapsed. The window
-  is taller while Japanese is selected, so the keys keep their size.
+  is taller while Japanese or Chinese is selected, so the keys keep their size.
 - **ENG / JP** (toolbar, Japanese only) picks the key labels: romaji letters, or
   kana that type directly (JIS order on ANSI keys, also for Remap; `゛` and `゜`
   change the kana before them, Shift types small kana and `を`).
-- Chinese, and Japanese without its pack, send physical keys: select the matching OS input source
+- Chinese (Simplified, Pinyin) uses the same strip when its pack is installed:
+  type pinyin, Space or a digit picks, Enter types the letters as they are. A
+  pick may cover only the first words; the rest is then converted. `'` separates
+  syllables (`xi'an`).
+- Japanese or Chinese without its pack sends physical keys: select the matching OS input source
   (Japanese Romaji or Simplified Chinese Pinyin; Microsoft IMEs on Windows).
   Their layouts show the Roman keys those IMEs use.
 - **Compatibility Mode** (Settings -> Languages) sends physical key codes for
@@ -114,15 +117,15 @@ Off by default. When turned on (the Remap button next to the keyboard size,
 Settings -> Languages, Quick Settings or the tray menu), your physical keyboard types the language selected in
 MindsKiBoard through the same engines, whatever the OS input source is. For
 example, with Korean selected and a Thai OS input source, typing `gksrmf`
-gives `한글`. The tray (Windows) / menu bar (macOS) shows EN, TH, KO or JA while
+gives `한글`. The tray (Windows) / menu bar (macOS) shows EN, TH, KO, JA or ZH while
 it is on, including when the keyboard is hidden.
 
 - Typed through MindsKiBoard: characters, Space, Backspace, Enter, Tab and
   Caps Lock (a local latch; the OS Caps Lock light may not match). Shortcuts
   (Ctrl, Alt, Cmd, Win), modifiers, arrows, function keys, Esc and the numpad
-  pass through unchanged, except keys that the open Japanese candidates use.
-  Chinese, Japanese without its pack and Compatibility Mode pass every key to
-  the OS input source.
+  pass through unchanged, except keys that open Japanese or Chinese
+  candidates use. Compatibility Mode, and Japanese or Chinese without its pack,
+  pass every key to the OS input source.
 - **Emergency off:** hold both Shift keys and press Esc.
 - Keys reach the target unchanged in MindsKiBoard's own windows, under macOS
   Secure Input (password fields) and in apps running at a higher privilege
@@ -145,6 +148,8 @@ Settings locations:
 
 - macOS: `~/Library/Application Support/MindsKiBoard/settings.json`
 - Windows: `%LOCALAPPDATA%\MindsKiBoard\settings.json`
+
+The Chinese library keeps its state in `rime/` beside it, never typed text.
 
 Changes auto-save the layout, form factor, theme, window position/size,
 opacity, pin, mute, volume, Compatibility Mode, Physical Keyboard Remapping and

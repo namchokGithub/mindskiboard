@@ -5,6 +5,18 @@ Completed work by date. Open work and the roadmap live in
 means not yet verified on that OS. Windows has not been compiled or run since
 the 2026-12-07 P1 closure unless stated.
 
+## 2026-12-23
+
+### Added
+- Japanese engine: romaji or kana keys, conversion with an optional language
+  pack, candidates in a strip above the keys (a floating panel while the
+  keyboard is hidden or collapsed). ENG / JP in the toolbar picks the key
+  labels. macOS: user-reported working on 2026-12-23. Windows: compile check
+  only, pending.
+- Simplified Chinese (Pinyin) engine with `librime` in the same strip. Runtime
+  pending on both OSes.
+- `scripts/fetch-packs.sh`; the macOS bundle script now includes the packs.
+
 ## 2026-12-11
 
 ### Added

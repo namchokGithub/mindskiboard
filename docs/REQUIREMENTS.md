@@ -17,7 +17,7 @@ Engine; see CHANGELOG 2026-12-10) so typing does not depend on the OS input sour
 | F1 | Floating, always-on-top, non-activating keyboard | Clicking, dragging, resizing, and holding keys preserve the target application's focus; repeated hide/show and monitor changes do not break it. Settings may use a separately activating window. |
 | F2 | Native keyboard input | Letters, modifiers, shortcuts, navigation, repeats, and key-up reach the focused target; cancellation/shutdown releases held modifiers. Report permission/privilege failures without silently redirecting input. |
 | F3 | English, Thai, Korean, Japanese, Chinese | Validate each layout on both OSes; native IME composition, candidate selection, commit, cancel, and backspace work in representative native and browser editors. Specify tested input sources, including Chinese variants, rather than claiming every IME. |
-| F4 | Input engines and OS IME integration | English, Thai and Korean are typed as Unicode text by MindsKiBoard engines (Korean composed inline), independent of the OS input source; shortcuts and editing keys stay physical key events. Japanese/Chinese and Compatibility mode send key events through the target's OS input source and IME; preserve focus and composition. Engine output is verified per app; it is not evidence of OS IME composition. |
+| F4 | Input engines and OS IME integration | English, Thai and Korean, and Japanese and Chinese when their language packs are present, are typed as Unicode text by MindsKiBoard engines (Korean composed inline, Japanese and Chinese in a candidate strip), independent of the OS input source; shortcuts and editing keys stay physical key events. Compatibility mode, and Japanese or Chinese without its pack, send key events through the target's OS input source and IME; preserve focus and composition. Engine output is verified per app; it is not evidence of OS IME composition. |
 | F5 | JSON settings, layouts, themes | Versioned files with validated types, ranges, key actions, and identifiers; invalid or unsupported files give a useful error and safe defaults without overwriting the original. No executable content. |
 | F6 | Fluent, Liquid Glass, Mechanical Keyboard themes | Common key/action model with selectable visual tokens; readable contrast and clear pressed/modifier states. Glass-like styling may use an inexpensive visual approximation; native blur requires separate feasibility measurement. |
 | F7 | Jamozy keyboard sounds | Confirm asset source/license before import; reuse verified assets, mute and volume work, and audio does not block input or keep idle work running. |
@@ -28,8 +28,8 @@ Engine; see CHANGELOG 2026-12-10) so typing does not depend on the OS input sour
 
 - Event-driven UI/input with no continuous polling, idle animation, or busy loops.
   Short-lived timers are allowed only while needed: held-key repeat, popover
-  outside-click dismissal, and the Hangul composition watcher (40 ms, only
-  while a syllable is being composed).
+  outside-click dismissal, and the composition watcher (40 ms, only
+  while Korean, Japanese or Chinese text is being composed).
 - Measure release builds on named hardware/OS versions. Provisional PoC targets:
   average idle CPU below 1% of one logical core over 60 seconds after warm-up,
   and idle resident memory at or below 100 MiB. Record process metrics, renderer,

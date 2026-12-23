@@ -55,6 +55,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 PLIST
 
 "$root/scripts/fetch-packs.sh" "$app/Contents/Resources"
+cp "$root/THIRD_PARTY_NOTICES.md" "$app/Contents/Resources/"
 
 # Nested code first, then the bundle that seals it.
 codesign --force --sign - "$app/Contents/Frameworks/librime.1.dylib"

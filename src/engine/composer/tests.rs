@@ -476,3 +476,23 @@ fn a_narrow_panel_shows_fewer_candidates_and_the_highlight() {
     engine.set_page_units(PAGE_UNITS);
     assert_eq!(view(&engine).highlighted, Some(5));
 }
+
+#[test]
+fn quotes_open_again_after_a_failed_delivery_and_in_the_next_field() {
+    let mut engine = composer(Style::Chinese);
+    assert_eq!(engine.press(Key::Quote, SHIFT), text("“"));
+    engine.settle(false);
+    assert_eq!(engine.press(Key::Quote, SHIFT), text("“"));
+    engine.settle(true);
+    assert_eq!(engine.press(Key::Quote, SHIFT), text("”"));
+    engine.settle(true);
+    // Also when the quote commits an open composition.
+    press(&mut engine, &[Key::N, Key::I, Key::H, Key::A, Key::O]);
+    assert_eq!(engine.press(Key::Quote, SHIFT), text("你好“"));
+    engine.settle(false);
+    assert_eq!(view(&engine).active, "nihao");
+    assert_eq!(engine.press(Key::Quote, SHIFT), text("你好“"));
+    engine.settle(true);
+    engine.reset();
+    assert_eq!(engine.press(Key::Quote, SHIFT), text("“"));
+}

@@ -1,8 +1,9 @@
 //! Optional language packs next to the app: dictionaries and the conversion
-//! library. Every file is checked against a SHA-256 compiled into the app
-//! before use, because a changed dictionary or library runs with the app's
-//! Accessibility permission.
+//! library. Every data file is checked against a SHA-256 compiled into the app
+//! before use. The library is opened by its full path next to the app; on macOS
+//! it is signed with the bundle, so its hash is not fixed.
 
+use crate::config::settings_path;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
@@ -23,8 +24,6 @@ pub const JAPANESE: &[PackFile] = &[
     },
 ];
 
-/// Not read yet: the Chinese engine waits for the Windows check of librime.
-#[cfg_attr(not(test), allow(dead_code))]
 pub const CHINESE: &[PackFile] = &[
     PackFile {
         path: "chinese/build/default.yaml",
@@ -52,6 +51,8 @@ pub const CHINESE: &[PackFile] = &[
 pub enum PackError {
     Missing,
     Damaged,
+    /// The conversion library does not load or start.
+    Failed,
 }
 
 impl std::fmt::Display for PackError {
@@ -59,6 +60,7 @@ impl std::fmt::Display for PackError {
         f.write_str(match self {
             Self::Missing => "is not installed",
             Self::Damaged => "is damaged",
+            Self::Failed => "cannot be loaded",
         })
     }
 }
@@ -70,11 +72,36 @@ fn bundle_contents(exe: &Path) -> Option<&Path> {
     (directory.file_name()? == "MacOS" && contents.file_name()? == "Contents").then_some(contents)
 }
 
-/// `packs` next to the executable, or in the bundle's resources.
-pub fn root(exe: &Path) -> Option<PathBuf> {
-    match bundle_contents(exe) {
-        Some(contents) => Some(contents.join("Resources/packs")),
-        None => Some(exe.parent()?.join("packs")),
+/// Where the packs, their library and its writable folder are.
+pub struct Location {
+    pub root: PathBuf,
+    /// librime, which converts Chinese.
+    pub library: PathBuf,
+    /// Written by librime; it never holds typed text. `None` without a
+    /// settings folder.
+    pub user: Option<PathBuf>,
+}
+
+impl Location {
+    /// Next to the executable, or in the bundle's resources and frameworks.
+    pub fn beside(exe: &Path) -> Option<Self> {
+        let library = if cfg!(windows) {
+            "rime.dll"
+        } else {
+            "librime.1.dylib"
+        };
+        let (root, libraries) = match bundle_contents(exe) {
+            Some(contents) => (
+                contents.join("Resources/packs"),
+                contents.join("Frameworks"),
+            ),
+            None => (exe.parent()?.join("packs"), exe.parent()?.to_owned()),
+        };
+        Some(Self {
+            root,
+            library: libraries.join(library),
+            user: settings_path().ok().map(|path| path.with_file_name("rime")),
+        })
     }
 }
 
@@ -152,10 +179,23 @@ mod tests {
 
     #[test]
     fn packs_are_beside_the_executable_or_in_the_bundle() {
-        assert_eq!(root(Path::new("/A/m")), Some("/A/packs".into()));
+        let library = if cfg!(windows) {
+            "rime.dll"
+        } else {
+            "librime.1.dylib"
+        };
+        let location = Location::beside(Path::new("/A/m")).unwrap();
+        assert_eq!(location.root, Path::new("/A/packs"));
+        assert_eq!(location.library, Path::new("/A").join(library));
+        assert!(location.user.unwrap().ends_with("MindsKiBoard/rime"));
+        let location = Location::beside(Path::new("/A/M.app/Contents/MacOS/m")).unwrap();
         assert_eq!(
-            root(Path::new("/A/M.app/Contents/MacOS/m")),
-            Some("/A/M.app/Contents/Resources/packs".into())
+            location.root,
+            Path::new("/A/M.app/Contents/Resources/packs")
+        );
+        assert_eq!(
+            location.library,
+            Path::new("/A/M.app/Contents/Frameworks").join(library)
         );
     }
 }

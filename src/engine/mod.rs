@@ -2,20 +2,23 @@
 //! independent of the OS input source. One engine exists at a time, created
 //! for the active layout only.
 
+mod chinese;
 mod composer;
 mod direct;
 mod hangul;
 mod japanese;
+mod rime;
 
 use crate::config::Keymap;
 use crate::keyboard::Key;
-use crate::packs::{self, PackError};
+use crate::packs::{self, Location, PackError};
+use chinese::Chinese;
 pub use composer::PAGE_UNITS;
-use composer::{Composer, Style};
+use composer::{Composer, Converter, Style};
 use direct::Direct;
 use hangul::Hangul;
 use japanese::Japanese;
-use std::path::Path;
+use rime::Rime;
 
 /// What to deliver for one key press. Text is never logged.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -120,7 +123,7 @@ pub trait InputEngine {
 /// Whether the engine for this layout reads a language pack. Loading takes a
 /// moment, so at launch it waits until the window is shown.
 pub fn needs_pack(layout_id: &str, key_code_output: bool) -> bool {
-    !key_code_output && layout_id == "japanese"
+    !key_code_output && ["japanese", "chinese"].contains(&layout_id)
 }
 
 /// Stands in for an engine that is not loaded: physical keys go to the OS
@@ -130,13 +133,13 @@ pub fn passthrough() -> Box<dyn InputEngine> {
 }
 
 /// Creates the engine for `keymap`, reading its language pack from `packs`.
-/// Chinese (no engine yet), compatibility mode (`key_code_output`) and a
-/// language without a usable pack pass physical keys through to the OS; the
-/// last one also returns a notice for the user.
+/// Compatibility mode (`key_code_output`) and a language without a usable pack
+/// pass physical keys through to the OS; the second also returns a notice for
+/// the user.
 pub fn for_layout(
     keymap: &Keymap,
     key_code_output: bool,
-    packs: Option<&Path>,
+    packs: Option<&Location>,
 ) -> (Box<dyn InputEngine>, Option<String>) {
     if key_code_output {
         return (passthrough(), None);
@@ -144,25 +147,42 @@ pub fn for_layout(
     match keymap.id.as_str() {
         "english" | "thai" => (Box::new(Direct::new(keymap)), None),
         "korean" => (Box::new(Hangul::new(keymap)), None),
-        "japanese" => match load_japanese(packs) {
-            Ok(converter) => (
-                Box::new(Composer::new(keymap, Style::Japanese, Box::new(converter))),
-                None,
-            ),
-            Err(error) => (
-                passthrough(),
-                Some(format!(
-                    "The Japanese language pack {error}. Japanese uses the OS input source."
-                )),
-            ),
-        },
+        "japanese" => composer(keymap, Style::Japanese, "Japanese", load_japanese(packs)),
+        "chinese" => composer(keymap, Style::Chinese, "Chinese", load_chinese(packs)),
         _ => (passthrough(), None),
     }
 }
 
-fn load_japanese(root: Option<&Path>) -> Result<Japanese, PackError> {
-    let root = root.ok_or(PackError::Missing)?;
-    Japanese::load(&packs::read(root, packs::JAPANESE)?)
+fn composer(
+    keymap: &Keymap,
+    style: Style,
+    language: &str,
+    converter: Result<Box<dyn Converter>, PackError>,
+) -> (Box<dyn InputEngine>, Option<String>) {
+    match converter {
+        Ok(converter) => (Box::new(Composer::new(keymap, style, converter)), None),
+        Err(error) => (
+            passthrough(),
+            Some(format!(
+                "The {language} language pack {error}. {language} uses the OS input source."
+            )),
+        ),
+    }
+}
+
+fn load_japanese(packs: Option<&Location>) -> Result<Box<dyn Converter>, PackError> {
+    let packs = packs.ok_or(PackError::Missing)?;
+    let files = packs::read(&packs.root, packs::JAPANESE)?;
+    Ok(Box::new(Japanese::load(&files)?))
+}
+
+fn load_chinese(packs: Option<&Location>) -> Result<Box<dyn Converter>, PackError> {
+    let packs = packs.ok_or(PackError::Missing)?;
+    // librime maps the files itself: this only checks them first.
+    packs::read(&packs.root, packs::CHINESE)?;
+    let user = packs.user.as_deref().ok_or(PackError::Failed)?;
+    let rime = Rime::open(&packs.library, &packs.root.join("chinese"), user)?;
+    Ok(Box::new(Chinese::new(rime)))
 }
 
 struct Passthrough;
@@ -179,15 +199,17 @@ impl InputEngine for Passthrough {
 
 #[cfg(test)]
 mod tests {
-    use super::{EngineModifiers, Output, for_layout, needs_pack};
+    use super::{EngineModifiers, Output, PanelAction, for_layout, needs_pack};
     use crate::config::{LAYOUT_IDS, load_keymap};
     use crate::keyboard::Key;
+    use crate::packs::Location;
     use std::path::Path;
 
     /// Needs `scripts/fetch-packs.sh target/debug`.
     #[test]
     fn japanese_types_kanji_from_its_pack() {
-        let packs = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug/packs");
+        let build = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug/mindskiboard");
+        let packs = Location::beside(&build).unwrap();
         let keymap = load_keymap(Path::new(""), "japanese").0;
         let (mut engine, notice) = for_layout(&keymap, false, Some(&packs));
         if let Some(notice) = notice {
@@ -206,11 +228,43 @@ mod tests {
     }
 
     #[test]
+    fn chinese_types_sentences_from_its_pack() {
+        let _turn = super::rime::tests::turn();
+        let Some(packs) = super::rime::tests::installed("engine") else {
+            return;
+        };
+        use Key::*;
+        let keymap = load_keymap(Path::new(""), "chinese").0;
+        let plain = EngineModifiers::default();
+        let (mut engine, notice) = for_layout(&keymap, false, Some(&packs));
+        assert_eq!(notice, None);
+        let mut type_keys = |keys: &[Key]| {
+            keys.iter()
+                .flat_map(|key| engine.press(*key, plain))
+                .collect::<Vec<_>>()
+        };
+        let text = |text: &str| vec![Output::Text(text.into())];
+        assert_eq!(type_keys(&[N, I, H, A, O, Space]), text("你好"));
+        assert_eq!(type_keys(&[N, I, H, A, O, Enter]), text("nihao"));
+        assert_eq!(type_keys(&[N, I, H, A, O, Comma]), text("你好，"));
+        assert_eq!(type_keys(&[X, I, Quote, A, N, Space]), text("西安"));
+        // The first word, then the rest of the sentence.
+        type_keys(&[W, O, D, E, S, H, O, U, J, I, M, E, I, D, I, A, N, L, E]);
+        let view = engine.panel().unwrap();
+        let index = view.candidates.iter().position(|c| c == "我的").unwrap();
+        assert_eq!(engine.act(PanelAction::Pick(index)), []);
+        assert_eq!(engine.panel().unwrap().picked, "我的");
+        assert_eq!(engine.press(Space, plain), text("我的手机没电了"));
+        drop(engine);
+        std::fs::remove_dir_all(packs.user.unwrap()).unwrap();
+    }
+
+    #[test]
     fn compatibility_mode_routes_every_layout_through_the_os() {
         for id in LAYOUT_IDS {
             let keymap = load_keymap(Path::new(""), id).0;
             let own_engine = ["english", "thai", "korean"].contains(&id);
-            // No packs here: Japanese falls back to the OS and says so.
+            // No packs here: these languages fall back to the OS and say so.
             let (engine, notice) = for_layout(&keymap, false, None);
             assert_eq!(engine.uses_os_source(), !own_engine, "{id}");
             assert_eq!(notice.is_some(), needs_pack(id, false), "{id}");
@@ -224,6 +278,7 @@ mod tests {
     #[test]
     fn only_languages_with_a_pack_load_late() {
         assert!(needs_pack("japanese", false));
+        assert!(needs_pack("chinese", false));
         assert!(!needs_pack("japanese", true));
         assert!(!needs_pack("korean", false));
     }

@@ -37,8 +37,9 @@ Key decisions (details in CHANGELOG):
   target is the AX focused element, falling back to the frontmost PID.
 - Non-Latin labels use named system fonts because the embedded bitmap font has
   no fallback; icons are SVGs for the same reason.
-- English/Thai/Korean, and Japanese with its language pack, are typed as Unicode
-  by MindsKiBoard engines (Japanese runtime unverified); Chinese uses the OS IME.
+- Every language is typed as Unicode by MindsKiBoard engines. Japanese
+  (`osk-core`) and Chinese (`librime`, loaded at run time) need their language
+  packs; without one the OS input source is used.
 
 Rules: keep UI free of FFI and filesystem access; never derive key codes from
 labels; keep unsafe code at native boundaries; never log typed text or the
@@ -49,9 +50,10 @@ composition buffer.
 Installed (see `Cargo.toml`/`Cargo.lock`, use `--locked`): `slint`/`slint-build`
 =1.19.1, `serde`, `serde_json`; Windows: `windows-sys` 0.61.2,
 `raw-window-handle` 0.6.2; macOS: `objc2` 0.6.5, `objc2-app-kit` 0.3.2,
-`objc2-foundation` 0.3.2, `core-graphics` 0.23.2 (`elcapitan`).
-Proposed only (approval required): an audio backend, Japanese/Chinese engine
-libraries or dictionaries. Review Slint's distribution license and all
+`objc2-foundation` 0.3.2, `core-graphics` 0.23.2 (`elcapitan`). Japanese and
+Chinese: `osk-core` 0.1.1, `libloading` 0.9.1, `sha2` 0.11.3, the official
+`librime` 1.19.0 build and the packs pinned in `scripts/fetch-packs.sh`.
+Proposed only (approval required): an audio backend. Review Slint's distribution license and all
 transitive notices before shipping.
 
 ## Open work
@@ -98,6 +100,24 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
       on-screen keyboard types into Notes (posted events still delivered?) and
       the Secure Input notice shows while remapping is on.
 
+### Japanese and Chinese engines (implemented 2026-12-23)
+
+[Spec](superpowers/specs/2026-12-23-cjk-ime-design.md),
+[plan](superpowers/plans/2026-12-23-cjk-ime.md), measurements in
+`tools/ime-bench/README.md`.
+
+- [ ] macOS runtime of Chinese: `nihao` Space, a partial pick, punctuation,
+      Remap, hidden keyboard, switching between Chinese and Japanese.
+- [ ] Windows: compile, `tools/ime-bench`, `scripts/fetch-packs.sh`, and the
+      same runtime checks. A language change must keep
+      the keys in place: the window grows from its top edge there.
+- [ ] The strip's 66 px can be taken away without having been added when the
+      window was at its minimum height or as tall as the screen.
+- [ ] Before distribution: review the licenses of the libraries inside the
+      `librime` binary and complete `THIRD_PARTY_NOTICES.md`.
+- [ ] Idle memory with Japanese (its dictionary takes about 55 MB of the
+      100 MiB target).
+
 ### Window geometry
 
 - [ ] Restore window geometry safely across missing monitors and DPI changes.
@@ -123,9 +143,6 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
 
 ### After MVP
 
-- [ ] **Japanese and Chinese engines** (see notes below). Design
-      approved 2026-12-23: [spec](superpowers/specs/2026-12-23-cjk-ime-design.md),
-      [plan](superpowers/plans/2026-12-23-cjk-ime.md).
 - [ ] **OS IME validation** for Japanese/Chinese and Compatibility Mode:
       composition, candidates, commit/cancel, backspace in native editors and
       Chrome, recording exact input-source names.
@@ -133,21 +150,6 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
       `src/audio.rs` with bounded preloaded samples and zero idle work.
 - [ ] Custom shortcuts / global hotkey to toggle the keyboard.
 - [ ] Startup time measurement and baseline.
-
-#### Japanese / Chinese engine notes
-
-- `InputEngine` implementations created only when the layout is selected; a
-  candidate bar above the board; commit the chosen candidate as Unicode text.
-- Japanese: romaji -> kana is algorithmic. Kana -> kanji needs a dictionary in
-  an optional language pack. Candidates: Mozc, SKK dictionaries.
-- Chinese: pinyin -> hanzi needs dictionary and frequency data in an optional
-  pack. Candidates: librime (Rime) and its data, libpinyin.
-- Measured on macOS (2026-12-23, `tools/ime-bench/README.md`): `osk-core` for
-  Japanese and `librime` for Chinese gave the best results. Both are approved
-  dependencies; Windows is not measured.
-- Prefer algorithms over machine learning; never load dictionaries at startup.
-- Licenses, data size, memory and startup cost are not verified; review before
-  adding any dependency or data.
 
 ## Known limitations
 

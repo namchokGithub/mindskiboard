@@ -109,7 +109,7 @@ export component SettingsWindow inherits Window {
     in property <bool> muted: false;
     in property <bool> key-code-output: false;
     in property <bool> physical-remap: false;
-    // False when the layout uses the OS input source (Japanese, Chinese, Compatibility Mode).
+    // False when the layout uses the OS input source (Compatibility Mode, or no language pack).
     in property <bool> remap-available: true;
     in property <bool> pinned: true;
     in property <color> surface: #20242b;
@@ -335,7 +335,7 @@ export component SettingsWindow inherits Window {
                     spacing: 12px;
                     Text { text: "Languages"; color: root.text-color; font-size: 18px; font-weight: 600; }
                     Text {
-                        text: "English, Thai, Korean and Japanese are typed by MindsKiBoard as Unicode text. Chinese, Compatibility mode, and Japanese without its language pack send physical key codes through your active OS input source / IME.";
+                        text: "MindsKiBoard types every language as Unicode text. Compatibility mode, and Japanese or Chinese without its language pack, send physical key codes through your active OS input source / IME.";
                         color: root.text-color; opacity: 0.78; font-size: 12px; wrap: word-wrap;
                     }
                     HorizontalLayout {

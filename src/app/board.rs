@@ -140,11 +140,22 @@ pub(super) fn fit_strip(state: &mut State) {
     let Some(window) = platform::geometry() else {
         return;
     };
+    let before = (
+        state.settings.strip_room,
+        state.expanded_height,
+        state.settings.geometry.height,
+    );
     if let Some(change) = state.take_strip_change()
         && !state.collapsed
         && let Err(error) = platform::set_window_size(window.width, window.height + change)
     {
         crate::log::error(&format!("candidate-strip {error}"));
+        // The window kept its size: do not take the room away later.
+        (
+            state.settings.strip_room,
+            state.expanded_height,
+            state.settings.geometry.height,
+        ) = before;
     }
 }
 

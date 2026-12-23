@@ -296,7 +296,8 @@ usable on its own.
 - **Slow first load** with remapping on. The router turns remapping off when
   the UI thread is blocked for 250 ms. Loading ahead of the first key avoids
   this, but slow disks are not measured.
-- **Windows.** `librime` may need the Visual C++ runtime on the user's machine.
+- **Windows.** `librime` is not run there yet. Its DLL is x64 only and imports
+  only `KERNEL32` and `USER32`, so it needs no Visual C++ runtime.
 - **macOS.** A Developer ID build must sign the library as well as the app.
 
 ## Left to the builder

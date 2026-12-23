@@ -155,6 +155,7 @@ pub(super) fn indicator_code(
         "thai" => Some("TH"),
         "korean" => Some("KO"),
         "japanese" => Some("JA"),
+        "chinese" => Some("ZH"),
         _ => None,
     }
 }
@@ -380,6 +381,7 @@ mod tests {
         assert_eq!(indicator_code(true, "thai", false), Some("TH"));
         assert_eq!(indicator_code(true, "korean", false), Some("KO"));
         assert_eq!(indicator_code(true, "japanese", false), Some("JA"));
+        assert_eq!(indicator_code(true, "chinese", false), Some("ZH"));
         assert_eq!(indicator_code(true, "japanese", true), None);
         assert_eq!(indicator_code(true, "korean", true), None);
         assert_eq!(indicator_code(false, "korean", false), None);
