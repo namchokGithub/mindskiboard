@@ -12,15 +12,17 @@ Both platforms share one Slint UI and Rust coordinator:
 - Proportional ANSI layouts in three sizes (`compact`, `extended`, `full`) and
   five languages; local Shift/Ctrl/Alt/Cmd-or-Win and Caps Lock latches, `Fn`
   layer, held-key repeat.
-- Independent input engines: English, Thai and Korean type correctly whatever
-  the OS input source is. Korean composes Hangul syllables inline.
+- Independent input engines: English, Thai, Korean, Japanese and Simplified
+  Chinese type correctly whatever the OS input source is. Korean composes Hangul
+  syllables inline; Japanese and Chinese convert in a candidate strip above the
+  keys and need their language packs.
 - Compact main window with language/size dropdowns, collapse, Quick Settings;
   8-section Settings window with auto-save; System Tray (Windows) / Menu Bar
   (macOS) menu opened by left or right click, with Language and Theme
   submenus that open on hover; four themes (`neutral`, `fluent`, `liquid_glass`, `mechanical`).
 
-macOS is the primary test platform. Windows has not been compiled or run since
-2026-12-07; see [docs/PLAN.md](docs/PLAN.md) for open work and
+macOS is the primary test platform. Windows has only been compile-checked since
+2026-12-07, not run; see [docs/PLAN.md](docs/PLAN.md) for open work and
 [CHANGELOG.md](CHANGELOG.md) for completed work.
 
 ## Planned features
@@ -169,7 +171,8 @@ use defaults):
   "muted": false,
   "always_on_top": true,
   "key_code_output": false,
-  "physical_remap": false
+  "physical_remap": false,
+  "japanese_kana": false
 }
 ```
 
@@ -212,18 +215,46 @@ file rotates to `poc.log.1`.
 
 ```text
 src/app/               Coordinator: wiring, state, board, actions, windows
-src/engine/            Input engines: Direct (English/Thai), Hangul (Korean), passthrough
+src/engine/            Input engines: Direct (English/Thai), Hangul (Korean), Composer (Japanese/Chinese), passthrough
 src/input/             Physical Keyboard Remapping router (swallow/pass, queue, fail-open)
 src/keyboard.rs        Physical keys, modifier latches, paired events, Unicode output
 src/layout.rs          Proportional ANSI layout engine and Fn layer
 src/config.rs          Versioned JSON validation, fallback, and safe persistence
 src/log.rs             Privacy-safe error log
+src/packs.rs           Optional language packs, checked by SHA-256
 src/platform/          Native input, window, and tray/menu bar backends per OS
 ui/                    Slint UI: main, keyboard, settings, quick settings, tray menu, icons
 assets/                Embedded form factors, layouts, and themes
+packs/                 Compiled Chinese dictionary
+scripts/               macOS bundle and language pack download
+tools/ime-bench/       Benchmark of Japanese/Chinese conversion libraries
 docs/                  Requirements and plan
 CHANGELOG.md           Completed work by date
 ```
+
+## Credits
+
+MindsKiBoard is built on the work of these projects. Thank you!
+
+| Project | Used for | License |
+|---|---|---|
+| [Slint](https://github.com/slint-ui/slint) | User interface | GPL-3.0, Slint Royalty-free or Slint Software License |
+| [librime](https://github.com/rime/librime) (RIME) | Chinese conversion | BSD-3-Clause |
+| [rime-pinyin-simp](https://github.com/rime/rime-pinyin-simp) | Simplified Chinese dictionary | Apache-2.0 |
+| [osk-core](https://github.com/jjtc/ki-osk) | Japanese conversion | MIT |
+| [Mozc](https://github.com/google/mozc) | Japanese dictionary data, including IPAdic (NAIST/ICOT) and the Okinawa dictionary; packaged by [ki-osk-lang-content](https://github.com/jjtc/ki-osk-lang-content) | BSD-3-Clause, NAIST/ICOT terms, public domain |
+| [Lucide](https://github.com/lucide-icons/lucide) | Icons | ISC |
+| [objc2](https://github.com/madsmtm/objc2) and its framework crates | macOS integration | MIT |
+| [core-graphics](https://github.com/servo/core-foundation-rs) | macOS keyboard events | MIT or Apache-2.0 |
+| [windows-sys](https://github.com/microsoft/windows-rs) | Windows integration | MIT or Apache-2.0 |
+| [raw-window-handle](https://github.com/rust-windowing/raw-window-handle) | Windows window access | MIT, Apache-2.0 or Zlib |
+| [libloading](https://github.com/nagisa/rust_libloading) | Loading librime at run time | ISC |
+| [serde](https://github.com/serde-rs/serde) and [serde_json](https://github.com/serde-rs/json) | Settings, layouts and themes | MIT or Apache-2.0 |
+| [sha2](https://github.com/RustCrypto/hashes) (RustCrypto) | Checking language packs | MIT or Apache-2.0 |
+
+License texts for the Japanese and Chinese parts are in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), which is not complete yet;
+`Cargo.lock` lists every crate.
 
 ## Documentation and licensing
 

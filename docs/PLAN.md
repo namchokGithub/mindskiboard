@@ -106,10 +106,9 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
 [plan](superpowers/plans/2026-12-23-cjk-ime.md), measurements in
 `tools/ime-bench/README.md`.
 
-- [ ] macOS runtime of Chinese: `nihao` Space, a partial pick, punctuation,
-      Remap, hidden keyboard, switching between Chinese and Japanese.
-- [ ] Windows: compile, `tools/ime-bench`, `scripts/fetch-packs.sh`, and the
-      same runtime checks. A language change must keep
+- [ ] Windows: compile, `tools/ime-bench`, `scripts/fetch-packs.sh`, then at
+      runtime: conversion, a partial pick, punctuation, Remap, hidden keyboard,
+      switching between Chinese and Japanese (macOS: user-reported working). A language change must keep
       the keys in place: the window grows from its top edge there.
 - [ ] The strip's 66 px can be taken away without having been added when the
       window was at its minimum height or as tall as the screen.

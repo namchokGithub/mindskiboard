@@ -13,8 +13,8 @@ the 2026-12-07 P1 closure unless stated.
   keyboard is hidden or collapsed). ENG / JP in the toolbar picks the key
   labels. macOS: user-reported working on 2026-12-23. Windows: compile check
   only, pending.
-- Simplified Chinese (Pinyin) engine with `librime` in the same strip. Runtime
-  pending on both OSes.
+- Simplified Chinese (Pinyin) engine with `librime` in the same strip. macOS:
+  user-reported working on 2026-12-23. Windows: compile check only, pending.
 - `scripts/fetch-packs.sh`; the macOS bundle script now includes the packs.
 
 ## 2026-12-11
