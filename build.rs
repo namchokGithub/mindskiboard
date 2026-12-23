@@ -3,7 +3,17 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
+/// Font sizes in physical pixels, embedded besides the `font-size` values in
+/// `ui/`. Slint embeds those for 100% scale only and draws text with the
+/// largest size that fits, so without these all default-font text is capped at
+/// the largest one on Retina and scaled Windows displays. The last size is the
+/// 20 px heading at 200%; larger scales reuse it. Big sizes take the most room,
+/// so only the ones that 200% needs are here.
+const FONT_SIZES: &str = "11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,32,34,36,40";
+
 fn main() {
+    // SAFETY: this build script has no other thread yet.
+    unsafe { env::set_var("SLINT_FONT_SIZES", FONT_SIZES) };
     let config = slint_build::CompilerConfiguration::new()
         .embed_resources(slint_build::EmbedResourcesKind::EmbedForSoftwareRenderer);
     slint_build::compile_with_config("ui/main.slint", config)

@@ -16,6 +16,12 @@ the 2026-12-07 P1 closure unless stated.
   Themes accept an optional `accent` color; `fluent` uses it.
 - "Reset all settings" asks for confirmation first.
 
+### Fixed
+- Default-font text was drawn too small on Retina and scaled Windows displays,
+  because only the 100% font sizes were embedded. `build.rs` now embeds sizes
+  up to 200% (about 2 MB more).
+- The backquote key had no label.
+
 ### Added
 - Settings: Open Folder, the ENG / JP choice for Japanese keys, and the state
   of the language pack.

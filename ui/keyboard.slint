@@ -87,6 +87,12 @@ export component KeyCap inherits Rectangle {
         icon-size: root.primary-font;
     }
 
+    // Never shown. Key labels come from JSON at run time, but only glyphs in
+    // `ui/` strings are embedded: list every non-ASCII default-font label
+    // here, and the backquote, which Slint does not embed by itself. The
+    // compiler drops strings of unused properties, so this is an element.
+    if root.unit-px < 0px : Text { text: "`⌫←↑→↓"; }
+
     if !root.dual && root.icon == "" : Text {
         x: root.pad;
         y: root.press-offset - (root.is-mech ? 1px : 0px);
