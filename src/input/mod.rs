@@ -306,6 +306,7 @@ impl Router {
 
     /// The native hook can no longer be trusted (for example the OS keeps
     /// disabling it): turn remap off and pass every key.
+    #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
     pub fn fail_open(&self) {
         self.disable(Notice::FailOpen);
     }

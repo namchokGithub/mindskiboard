@@ -909,10 +909,10 @@ pub fn geometry() -> Option<Geometry> {
     }
 }
 fn remember_geometry() {
-    if !APPLYING.get() {
-        if let Some(geometry) = geometry() {
-            SETTINGS.with_borrow_mut(|settings| settings.geometry = geometry);
-        }
+    if !APPLYING.get()
+        && let Some(geometry) = geometry()
+    {
+        SETTINGS.with_borrow_mut(|settings| settings.geometry = geometry);
     }
 }
 fn apply_geometry(hwnd: HWND, desired: Geometry) -> Result<(), String> {
@@ -1136,10 +1136,10 @@ unsafe extern "system" fn nonactivating_window(
             }
             return MA_NOACTIVATE as LRESULT;
         }
-        if message == WM_NCHITTEST {
-            if let Some(hit) = hit_test(hwnd, lparam) {
-                return hit;
-            }
+        if message == WM_NCHITTEST
+            && let Some(hit) = hit_test(hwnd, lparam)
+        {
+            return hit;
         }
         if message == WM_GETMINMAXINFO && lparam != 0 {
             let result = DefSubclassProc(hwnd, message, wparam, lparam);
@@ -1183,12 +1183,12 @@ unsafe extern "system" fn nonactivating_window(
         if message == WM_WINDOWPOSCHANGED {
             remember_geometry();
         }
-        if (message == WM_DISPLAYCHANGE || message == WM_DPICHANGED) && !APPLYING.get() {
-            if let Some(current) = geometry() {
-                if let Err(error) = apply_geometry(hwnd, current) {
-                    crate::log::error(&format!("window-geometry {error}"));
-                }
-            }
+        if (message == WM_DISPLAYCHANGE || message == WM_DPICHANGED)
+            && !APPLYING.get()
+            && let Some(current) = geometry()
+            && let Err(error) = apply_geometry(hwnd, current)
+        {
+            crate::log::error(&format!("window-geometry {error}"));
         }
         result
     }
@@ -1226,10 +1226,10 @@ unsafe extern "system" fn settings_window(
 ) -> LRESULT {
     // SAFETY: comctl32 invokes this for the installed live HWND only.
     unsafe {
-        if message == WM_NCHITTEST {
-            if let Some(hit) = settings_hit_test(hwnd, lparam) {
-                return hit;
-            }
+        if message == WM_NCHITTEST
+            && let Some(hit) = settings_hit_test(hwnd, lparam)
+        {
+            return hit;
         }
         if message == WM_NCDESTROY {
             RemoveWindowSubclass(hwnd, Some(settings_window), id);
@@ -1251,10 +1251,10 @@ unsafe extern "system" fn quick_settings_window(
         if message == WM_MOUSEACTIVATE {
             return MA_NOACTIVATE as LRESULT;
         }
-        if message == WM_NCHITTEST {
-            if let Some(hit) = settings_hit_test(hwnd, lparam) {
-                return hit;
-            }
+        if message == WM_NCHITTEST
+            && let Some(hit) = settings_hit_test(hwnd, lparam)
+        {
+            return hit;
         }
         if message == WM_STYLECHANGING && wparam as i32 == GWL_EXSTYLE && lparam != 0 {
             let result = DefSubclassProc(hwnd, message, wparam, lparam);

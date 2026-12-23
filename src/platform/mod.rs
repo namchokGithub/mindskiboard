@@ -11,6 +11,7 @@ pub type Wake = std::sync::Arc<dyn Fn() + Send + Sync>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RemapError {
     /// The named OS permission is missing (a prompt may have been shown).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     PermissionNeeded(&'static str),
     Failed(String),
 }
