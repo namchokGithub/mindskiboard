@@ -151,13 +151,39 @@ pub(super) fn text_on(
     }
 }
 
+/// Label color of a pressed key. Only Liquid Glass changes it.
+pub(super) fn pressed_text(theme: &config::Theme) -> slint::Color {
+    let text = color(&theme.text);
+    if theme.id == "liquid_glass" {
+        text_on(color(&theme.pressed), text, color(&theme.background))
+    } else {
+        text
+    }
+}
+
 pub(super) fn apply_theme(ui: &MainWindow, theme: &config::Theme) {
     ui.set_surface(color(&theme.background));
     ui.set_key_color(color(&theme.key));
     ui.set_pressed_color(color(&theme.pressed));
     ui.set_text_color(color(&theme.text));
+    ui.set_active_text_color(pressed_text(theme));
     ui.set_key_radius(theme.radius);
     ui.set_current_theme(theme.id.clone().into());
+    platform::set_backdrop((theme.id == "liquid_glass").then(|| {
+        if luminance(color(&theme.background)) > luminance(color(&theme.text)) {
+            platform::Backdrop::Light
+        } else {
+            platform::Backdrop::Dark
+        }
+    }));
+    ui.set_glass_tint(platform::backdrop_tint());
+}
+
+/// Sets the window opacity. On Windows the blur depends on it.
+pub(super) fn set_opacity(ui: &MainWindow, value: f64) -> Result<(), String> {
+    let result = platform::set_opacity(value);
+    ui.set_glass_tint(platform::backdrop_tint());
+    result
 }
 
 pub(super) fn theme_display_name(id: &str) -> &'static str {

@@ -109,7 +109,7 @@ export component TrayMenuWindow inherits Window {
     // Click or accessibility action on a submenu row: open it at once.
     callback submenu-activated(int /* kind */, length /* row-y */);
 
-    property <bool> is-light: root.current-theme == "fluent";
+    property <bool> is-light: root.surface.to-hsv().value > 0.5;
     property <color> card-bg: root.is-light ? #ffffff : root.surface;
     property <color> divider-color: root.is-light ? #e6e8ec : root.key-color;
     property <color> hover-color: root.is-light ? #f0f2f5 : root.key-color.brighter(0.10);
@@ -286,7 +286,7 @@ export component TraySubmenuWindow inherits Window {
     // The pointer reached the flyout: cancel a pending switch to another row.
     callback entered;
 
-    property <bool> is-light: root.current-theme == "fluent";
+    property <bool> is-light: root.surface.to-hsv().value > 0.5;
     property <color> card-bg: root.is-light ? #ffffff : root.surface;
     property <color> hover-color: root.is-light ? #f0f2f5 : root.key-color.brighter(0.10);
     property <color> selected-color: root.is-light ? #eef0f3 : root.key-color.brighter(0.16);

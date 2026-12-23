@@ -6,25 +6,32 @@ use std::rc::{Rc, Weak};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::{AnyThread, DefinedClass, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
+    NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
     NSApplication, NSApplicationActivationPolicy,
     NSApplicationDidChangeScreenParametersNotification, NSAutoresizingMaskOptions,
     NSBackingStoreType, NSBitmapImageRep, NSColor, NSCompositingOperation, NSDeviceRGBColorSpace,
     NSEvent, NSEventMask, NSFloatingWindowLevel, NSImage, NSNormalWindowLevel, NSPanel, NSScreen,
     NSStatusBar, NSStatusItem, NSTrackingArea, NSTrackingAreaOptions, NSVariableStatusItemLength,
-    NSView, NSWindowStyleMask,
+    NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
+    NSVisualEffectView, NSWindowStyleMask,
 };
 use objc2_foundation::{
     MainThreadMarker, NSData, NSDate, NSDefaultRunLoopMode, NSNotification, NSNotificationCenter,
     NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString,
 };
-use slint::platform::software_renderer::{RepaintBufferType, SoftwareRenderer};
+use slint::platform::software_renderer::{
+    PremultipliedRgbaColor, RepaintBufferType, SoftwareRenderer,
+};
 use slint::platform::{Platform, PointerEventButton, Renderer, WindowAdapter, WindowEvent};
-use slint::{LogicalPosition, LogicalSize, PhysicalSize, PlatformError, Rgb8Pixel, Window};
+use slint::{LogicalPosition, LogicalSize, PhysicalSize, PlatformError, Window};
 
 use crate::config::{
     COLLAPSED_HEIGHT, Geometry, MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, Settings,
 };
-use crate::platform::{CANDIDATE_GAP, CANDIDATE_PANEL, Rect, TrayAction, panel_origin};
+use crate::platform::{Backdrop, CANDIDATE_GAP, CANDIDATE_PANEL, Rect, TrayAction, panel_origin};
+
+/// Corner radius of the keyboard window while the blur is shown.
+const GLASS_RADIUS: f64 = 16.0;
 
 type TrayCallback = Box<dyn Fn(TrayAction)>;
 
@@ -120,22 +127,77 @@ pub fn set_window_size(width: f64, height: f64) {
         }
     });
 }
+/// Shows the system blur behind the main keyboard, or hides it for `None`.
+/// Reduce Transparency is handled by AppKit, which then draws a solid color.
+pub fn set_backdrop(backdrop: Option<Backdrop>) {
+    PANEL.with_borrow(|weak| {
+        let Some(adapter) = weak.upgrade() else {
+            return;
+        };
+        let blur = adapter.blur.borrow();
+        let Some(blur) = blur.as_ref() else {
+            return;
+        };
+        if let Some(backdrop) = backdrop {
+            // SAFETY: both names are immutable constants owned by AppKit.
+            let name = unsafe {
+                match backdrop {
+                    Backdrop::Light => NSAppearanceNameAqua,
+                    Backdrop::Dark => NSAppearanceNameDarkAqua,
+                }
+            };
+            blur.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
+        }
+        let shown = backdrop.is_some();
+        blur.setHidden(!shown);
+        adapter.panel.setOpaque(!shown);
+        let color = if shown {
+            NSColor::clearColor()
+        } else {
+            NSColor::windowBackgroundColor()
+        };
+        adapter.panel.setBackgroundColor(Some(&color));
+        let radius = if shown { GLASS_RADIUS } else { 0.0 };
+        round_layer(blur, radius);
+        if let Some(view) = adapter.view.borrow().as_ref() {
+            round_layer(view, radius);
+        }
+        adapter.panel.invalidateShadow();
+        adapter.dirty.set(true);
+    });
+}
+
+/// How much of the theme background covers the blur.
+pub fn backdrop_tint() -> f32 {
+    PANEL.with_borrow(|weak| {
+        let shown = weak.upgrade().is_some_and(|adapter| {
+            let blur = adapter.blur.borrow();
+            blur.as_ref().is_some_and(|blur| !blur.isHidden())
+        });
+        if shown { 0.3 } else { 1.0 }
+    })
+}
+
+fn round_layer(view: &NSView, radius: f64) {
+    view.setWantsLayer(true);
+    // SAFETY: after `setWantsLayer(true)`, `view.layer` is an AppKit-owned CALayer;
+    // `setCornerRadius:` (CGFloat/f64) and `setMasksToBounds:` (bool) are standard selectors.
+    unsafe {
+        let layer: *mut objc2::runtime::AnyObject = msg_send![view, layer];
+        if !layer.is_null() {
+            let _: () = msg_send![layer, setCornerRadius: radius];
+            let _: () = msg_send![layer, setMasksToBounds: true];
+        }
+    }
+}
+
 fn apply_rounded_corners(adapter: &PanelAdapter, radius: f64) {
     adapter.panel.setOpaque(false);
     adapter
         .panel
         .setBackgroundColor(Some(&NSColor::clearColor()));
     if let Some(view) = adapter.view.borrow().as_ref() {
-        view.setWantsLayer(true);
-        // SAFETY: after `setWantsLayer(true)`, `view.layer` is an AppKit-owned CALayer;
-        // `setCornerRadius:` (CGFloat/f64) and `setMasksToBounds:` (bool) are standard selectors.
-        unsafe {
-            let layer: *mut objc2::runtime::AnyObject = msg_send![&**view, layer];
-            if !layer.is_null() {
-                let _: () = msg_send![layer, setCornerRadius: radius];
-                let _: () = msg_send![layer, setMasksToBounds: true];
-            }
-        }
+        round_layer(view, radius);
     }
 }
 
@@ -647,7 +709,9 @@ struct PanelAdapter {
     renderer: SoftwareRenderer,
     panel: Retained<KeyboardPanel>,
     view: RefCell<Option<Retained<KeyboardView>>>,
-    pixels: RefCell<Vec<Rgb8Pixel>>,
+    /// System blur behind the main keyboard; hidden unless a theme uses it.
+    blur: RefCell<Option<Retained<NSVisualEffectView>>>,
+    pixels: RefCell<Vec<PremultipliedRgbaColor>>,
     dirty: Cell<bool>,
     size: Cell<PhysicalSize>,
     scale: Cell<f32>,
@@ -684,18 +748,36 @@ impl PanelAdapter {
             renderer: SoftwareRenderer::new_with_repaint_buffer_type(RepaintBufferType::NewBuffer),
             panel,
             view: RefCell::new(None),
+            blur: RefCell::new(None),
             pixels: RefCell::new(Vec::new()),
             dirty: Cell::new(true),
             size: Cell::new(PhysicalSize::new(0, 0)),
             scale: Cell::new(0.0),
             observer: RefCell::new(None),
         });
-        let view = KeyboardView::new(mtm, frame, Rc::downgrade(&adapter));
-        view.setAutoresizingMask(
-            NSAutoresizingMaskOptions::ViewWidthSizable
-                | NSAutoresizingMaskOptions::ViewHeightSizable,
-        );
-        adapter.panel.setContentView(Some(&view));
+        let bounds = NSRect::new(NSPoint::new(0.0, 0.0), frame.size);
+        let fill = NSAutoresizingMaskOptions::ViewWidthSizable
+            | NSAutoresizingMaskOptions::ViewHeightSizable;
+        let view = KeyboardView::new(mtm, bounds, Rc::downgrade(&adapter));
+        view.setAutoresizingMask(fill);
+        if is_main {
+            // The blur must be a sibling below the keyboard: a subview would
+            // cover it.
+            let blur = NSVisualEffectView::initWithFrame(NSVisualEffectView::alloc(mtm), bounds);
+            blur.setAutoresizingMask(fill);
+            blur.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
+            blur.setMaterial(NSVisualEffectMaterial::HUDWindow);
+            // The panel is never key, which would otherwise turn the blur off.
+            blur.setState(NSVisualEffectState::Active);
+            blur.setHidden(true);
+            let container = NSView::initWithFrame(NSView::alloc(mtm), bounds);
+            container.addSubview(&blur);
+            container.addSubview(&view);
+            adapter.panel.setContentView(Some(&container));
+            adapter.blur.replace(Some(blur));
+        } else {
+            adapter.panel.setContentView(Some(&view));
+        }
         if is_main {
             adapter
                 .panel
@@ -794,14 +876,14 @@ impl PanelAdapter {
             return;
         }
         let mut pixels = self.pixels.borrow_mut();
-        pixels.resize(width * height, Rgb8Pixel::default());
+        pixels.resize(width * height, PremultipliedRgbaColor::default());
         self.renderer.render(&mut pixels, width);
-        // SAFETY: null planes asks AppKit to allocate width*height RGB pixels.
+        // SAFETY: null planes asks AppKit to allocate width*height RGBA pixels.
         // The explicit stride and sample count below match every write.
         let bitmap = unsafe {
             NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
                 NSBitmapImageRep::alloc(), std::ptr::null_mut(), width as isize, height as isize,
-                8, 3, false, false, NSDeviceRGBColorSpace, (width * 3) as isize, 24,
+                8, 4, true, false, NSDeviceRGBColorSpace, (width * 4) as isize, 32,
             )
         };
         let Some(bitmap) = bitmap else {
@@ -811,11 +893,11 @@ impl PanelAdapter {
         if data.is_null() {
             return;
         }
-        // SAFETY: bitmap owns this contiguous RGB allocation for the duration
+        // SAFETY: bitmap owns this contiguous RGBA allocation for the duration
         // of the draw; there is no other alias while bytes are being written.
-        let bytes = unsafe { std::slice::from_raw_parts_mut(data, width * height * 3) };
-        for (dst, pixel) in bytes.as_chunks_mut::<3>().0.iter_mut().zip(pixels.iter()) {
-            *dst = [pixel.r, pixel.g, pixel.b];
+        let bytes = unsafe { std::slice::from_raw_parts_mut(data, width * height * 4) };
+        for (dst, pixel) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(pixels.iter()) {
+            *dst = [pixel.red, pixel.green, pixel.blue, pixel.alpha];
         }
         // SAFETY: bitmap and rectangles are valid; no hint dictionary is passed.
         // Slint and this NSView use a top-left origin. Ask AppKit to respect it.

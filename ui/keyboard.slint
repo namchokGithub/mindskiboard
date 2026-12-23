@@ -11,6 +11,8 @@ export component KeyCap inherits Rectangle {
     in property <color> key-color: #394351;
     in property <color> pressed-color: #5277b0;
     in property <color> text-color: #f1f3f5;
+    // Label color on a pressed or latched Liquid Glass key.
+    in property <color> active-text-color: #ffffff;
     in property <float> radius: 6;
     in property <string> theme-style: "neutral";
     in property <string> font-family: "";
@@ -23,6 +25,9 @@ export component KeyCap inherits Rectangle {
     property <bool> is-glass: root.theme-style == "liquid_glass";
     property <bool> is-mech: root.theme-style == "mechanical";
     property <bool> down: touch.pressed || root.latched;
+    property <color> label-color: root.is-glass && root.down ? root.active-text-color : root.text-color;
+    // Dimmed labels need more weight where the desktop shows through.
+    property <float> dim: root.is-glass ? 0.7 : 0.55;
     property <length> press-offset: root.is-mech && root.down ? 1.5px : 0px;
     property <length> primary-font: clamp(root.unit-px * 0.28, 10px, 18px);
     property <length> secondary-font: clamp(root.unit-px * 0.20, 8px, 12px);
@@ -31,17 +36,16 @@ export component KeyCap inherits Rectangle {
     border-radius: root.radius * 1px;
     border-width: root.is-fluent || root.is-glass || root.is-mech ? 1px : 0px;
     border-color: root.is-glass
-        ? (root.down ? root.pressed-color.brighter(0.35) : root.key-color.brighter(0.42))
+        ? (root.down ? root.pressed-color : root.key-color.with-alpha(0.55))
         : root.is-mech ? root.key-color.darker(0.55)
         : root.key-color.darker(0.15);
     background: root.is-mech
         ? (root.down ? root.pressed-color.darker(0.35) : root.key-color.darker(0.38))
         : root.is-glass
-            ? (root.down
-                ? @linear-gradient(180deg, root.pressed-color.brighter(0.20) 0%, root.pressed-color 55%, root.pressed-color.darker(0.12) 100%)
-                : touch.has-hover
-                    ? @linear-gradient(180deg, root.key-color.brighter(0.30) 0%, root.key-color.brighter(0.10) 55%, root.key-color 100%)
-                    : @linear-gradient(180deg, root.key-color.brighter(0.20) 0%, root.key-color 55%, root.key-color.darker(0.10) 100%))
+            // Translucent, so the window background shows through the keys.
+            ? (root.down ? root.pressed-color
+                : touch.has-hover ? root.key-color.with-alpha(0.95)
+                : @linear-gradient(180deg, root.key-color.with-alpha(0.85) 0%, root.key-color.with-alpha(0.72) 100%))
             : (root.down ? root.pressed-color
                 : root.is-fluent && touch.has-hover ? root.key-color.darker(0.04) : root.key-color);
     accessible-role: button;
@@ -76,14 +80,14 @@ export component KeyCap inherits Rectangle {
         width: max(parent.width - max(root.radius * 0.9px, 6px), 1px);
         height: 1px;
         background: #ffffff;
-        opacity: root.down ? 0.55 : 0.30;
+        opacity: root.down ? 0.35 : 0.90;
     }
 
     if root.icon != "" : VectorIcon {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2 + root.press-offset - (root.is-mech ? 1px : 0px);
         name: root.icon;
-        icon-color: root.text-color;
+        icon-color: root.label-color;
         icon-size: root.primary-font;
     }
 
@@ -99,7 +103,7 @@ export component KeyCap inherits Rectangle {
         width: max(parent.width - root.pad * 2, 1px);
         height: parent.height;
         text: root.shift-active ? root.secondary : root.primary;
-        color: root.text-color;
+        color: root.label-color;
         font-size: root.primary-font;
         font-family: root.font-family;
         overflow: elide;
@@ -112,8 +116,8 @@ export component KeyCap inherits Rectangle {
         y: root.pad * 0.75 + root.press-offset;
         width: max(parent.width - root.pad * 2, 1px);
         text: root.secondary;
-        color: root.text-color;
-        opacity: root.shift-active ? 1.0 : 0.55;
+        color: root.label-color;
+        opacity: root.shift-active ? 1.0 : root.dim;
         font-size: root.secondary-font;
         font-family: root.font-family;
         overflow: elide;
@@ -126,8 +130,8 @@ export component KeyCap inherits Rectangle {
         width: max(parent.width - root.pad * 2, 1px);
         height: max(parent.height * 0.62, 1px);
         text: root.primary;
-        color: root.text-color;
-        opacity: root.shift-active ? 0.55 : 1.0;
+        color: root.label-color;
+        opacity: root.shift-active ? root.dim : 1.0;
         font-size: root.primary-font;
         font-family: root.font-family;
         overflow: elide;
@@ -154,6 +158,8 @@ export component ChromeButton inherits Rectangle {
     in property <color> text-color: #f1f3f5;
     in property <color> hover-color: #394351;
     in property <color> active-color: #5277b0;
+    // Icon and label color while on.
+    in property <color> active-text-color: root.text-color;
     in property <length> icon-size: 16px;
     callback clicked;
 
@@ -170,7 +176,7 @@ export component ChromeButton inherits Rectangle {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         name: root.icon;
-        icon-color: root.text-color;
+        icon-color: root.active ? root.active-text-color : root.text-color;
         icon-size: root.icon-size;
     }
 
@@ -190,6 +196,8 @@ export component ToolbarChip inherits Rectangle {
     // Toggle chips: highlighted while on.
     in property <bool> active: false;
     in property <color> active-color: #5277b0;
+    // Icon and label color while on.
+    in property <color> active-text-color: root.text-color;
     callback clicked;
 
     height: 26px;
@@ -212,13 +220,13 @@ export component ToolbarChip inherits Rectangle {
                 x: 0px;
                 y: (parent.height - self.height) / 2;
                 name: root.icon;
-                icon-color: root.text-color;
+                icon-color: root.active ? root.active-text-color : root.text-color;
                 icon-size: 16px;
             }
         }
         Text {
             text: root.label;
-            color: root.text-color;
+            color: root.active ? root.active-text-color : root.text-color;
             font-family: root.font-family;
             font-size: 12px;
             vertical-alignment: center;

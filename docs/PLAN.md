@@ -71,6 +71,14 @@ transitive notices before shipping.
       Space and arrow keys.
 - [ ] Runtime check of text size on Retina and on Windows at 125%, 150% and
       200%. Above 200% the largest text stays at its 200% size.
+- [ ] Liquid Glass on macOS: blur over bright, dark and moving content, round
+      corners, readable text, Reduce Transparency, switching to and from the
+      other themes, and CPU and memory compared with `neutral`.
+- [ ] Liquid Glass on Windows 11 22H2+: does Acrylic show on a window that is
+      never active (`WM_NCACTIVATE` is answered as active), does typing keep
+      focus in the target app, and does moving opacity below 100% and back
+      switch between Acrylic and the opaque gradient. Also Windows 10, and
+      Transparency effects off.
 - [ ] macOS runtime of Menu Bar, Hide-to-Tray, Quick Settings and Liquid Glass/
       Mechanical themes (readability, contrast, screen-reader names).
 - [ ] Both OSes: tray/menu bar left and right click open the menu and a

@@ -8,6 +8,11 @@ the 2026-12-07 P1 closure unless stated.
 ## 2026-12-24
 
 ### Changed
+- Liquid Glass theme is now light frosted glass with translucent white keys
+  instead of opaque dark blue. macOS blurs what is behind the keyboard
+  (`NSVisualEffectView`) and rounds the window. Windows 11 22H2 and later uses
+  Acrylic at 100% opacity. Otherwise the window is a light opaque gradient.
+  Settings, Quick Settings and menus stay opaque in the same colors.
 - Settings window redesign, all 8 sections: cards with one row per setting,
   switches instead of long toggle buttons, pictures of each keyboard size and
   theme, shortcuts drawn as keys, and library credits in About. The window

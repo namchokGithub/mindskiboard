@@ -5,7 +5,8 @@ use super::actions::{
     select_theme, sync_if_open, toggle_always_on_top, toggle_key_code_output, toggle_mute,
 };
 use super::board::{
-    apply_theme, color, fit_strip, layout_fonts, luminance, rebuild_board, text_on,
+    apply_theme, color, fit_strip, layout_fonts, luminance, pressed_text, rebuild_board,
+    set_opacity, text_on,
 };
 use super::state::{AuxWindows, State};
 use crate::config::{self, Settings, Theme};
@@ -56,6 +57,7 @@ fn set_previews(win: &SettingsWindow, state: &State) {
                 background: color(&theme.background),
                 key: color(&theme.key),
                 accent: color(&theme.pressed),
+                accent_text: pressed_text(&theme),
                 text: color(&theme.text),
                 radius: theme.radius,
             }
@@ -210,7 +212,7 @@ pub(super) fn create_settings_window(
             };
             let mut state = state.borrow_mut();
             let clamped = (value as f64).clamp(0.3, 1.0);
-            if let Err(error) = platform::set_opacity(clamped) {
+            if let Err(error) = set_opacity(&ui, clamped) {
                 ui.set_notice(error.into());
                 return;
             }
@@ -230,7 +232,7 @@ pub(super) fn create_settings_window(
             };
             let mut state = state.borrow_mut();
             let clamped = (value as f64).clamp(0.3, 1.0);
-            if let Err(error) = platform::set_opacity(clamped) {
+            if let Err(error) = set_opacity(&ui, clamped) {
                 ui.set_notice(error.into());
                 return;
             }
@@ -412,7 +414,7 @@ pub(super) fn create_settings_window(
             ui.set_pinned(defaults.always_on_top);
             apply_theme(&ui, &state.theme);
             platform::apply_settings(&defaults);
-            let _ = platform::set_opacity(defaults.opacity);
+            let _ = set_opacity(&ui, defaults.opacity);
             let _ = platform::set_always_on_top(defaults.always_on_top);
             let _ = platform::reset_geometry();
             rebuild_board(&ui, &mut state);

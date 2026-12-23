@@ -4,7 +4,7 @@ use super::actions::{
     cancel_ui, persist_settings, report, select_theme, sync_if_open, toggle_always_on_top,
     toggle_mute,
 };
-use super::board::{color, fit_strip, theme_display_name};
+use super::board::{color, fit_strip, set_opacity, theme_display_name};
 use super::state::{AuxWindows, State};
 use super::tray_menu::hide_tray_menu_window;
 use crate::{MainWindow, QuickSettingsWindow, config, platform};
@@ -116,7 +116,7 @@ pub(super) fn create_quick_settings_window(
             };
             let mut state = state.borrow_mut();
             let clamped = (value as f64).clamp(0.3, 1.0);
-            if let Err(error) = platform::set_opacity(clamped) {
+            if let Err(error) = set_opacity(&ui, clamped) {
                 ui.set_notice(error.into());
                 return;
             }
@@ -136,7 +136,7 @@ pub(super) fn create_quick_settings_window(
             };
             let mut state = state.borrow_mut();
             let clamped = (value as f64).clamp(0.3, 1.0);
-            if let Err(error) = platform::set_opacity(clamped) {
+            if let Err(error) = set_opacity(&ui, clamped) {
                 ui.set_notice(error.into());
                 return;
             }

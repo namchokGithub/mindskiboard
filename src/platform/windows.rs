@@ -5,7 +5,7 @@ use crate::config::{
     COLLAPSED_HEIGHT, Geometry, MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, Settings,
 };
 use crate::keyboard::{Input, InputError, KeyEvent, Modifiers};
-use crate::platform::{CANDIDATE_GAP, CANDIDATE_PANEL, Rect, TrayAction, panel_origin};
+use crate::platform::{Backdrop, CANDIDATE_GAP, CANDIDATE_PANEL, Rect, TrayAction, panel_origin};
 use crate::{
     CandidatePanelWindow, MainWindow, QuickSettingsWindow, SettingsWindow, TrayMenuWindow,
     TraySubmenuWindow,
@@ -20,10 +20,16 @@ use std::cell::{Cell, RefCell};
 use windows_sys::Win32::Foundation::{
     GetLastError, HWND, LPARAM, LRESULT, POINT, RECT, SetLastError, WPARAM,
 };
+use windows_sys::Win32::Graphics::Dwm::{
+    DWMSBT_NONE, DWMSBT_TRANSIENTWINDOW, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE,
+    DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DEFAULT, DWMWCP_ROUND, DwmExtendFrameIntoClientArea,
+    DwmSetWindowAttribute,
+};
 use windows_sys::Win32::Graphics::Gdi::{
     CreateBitmap, CreateRoundRectRgn, DeleteObject, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST,
     MONITORINFO, MonitorFromWindow, SetWindowRgn,
 };
+use windows_sys::Win32::UI::Controls::MARGINS;
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
@@ -36,11 +42,11 @@ use windows_sys::Win32::UI::Shell::{
     Shell_NotifyIconGetRect, Shell_NotifyIconW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateIconFromResourceEx, CreateIconIndirect, DestroyIcon, GUITHREADINFO, GWL_EXSTYLE,
-    GetClientRect, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetWindowLongPtrW,
-    GetWindowRect, GetWindowThreadProcessId, HICON, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT,
-    HTCAPTION, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_NOTOPMOST, HWND_TOP,
-    HWND_TOPMOST, ICON_BIG, ICON_SMALL, ICONINFO, IDI_APPLICATION, IsWindowVisible,
+    CreateIconFromResourceEx, CreateIconIndirect, DefWindowProcW, DestroyIcon, GUITHREADINFO,
+    GWL_EXSTYLE, GetClientRect, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo,
+    GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, HICON, HTBOTTOM, HTBOTTOMLEFT,
+    HTBOTTOMRIGHT, HTCAPTION, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_NOTOPMOST,
+    HWND_TOP, HWND_TOPMOST, ICON_BIG, ICON_SMALL, ICONINFO, IDI_APPLICATION, IsWindowVisible,
     LR_DEFAULTCOLOR, LWA_ALPHA, LoadIconW, MA_NOACTIVATE, MINMAXINFO, STYLESTRUCT, SW_HIDE,
     SW_SHOWNOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
     SendMessageW, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_APP,
@@ -56,6 +62,13 @@ const TRAY_ICON_PNG: &[u8] = include_bytes!("../logo-64x64.png");
 const APP_ICON_PNG: &[u8] = include_bytes!("../logo-128x128.png");
 
 type TrayCallback = Box<dyn Fn(TrayAction)>;
+
+thread_local! {
+    /// The blur the theme asks for.
+    static BACKDROP: Cell<Option<Backdrop>> = const { Cell::new(None) };
+    /// Whether Acrylic is on.
+    static ACRYLIC: Cell<bool> = const { Cell::new(false) };
+}
 
 // This handle is only used on the owning UI thread, and cleared on NCDESTROY.
 // No Arc<Window> is retained: Slint must be able to destroy its hidden window.
@@ -160,7 +173,10 @@ pub fn configure_window(ui: &MainWindow) -> Result<(), Box<dyn std::error::Error
         }
         .await;
         match result {
-            Ok(()) => ui.set_ready(true),
+            Ok(()) => {
+                ui.set_glass_tint(backdrop_tint());
+                ui.set_ready(true);
+            }
             Err(error) => {
                 ui.set_notice(format!("Native window setup failed; input disabled: {error}").into())
             }
@@ -673,8 +689,7 @@ fn configure_native(window: &winit::window::Window) -> Result<(), String> {
             return Err(last_error("Cannot read window style"));
         }
         SetLastError(0);
-        let required = WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_LAYERED;
-        if SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | required as isize) == 0
+        if SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | required_ex_style() as isize) == 0
             && GetLastError() != 0
         {
             return Err(last_error("Cannot configure window style"));
@@ -1052,10 +1067,108 @@ pub fn reset_geometry() -> Result<(), String> {
     COLLAPSED.set(false);
     apply_geometry(HANDLE.get(), Geometry::default())
 }
+/// Extended styles the main window always keeps.
+fn required_ex_style() -> u32 {
+    let layered = if ACRYLIC.get() { 0 } else { WS_EX_LAYERED };
+    WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | layered
+}
+
+fn set_dwm_attribute(hwnd: HWND, attribute: i32, value: i32) -> bool {
+    // SAFETY: live HWND on the UI thread; every attribute used here is a
+    // 4-byte integer. Windows versions without it return an error.
+    let result = unsafe {
+        DwmSetWindowAttribute(
+            hwnd,
+            attribute as u32,
+            (&raw const value).cast(),
+            std::mem::size_of::<i32>() as u32,
+        )
+    };
+    result >= 0
+}
+
+/// Shows Acrylic behind the main window, or removes it for `None`. Takes
+/// effect once the window exists.
+pub fn set_backdrop(backdrop: Option<Backdrop>) {
+    BACKDROP.set(backdrop);
+    apply_backdrop();
+}
+
+/// How much of the theme background covers the blur. More than on macOS: if
+/// Windows ignored the transparency, the window would still be light enough
+/// for its dark text.
+pub fn backdrop_tint() -> f32 {
+    if ACRYLIC.get() { 0.6 } else { 1.0 }
+}
+
+/// Acrylic needs Windows 11 22H2. It also needs full opacity, because opacity
+/// uses a layered window, which has one transparency for the whole window.
+fn apply_backdrop() {
+    let hwnd = HANDLE.get();
+    if hwnd.is_null() {
+        return;
+    }
+    let wanted = BACKDROP
+        .get()
+        .filter(|_| SETTINGS.with_borrow(|settings| settings.opacity >= 1.0));
+    if wanted.is_none() && !ACRYLIC.get() {
+        return;
+    }
+    let shown = wanted.is_some_and(|tone| {
+        set_dwm_attribute(
+            hwnd,
+            DWMWA_USE_IMMERSIVE_DARK_MODE,
+            i32::from(tone == Backdrop::Dark),
+        );
+        set_dwm_attribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_TRANSIENTWINDOW)
+    });
+    if !shown {
+        set_dwm_attribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_NONE);
+    }
+    ACRYLIC.set(shown);
+    let corners = if shown { DWMWCP_ROUND } else { DWMWCP_DEFAULT };
+    set_dwm_attribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, corners);
+    // -1 extends the frame, and the backdrop with it, under the whole window.
+    let edge = if shown { -1 } else { 0 };
+    let margins = MARGINS {
+        cxLeftWidth: edge,
+        cxRightWidth: edge,
+        cyTopHeight: edge,
+        cyBottomHeight: edge,
+    };
+    // SAFETY: live HWND on its owning UI thread; `margins` outlives the call.
+    unsafe {
+        DwmExtendFrameIntoClientArea(hwnd, &margins);
+        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & !(WS_EX_LAYERED as isize);
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | required_ex_style() as isize);
+        if !shown {
+            // A window that becomes layered again stays invisible until this.
+            let alpha = SETTINGS.with_borrow(|settings| settings.opacity);
+            SetLayeredWindowAttributes(hwnd, 0, (alpha * 255.0).round() as u8, LWA_ALPHA);
+        }
+        SetWindowPos(
+            hwnd,
+            std::ptr::null_mut(),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        );
+        SendMessageW(hwnd, WM_NCACTIVATE, WPARAM::from(shown), 0);
+    }
+}
+
 pub fn set_opacity(value: f64) -> Result<(), String> {
     let hwnd = HANDLE.get();
     if hwnd.is_null() {
         return Err("Native window is not ready".into());
+    }
+    SETTINGS.with_borrow_mut(|settings| settings.opacity = value.clamp(0.3, 1.0));
+    apply_backdrop();
+    if ACRYLIC.get() {
+        // Fully opaque, and not a layered window.
+        return Ok(());
     }
     // SAFETY: layered live HWND; alpha is constrained to visible, clickable values.
     if unsafe {
@@ -1069,7 +1182,6 @@ pub fn set_opacity(value: f64) -> Result<(), String> {
     {
         return Err(last_error("Cannot set window opacity"));
     }
-    SETTINGS.with_borrow_mut(|settings| settings.opacity = value.clamp(0.3, 1.0));
     Ok(())
 }
 
@@ -1161,8 +1273,15 @@ unsafe extern "system" fn nonactivating_window(
             // Add required bits after Winit has processed its proposed style.
             let result = DefSubclassProc(hwnd, message, wparam, lparam);
             let style = &mut *(lparam as *mut STYLESTRUCT);
-            style.styleNew |= WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_LAYERED;
+            style.styleNew |= required_ex_style();
             return result;
+        }
+        if message == WM_NCACTIVATE && ACRYLIC.get() {
+            // Windows draws Acrylic as a solid color behind an inactive
+            // window, and the keyboard is never active. Only the frame is
+            // told that it is: focus does not move, and Winit is skipped so
+            // that it does not report a focus change.
+            return DefWindowProcW(hwnd, message, 1, -1);
         }
         if message == WM_TRAY {
             let event = (lparam as usize & 0xFFFF) as u32;

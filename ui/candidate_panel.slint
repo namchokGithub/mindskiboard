@@ -246,7 +246,7 @@ export component CandidatePanelWindow inherits Window {
     callback shorten <=> content.shorten;
     callback lengthen <=> content.lengthen;
 
-    property <bool> is-light: root.current-theme == "fluent";
+    property <bool> is-light: root.surface.to-hsv().value > 0.5;
     property <color> card-bg: root.is-light ? #ffffff : root.surface;
 
     title: "MindsKiBoard";

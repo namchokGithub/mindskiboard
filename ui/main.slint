@@ -58,7 +58,11 @@ export component MainWindow inherits Window {
     in property <color> key-color: #394351;
     in property <color> pressed-color: #5277b0;
     in property <color> text-color: #f1f3f5;
+    in property <color> active-text-color: #ffffff;
     in property <float> key-radius: 6;
+    // Liquid Glass: how much of `surface` covers the native blur behind the
+    // window. 1 means there is no blur, so the window must be opaque.
+    in property <float> glass-tint: 1.0;
 
     callback key-pressed(int);
     callback key-released;
@@ -88,16 +92,23 @@ export component MainWindow inherits Window {
     max-width: 2560px;
     max-height: 1600px;
     no-frame: true;
-    background: root.surface;
+    background: !root.is-glass ? root.surface
+        : root.glass-tint < 1.0 ? root.surface.with-alpha(root.glass-tint)
+        : @linear-gradient(160deg, root.surface.mix(root.key-color, 0.55) 0%, root.surface 50%, root.surface.mix(root.pressed-color, 0.90) 100%);
 
+    property <bool> is-glass: root.current-theme == "liquid_glass";
+    property <bool> is-light: root.surface.to-hsv().value > 0.5;
+    // Toolbar buttons that are on.
+    property <color> chip-color: root.is-glass ? root.key-color.with-alpha(0.85) : root.pressed-color;
+    property <color> chip-text-color: root.is-glass ? root.pressed-color : root.text-color;
     property <color> tray-color: root.current-theme == "fluent"
         ? root.surface.darker(0.08)
-        : root.current-theme == "liquid_glass"
-            ? root.surface.brighter(0.10)
+        : root.is-glass
+            ? transparent
             : root.surface.darker(0.35);
     property <color> hover-color: root.current-theme == "fluent"
         ? root.surface.darker(0.08)
-        : root.key-color;
+        : root.is-glass ? root.key-color.with-alpha(0.45) : root.key-color;
 
     // Toolbar dropdowns: 0 = closed, 1 = language, 2 = keyboard size.
     property <int> open-menu: 0;
@@ -175,7 +186,8 @@ export component MainWindow inherits Window {
                 accessible-name: "Settings";
                 text-color: root.text-color;
                 hover-color: root.hover-color;
-                active-color: root.pressed-color;
+                active-color: root.chip-color;
+                active-text-color: root.chip-text-color;
                 clicked => { root.open-settings(); }
             }
             ChromeButton {
@@ -183,7 +195,8 @@ export component MainWindow inherits Window {
                 accessible-name: "Hide to tray";
                 text-color: root.text-color;
                 hover-color: root.hover-color;
-                active-color: root.pressed-color;
+                active-color: root.chip-color;
+                active-text-color: root.chip-text-color;
                 clicked => { root.hide-requested(); }
             }
             ChromeButton {
@@ -191,7 +204,8 @@ export component MainWindow inherits Window {
                 accessible-name: "Quit MindsKiBoard";
                 text-color: root.text-color;
                 hover-color: root.hover-color;
-                active-color: root.pressed-color;
+                active-color: root.chip-color;
+                active-text-color: root.chip-text-color;
                 clicked => { root.quit-requested(); }
             }
         }
@@ -199,11 +213,11 @@ export component MainWindow inherits Window {
         if root.candidate-strip && !root.collapsed : CandidateView {
             height: 60px;
             border-radius: 8px;
-            background: root.tray-color;
+            background: root.is-glass ? root.key-color.with-alpha(0.45) : root.tray-color;
             dense: true;
             view: root.candidate-view;
             cjk-font: root.key-font-family;
-            is-light: root.current-theme == "fluent";
+            is-light: root.is-light;
             pressed-color: root.pressed-color;
             text-color: root.text-color;
             hover-color: root.hover-color;
@@ -246,6 +260,7 @@ export component MainWindow inherits Window {
                     key-color: root.key-color;
                     pressed-color: root.pressed-color;
                     text-color: root.text-color;
+                    active-text-color: root.active-text-color;
                     radius: root.key-radius;
                     theme-style: root.current-theme;
                     font-family: root.key-font-family;
@@ -286,7 +301,8 @@ export component MainWindow inherits Window {
                 active: !root.kana-keys;
                 text-color: root.text-color;
                 hover-color: root.hover-color;
-                active-color: root.pressed-color;
+                active-color: root.chip-color;
+                active-text-color: root.chip-text-color;
                 clicked => { root.kana-keys-selected(false); }
             }
             if root.kana-choice : ToolbarChip {
@@ -295,7 +311,8 @@ export component MainWindow inherits Window {
                 active: root.kana-keys;
                 text-color: root.text-color;
                 hover-color: root.hover-color;
-                active-color: root.pressed-color;
+                active-color: root.chip-color;
+                active-text-color: root.chip-text-color;
                 clicked => { root.kana-keys-selected(true); }
             }
             ToolbarChip {
@@ -318,7 +335,8 @@ export component MainWindow inherits Window {
                 active: root.physical-remap;
                 text-color: root.text-color;
                 hover-color: root.hover-color;
-                active-color: root.pressed-color;
+                active-color: root.chip-color;
+                active-text-color: root.chip-text-color;
                 clicked => {
                     root.open-menu = 0;
                     root.toggle-physical-remap();
@@ -347,7 +365,8 @@ export component MainWindow inherits Window {
                 active: root.current-theme != "neutral";
                 text-color: root.text-color;
                 hover-color: root.hover-color;
-                active-color: root.pressed-color;
+                active-color: root.chip-color;
+                active-text-color: root.chip-text-color;
                 clicked => { root.toggle-theme(); }
             }
             ChromeButton {
@@ -356,7 +375,8 @@ export component MainWindow inherits Window {
                 active: !root.muted;
                 text-color: root.text-color;
                 hover-color: root.hover-color;
-                active-color: root.pressed-color;
+                active-color: root.chip-color;
+                active-text-color: root.chip-text-color;
                 clicked => { root.toggle-mute(); }
             }
             ChromeButton {
@@ -365,7 +385,8 @@ export component MainWindow inherits Window {
                 active: root.pinned;
                 text-color: root.text-color;
                 hover-color: root.hover-color;
-                active-color: root.pressed-color;
+                active-color: root.chip-color;
+                active-text-color: root.chip-text-color;
                 clicked => { root.toggle-always-on-top(); }
             }
             ChromeButton {
@@ -374,7 +395,8 @@ export component MainWindow inherits Window {
                 active: root.quick-settings-open;
                 text-color: root.text-color;
                 hover-color: root.hover-color;
-                active-color: root.pressed-color;
+                active-color: root.chip-color;
+                active-text-color: root.chip-text-color;
                 clicked => { root.toggle-quick-settings(); }
             }
         }
@@ -396,7 +418,7 @@ export component MainWindow inherits Window {
         x: clamp(root.menu-anchor-x, 4px, max(root.width - root.menu-width - 4px, 4px));
         y: max(root.menu-anchor-y - self.height - 4px, 4px);
         surface: root.surface;
-        outline-color: root.key-color;
+        outline-color: root.is-glass ? root.surface.darker(0.15) : root.key-color;
         text-color: root.text-color;
         hover-color: root.hover-color;
         selected-color: root.pressed-color;

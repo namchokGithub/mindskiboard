@@ -11,6 +11,7 @@ export struct ThemePreview {
     background: color,
     key: color,
     accent: color,
+    accent-text: color,
     text: color,
     radius: length,
 }
@@ -60,7 +61,7 @@ component ThemePicture inherits Rectangle {
             background: index == 1 ? root.theme.accent : root.theme.key;
             Text {
                 text: label;
-                color: root.theme.text;
+                color: index == 1 ? root.theme.accent-text : root.theme.text;
                 font-size: 12px;
             }
         }
@@ -426,7 +427,7 @@ export component SettingsWindow inherits Window {
                             for choice[index] in [
                                 { id: "neutral", name: "Neutral", detail: "Calm dark" },
                                 { id: "fluent", name: "Fluent", detail: "Light" },
-                                { id: "liquid_glass", name: "Liquid Glass", detail: "Deep blue" },
+                                { id: "liquid_glass", name: "Liquid Glass", detail: "Frosted, light" },
                                 { id: "mechanical", name: "Mechanical", detail: "Warm dark" },
                             ] : ChoiceCard {
                                 label: choice.name;

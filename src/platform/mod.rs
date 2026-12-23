@@ -61,6 +61,13 @@ pub enum TrayAction {
     ToggleMenu,
 }
 
+/// Blur of whatever is behind the main window, in the tone of the theme.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Backdrop {
+    Light,
+    Dark,
+}
+
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 mod badge;
 #[cfg(target_os = "macos")]
@@ -70,20 +77,20 @@ mod windows;
 
 #[cfg(target_os = "macos")]
 pub use macos::{
-    NativeInput, RemapHook, apply_settings, foreground_target_ok, geometry, initialize,
-    install_tray, is_click_outside_keyboard, is_click_outside_popovers, is_mouse_button_down,
-    is_physical_key_down, quit, secure_input_active, secure_input_warning, set_remap_indicator,
-    start_remap_hook,
+    NativeInput, RemapHook, apply_settings, backdrop_tint, foreground_target_ok, geometry,
+    initialize, install_tray, is_click_outside_keyboard, is_click_outside_popovers,
+    is_mouse_button_down, is_physical_key_down, quit, secure_input_active, secure_input_warning,
+    set_backdrop, set_remap_indicator, start_remap_hook,
 };
 #[cfg(target_os = "windows")]
 pub use windows::{
-    NativeInput, RemapHook, apply_settings, configure_candidate_window,
+    NativeInput, RemapHook, apply_settings, backdrop_tint, configure_candidate_window,
     configure_quick_settings_window, configure_settings_window, configure_tray_menu_window,
     configure_tray_submenu_window, configure_window, foreground_target_ok, geometry, initialize,
     install_tray, is_click_outside_keyboard, is_click_outside_popovers, is_mouse_button_down,
     is_physical_key_down, quit, reset_geometry, resize_by, secure_input_active,
-    secure_input_warning, set_always_on_top, set_collapsed, set_opacity, set_remap_indicator,
-    set_visible, set_window_size, start_remap_hook,
+    secure_input_warning, set_always_on_top, set_backdrop, set_collapsed, set_opacity,
+    set_remap_indicator, set_visible, set_window_size, start_remap_hook,
 };
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
