@@ -17,14 +17,11 @@ pub(super) fn sync_settings_window(settings_win: &SettingsWindow, state: &State)
     settings_win.set_current_form_factor(state.form_factor.id.clone().into());
     settings_win.set_current_theme(state.theme.id.clone().into());
     settings_win.set_input_source_hint(
-        platform::input_source_hint(&state.keymap, state.settings.key_code_output).into(),
+        platform::input_source_hint(&state.keymap, state.uses_os_source()).into(),
     );
     settings_win.set_key_code_output(state.settings.key_code_output);
     settings_win.set_physical_remap(state.settings.physical_remap);
-    settings_win.set_remap_available(!crate::engine::uses_os_input_source(
-        &state.keymap.id,
-        state.settings.key_code_output,
-    ));
+    settings_win.set_remap_available(!state.uses_os_source());
     settings_win.set_settings_path(state.settings_path_display.clone().into());
     settings_win.set_os_name(platform::OS_NAME.into());
     settings_win.set_app_version(env!("CARGO_PKG_VERSION").into());

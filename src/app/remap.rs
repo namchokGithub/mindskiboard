@@ -3,10 +3,11 @@
 
 use super::actions::{persist_settings, report, sync_if_open};
 use super::state::{AuxWindows, State};
-use super::watch_composition;
+use super::{should_repeat, watch_composition};
 use crate::MainWindow;
-use crate::input::{Notice, Queued};
-use crate::keyboard::{InputError, Key};
+use crate::engine::Composition;
+use crate::input::{KeyClass, Notice, Queued, captured_by_panel, classify};
+use crate::keyboard::{InputError, Key, Modifiers};
 use crate::platform;
 use slint::ComponentHandle;
 use std::cell::RefCell;
@@ -81,7 +82,7 @@ pub(super) fn install(
                 return;
             };
             drain(&ui, &drain_aux, &mut state);
-            let composing = state.composing();
+            let composing = state.composition() != Composition::None;
             drop(state);
             if composing {
                 watch_composition(&drain_state, &timer);
@@ -104,6 +105,10 @@ pub(super) fn set_remap(
     request: bool,
 ) {
     let mut on = on;
+    // Text in the candidate panel stays when remapping stops by itself.
+    if state.composition() != Composition::Panel {
+        state.end_composition();
+    }
     if on && state.remap_hook.is_none() {
         // Ups that arrived after a previous hook was removed never cleared
         // their keys' decisions.
@@ -126,7 +131,6 @@ pub(super) fn set_remap(
         state.router.set_enabled(false);
         // Dropping the hook removes it: no idle hook while off.
         state.remap_hook = None;
-        state.end_composition();
     }
     state.settings.physical_remap = on;
     ui.set_physical_remap(on);
@@ -141,15 +145,16 @@ pub(super) fn set_remap(
 pub(super) fn indicator_code(
     enabled: bool,
     layout_id: &str,
-    key_code_output: bool,
+    os_source: bool,
 ) -> Option<&'static str> {
-    if !enabled || key_code_output {
+    if !enabled || os_source {
         return None;
     }
     match layout_id {
         "english" => Some("EN"),
         "thai" => Some("TH"),
         "korean" => Some("KO"),
+        "japanese" => Some("JA"),
         _ => None,
     }
 }
@@ -157,7 +162,32 @@ pub(super) fn indicator_code(
 /// User toggle from Settings, Quick Settings or the tray menu.
 pub(super) fn toggle_remap(ui: &MainWindow, aux: &RefCell<AuxWindows>, state: &mut State) {
     let on = !state.settings.physical_remap;
+    state.end_composition();
     set_remap(ui, aux, state, on, true);
+}
+
+/// Where a queued physical key goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Route {
+    Engine,
+    /// Re-emitted as the physical key; `end` closes the composition first.
+    Physical {
+        end: bool,
+    },
+}
+
+/// Decides again for a key the hook queued as `remap: false`: the composition
+/// may have opened since. Keys that pass may move the caret or run a shortcut,
+/// which ends text shown in the target but not text shown in the panel.
+fn route((key, modifiers, remap): (Key, Modifiers, bool), kind: Composition) -> Route {
+    let shortcut = modifiers.control || modifiers.alt || modifiers.meta;
+    let panel = kind == Composition::Panel;
+    let used = classify(key) == KeyClass::Remappable || captured_by_panel(key);
+    if remap || (panel && !shortcut && used) {
+        Route::Engine
+    } else {
+        Route::Physical { end: !panel }
+    }
 }
 
 /// Types the queued physical keys in press order through the shared engine.
@@ -169,10 +199,17 @@ fn drain(ui: &MainWindow, aux: &RefCell<AuxWindows>, state: &mut State) {
     let target_ok = foreground_ok && !platform::secure_input_active();
     let (items, notice) = state.router.drain();
     let mut dropped = false;
+    // A held key that closed the panel: its queued repeats must not reach the
+    // target (Backspace would delete text there).
+    let mut closed_by = None;
     for item in items {
         let result = match item {
             Queued::EndComposition => {
-                state.end_composition();
+                if state.composition() == Composition::Panel {
+                    state.end_composition_if_moved();
+                } else {
+                    state.end_composition();
+                }
                 Ok(())
             }
             Queued::Press { .. } if !target_ok => {
@@ -189,21 +226,35 @@ fn drain(ui: &MainWindow, aux: &RefCell<AuxWindows>, state: &mut State) {
                 Ok(())
             }
             Queued::Press {
-                key,
-                modifiers,
-                remap: true,
-            } => state.stroke_with(key, None, Some(modifiers)).map(|_| ()),
+                key, repeat: true, ..
+            } if closed_by == Some(key) => Ok(()),
             Queued::Press {
                 key,
                 modifiers,
-                remap: false,
+                remap,
+                ..
             } => {
-                // Passed keys may move the caret or run a shortcut.
-                state.end_composition();
-                let State {
-                    keyboard, input, ..
-                } = state;
-                keyboard.tap_queued(key, modifiers, input).map(|_| ())
+                closed_by = None;
+                let before = state.composition();
+                match route((key, modifiers, remap), before) {
+                    Route::Engine => {
+                        let result = state.stroke_with(key, None, Some(modifiers));
+                        if !should_repeat(before, state.composition()) {
+                            state.router.mute_repeats(key);
+                            closed_by = Some(key);
+                        }
+                        result.map(|_| ())
+                    }
+                    Route::Physical { end } => {
+                        if end {
+                            state.end_composition();
+                        }
+                        let State {
+                            keyboard, input, ..
+                        } = state;
+                        keyboard.tap_queued(key, modifiers, input).map(|_| ())
+                    }
+                }
             }
         };
         let denied = matches!(result, Err(InputError::PermissionDenied));
@@ -228,6 +279,9 @@ fn drain(ui: &MainWindow, aux: &RefCell<AuxWindows>, state: &mut State) {
         );
     }
     if let Some(notice) = notice {
+        if notice == Notice::Emergency {
+            state.end_composition();
+        }
         set_remap(ui, aux, state, false, true);
         ui.set_notice(
             match notice {
@@ -243,9 +297,53 @@ fn drain(ui: &MainWindow, aux: &RefCell<AuxWindows>, state: &mut State) {
 
 #[cfg(test)]
 mod tests {
-    use super::{indicator_code, schedule_once};
+    use super::{Route, indicator_code, route, schedule_once};
+    use crate::engine::Composition;
+    use crate::keyboard::{Key, Modifiers};
     use std::cell::Cell;
     use std::sync::Arc;
+
+    const NONE: Modifiers = Modifiers {
+        shift: false,
+        control: false,
+        alt: false,
+        meta: false,
+    };
+    const CONTROL: Modifiers = Modifiers {
+        control: true,
+        ..NONE
+    };
+
+    #[test]
+    fn late_arrow_goes_to_an_open_panel() {
+        let press = (Key::Left, NONE, false);
+        assert_eq!(route(press, Composition::Panel), Route::Engine);
+        assert_eq!(
+            route(press, Composition::Inline),
+            Route::Physical { end: true }
+        );
+    }
+
+    #[test]
+    fn queued_shortcut_keeps_an_open_panel_and_ends_hangul() {
+        let press = (Key::C, CONTROL, false);
+        assert_eq!(
+            route(press, Composition::Panel),
+            Route::Physical { end: false }
+        );
+        assert_eq!(
+            route(press, Composition::Inline),
+            Route::Physical { end: true }
+        );
+    }
+
+    #[test]
+    fn arrow_after_a_commit_is_sent_on() {
+        assert_eq!(
+            route((Key::Left, NONE, true), Composition::None),
+            Route::Engine
+        );
+    }
     use std::sync::atomic::AtomicBool;
 
     #[test]
@@ -281,7 +379,8 @@ mod tests {
         assert_eq!(indicator_code(true, "english", false), Some("EN"));
         assert_eq!(indicator_code(true, "thai", false), Some("TH"));
         assert_eq!(indicator_code(true, "korean", false), Some("KO"));
-        assert_eq!(indicator_code(true, "japanese", false), None);
+        assert_eq!(indicator_code(true, "japanese", false), Some("JA"));
+        assert_eq!(indicator_code(true, "japanese", true), None);
         assert_eq!(indicator_code(true, "korean", true), None);
         assert_eq!(indicator_code(false, "korean", false), None);
     }

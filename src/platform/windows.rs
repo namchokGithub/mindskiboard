@@ -5,8 +5,11 @@ use crate::config::{
     COLLAPSED_HEIGHT, Geometry, MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, Settings,
 };
 use crate::keyboard::{Input, InputError, KeyEvent, Modifiers};
-use crate::platform::TrayAction;
-use crate::{MainWindow, QuickSettingsWindow, SettingsWindow, TrayMenuWindow, TraySubmenuWindow};
+use crate::platform::{CANDIDATE_GAP, CANDIDATE_PANEL, Rect, TrayAction, panel_origin};
+use crate::{
+    CandidatePanelWindow, MainWindow, QuickSettingsWindow, SettingsWindow, TrayMenuWindow,
+    TraySubmenuWindow,
+};
 pub use hook::{
     RemapHook, foreground_target_ok, secure_input_active, secure_input_warning, start_remap_hook,
 };
@@ -61,6 +64,7 @@ thread_local! {
     static QUICK_HANDLE: Cell<HWND> = const { Cell::new(std::ptr::null_mut()) };
     static TRAY_MENU_HANDLE: Cell<HWND> = const { Cell::new(std::ptr::null_mut()) };
     static SUBMENU_HANDLE: Cell<HWND> = const { Cell::new(std::ptr::null_mut()) };
+    static CANDIDATE_HANDLE: Cell<HWND> = const { Cell::new(std::ptr::null_mut()) };
     static SETTINGS: RefCell<Settings> = RefCell::new(Settings::default());
     static APPLYING: Cell<bool> = const { Cell::new(false) };
     static COLLAPSED: Cell<bool> = const { Cell::new(false) };
@@ -466,6 +470,98 @@ fn configure_tray_submenu_native(
     Ok(())
 }
 
+/// Candidate panel: non-activating and caption-free, near the keyboard.
+pub fn configure_candidate_window(win: &CandidatePanelWindow, beside_keyboard: bool) {
+    let weak = win.as_weak();
+    let _ = slint::spawn_local(async move {
+        let Some(win) = weak.upgrade() else {
+            return;
+        };
+        let result = async {
+            let native = win.window().winit_window().await?;
+            configure_candidate_native(&native, beside_keyboard).map_err(slint::PlatformError::from)
+        }
+        .await;
+        if let Err(error) = result {
+            crate::log::error(&format!("candidate-window {error}"));
+        }
+    });
+}
+
+fn configure_candidate_native(
+    window: &winit::window::Window,
+    beside_keyboard: bool,
+) -> Result<(), String> {
+    let RawWindowHandle::Win32(handle) = window
+        .window_handle()
+        .map_err(|error| error.to_string())?
+        .as_raw()
+    else {
+        return Err("Expected a Win32 window".into());
+    };
+    let hwnd = handle.hwnd.get() as HWND;
+    let main = HANDLE.get();
+    // SAFETY: live HWNDs on the owning UI thread; subclass ID 6 is dedicated
+    // to CandidatePanelWindow and shares the tray menu's caption-free handler.
+    unsafe {
+        if CANDIDATE_HANDLE.get() != hwnd {
+            let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            SetWindowLongPtrW(
+                hwnd,
+                GWL_EXSTYLE,
+                ex_style | (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW) as isize,
+            );
+            if SetWindowSubclass(hwnd, Some(tray_menu_window), 6, 0) == 0 {
+                return Err(last_error("Cannot install candidate window handler"));
+            }
+            CANDIDATE_HANDLE.set(hwnd);
+            window.set_resizable(false);
+        }
+        let mut keyboard = RECT::default();
+        let beside = beside_keyboard
+            && !main.is_null()
+            && IsWindowVisible(main) != 0
+            && GetWindowRect(main, &mut keyboard) != 0;
+        // The monitor with the keyboard, or the one with the focused window.
+        let owner = if beside { main } else { GetForegroundWindow() };
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        let monitor = MonitorFromWindow(owner, MONITOR_DEFAULTTONEAREST);
+        if monitor.is_null() || GetMonitorInfoW(monitor, &mut info) == 0 {
+            return Err(last_error("Cannot read the monitor work area"));
+        }
+        let dpi = GetDpiForWindow(if beside { main } else { hwnd });
+        let scale = if dpi == 0 { 1.0 } else { dpi as f64 / 96.0 };
+        let rect = |r: RECT| Rect {
+            x: r.left as f64,
+            y: r.top as f64,
+            width: (r.right - r.left) as f64,
+            height: (r.bottom - r.top) as f64,
+        };
+        let (width, height) = (CANDIDATE_PANEL.0 * scale, CANDIDATE_PANEL.1 * scale);
+        let (x, y) = panel_origin(
+            beside.then(|| rect(keyboard)),
+            rect(info.rcWork),
+            width,
+            height,
+            CANDIDATE_GAP * scale,
+        );
+        SetWindowPos(
+            hwnd,
+            HWND_TOPMOST,
+            x.round() as i32,
+            y.round() as i32,
+            width.round() as i32,
+            height.round() as i32,
+            SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        );
+        apply_rounded_corners(hwnd, 10.0);
+    }
+    Ok(())
+}
+
 fn point_in_hwnd(pt: POINT, hwnd: HWND) -> bool {
     // A hidden popover keeps its rectangle: it must not swallow clicks there.
     // SAFETY: IsWindowVisible accepts any HWND value and returns 0 if invalid.
@@ -485,7 +581,7 @@ pub fn is_mouse_button_down() -> bool {
     unsafe { GetAsyncKeyState(VK_LBUTTON as i32) < 0 || GetAsyncKeyState(VK_RBUTTON as i32) < 0 }
 }
 
-/// Whether a mouse button is down outside the main keyboard window.
+/// Whether a mouse button is down outside the keyboard and candidate windows.
 pub fn is_click_outside_keyboard() -> bool {
     if !is_mouse_button_down() {
         return false;
@@ -495,7 +591,7 @@ pub fn is_click_outside_keyboard() -> bool {
     if unsafe { GetCursorPos(&mut pt) } == 0 {
         return false;
     }
-    !point_in_hwnd(pt, HANDLE.get())
+    !point_in_hwnd(pt, HANDLE.get()) && !point_in_hwnd(pt, CANDIDATE_HANDLE.get())
 }
 
 /// Whether any non-modifier key is down. Reads only a yes/no state (never
@@ -1192,8 +1288,8 @@ unsafe extern "system" fn quick_settings_window(
     }
 }
 
-/// Tray menu and its submenu flyout: non-activating like Quick Settings,
-/// but a menu has no title bar, so it never reports HTCAPTION. A caption hit on this undecorated
+/// Tray menu, its submenu flyout and the candidate panel: non-activating like
+/// Quick Settings, but such a window has no title bar, so it never reports HTCAPTION. A caption hit on this undecorated
 /// window (Winit keeps WS_CAPTION) lets DefWindowProc start a move and paint
 /// the native caption over the menu.
 unsafe extern "system" fn tray_menu_window(
@@ -1230,6 +1326,9 @@ unsafe extern "system" fn tray_menu_window(
             }
             if SUBMENU_HANDLE.get() == hwnd {
                 SUBMENU_HANDLE.set(std::ptr::null_mut());
+            }
+            if CANDIDATE_HANDLE.get() == hwnd {
+                CANDIDATE_HANDLE.set(std::ptr::null_mut());
             }
             RemoveWindowSubclass(hwnd, Some(tray_menu_window), id);
         }

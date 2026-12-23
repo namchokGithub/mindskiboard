@@ -1,0 +1,6 @@
+# Minimal librime defaults for MindsKiBoard.
+config_version: "1"
+schema_list:
+  - schema: mindskiboard_pinyin
+menu:
+  page_size: 9

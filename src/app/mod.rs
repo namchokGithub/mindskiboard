@@ -3,6 +3,7 @@
 
 mod actions;
 mod board;
+mod candidate_panel;
 mod quick_settings;
 mod remap;
 mod settings_window;
@@ -11,6 +12,7 @@ mod tray_menu;
 
 use crate::MainWindow;
 use crate::config::{self, Action, Settings, Store};
+use crate::engine::Composition;
 use crate::keyboard::Key;
 use crate::platform;
 use actions::{
@@ -86,11 +88,43 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let actions = window_actions(&ui, &state, &settings_ui, &repeat);
     wire_window_controls(&ui, &state, &settings_ui, &repeat, &dismiss_timer, &actions);
     install_tray(&ui, &state, &settings_ui, &repeat, &dismiss_timer, &actions);
+    candidate_panel::install(&ui, &state, &settings_ui);
     remap::install(&ui, &state, &settings_ui, &composition_timer);
     ui.show()?;
     platform::configure_window(&ui)?;
+    load_engine_when_shown(&ui, &state, &settings_ui);
     slint::run_event_loop()?;
     Ok(())
+}
+
+/// Loads a language pack after the window is on screen, so that the launch does
+/// not wait for it. Until then keys go to the OS input source.
+fn load_engine_when_shown(
+    ui: &MainWindow,
+    state: &Rc<RefCell<State>>,
+    settings_ui: &Rc<RefCell<AuxWindows>>,
+) {
+    if !state.borrow().engine_pending() {
+        return;
+    }
+    let weak = ui.as_weak();
+    let state = state.clone();
+    let settings_ui = settings_ui.clone();
+    slint::Timer::single_shot(Duration::from_millis(50), move || {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        let mut state = state.borrow_mut();
+        // A key press may have loaded it already; the notice is still due.
+        state.load_engine();
+        rebuild_board(&ui, &mut state);
+        sync_if_open(&settings_ui, &state);
+        let shown = ui.get_notice().to_string();
+        let shown = (!shown.is_empty()).then_some(shown);
+        if let Some(notice) = join_notices([shown, state.take_engine_notice()]) {
+            ui.set_notice(notice.into());
+        }
+    });
 }
 
 /// Joins startup notices (settings, layout, form factor, theme) into one line.
@@ -145,11 +179,14 @@ fn wire_keys(
                 }
             };
             state_mut.clicks += 1;
+            let before = state_mut.composition();
             let result = state_mut.stroke(key, None).map(|target| {
-                state_mut.repeat = Some((key, target, Instant::now()));
+                if should_repeat(before, state_mut.composition()) {
+                    state_mut.repeat = Some((key, target, Instant::now()));
+                }
             });
             report(&ui, "tap", &state_mut, result);
-            if state_mut.composing() {
+            if state_mut.composition() != Composition::None {
                 watch_composition(&state, &composition_timer);
             }
             if state_mut.repeat.is_none() {
@@ -170,8 +207,9 @@ fn wire_keys(
                     if let Some((key, target, started)) = state.repeat
                         && started.elapsed() >= Duration::from_millis(400)
                     {
+                        let before = state.composition();
                         let result = state.stroke(key, Some(target)).map(|_| ());
-                        if result.is_err() {
+                        if result.is_err() || !should_repeat(before, state.composition()) {
                             state.repeat = None;
                             if let Some(timer) = weak_timer.upgrade() {
                                 timer.stop();
@@ -193,15 +231,24 @@ fn wire_keys(
     });
 }
 
-/// While a composition is open, ends it when the user clicks outside the
-/// keyboard or presses a hardware key: the target text may have changed where
-/// the engine cannot see it. Runs only while composing.
+/// Whether a held key may repeat after a press. The press that closes a
+/// candidate panel must not: a held Enter would commit the text and then send
+/// Enter to the target.
+fn should_repeat(before: Composition, after: Composition) -> bool {
+    before != Composition::Panel || after == Composition::Panel
+}
+
+/// While a composition is open, reacts to a click outside the keyboard or a
+/// hardware key. Text shown in the target may have changed where the engine
+/// cannot see it: that ends the composition. Text shown only in the panel ends
+/// when, after the release, the focus has moved. Runs only while composing.
 fn watch_composition(state: &Rc<RefCell<State>>, timer: &Rc<slint::Timer>) {
     if timer.running() {
         return;
     }
     let state = state.clone();
     let weak_timer = Rc::downgrade(timer);
+    let mut check_focus = false;
     timer.start(
         slint::TimerMode::Repeated,
         Duration::from_millis(40),
@@ -213,10 +260,15 @@ fn watch_composition(state: &Rc<RefCell<State>>, timer: &Rc<slint::Timer>) {
             // only an outside click (or the hook's editing keys) ends it.
             let external = platform::is_click_outside_keyboard()
                 || (!state.router.enabled() && platform::is_physical_key_down());
-            if external {
+            if state.composition() == Composition::Panel {
+                if !external && std::mem::take(&mut check_focus) {
+                    state.end_composition_if_moved();
+                }
+                check_focus |= external;
+            } else if external {
                 state.end_composition();
             }
-            if (external || !state.composing())
+            if state.composition() == Composition::None
                 && let Some(timer) = weak_timer.upgrade()
             {
                 timer.stop();
@@ -345,6 +397,7 @@ fn wire_collapse(
             if failed {
                 return;
             }
+            state.end_composition();
             if !state.collapsed {
                 if let Some(geometry) = platform::geometry() {
                     state.settings.geometry = geometry.for_settings();
@@ -436,6 +489,7 @@ fn window_actions(
                 if failed {
                     return;
                 }
+                state.end_composition();
                 persist_settings(&ui, &mut state);
             }
             if let Err(error) = platform::set_visible(&ui, visible) {
@@ -454,6 +508,7 @@ fn window_actions(
         Rc::new(move || {
             timer.stop();
             let mut state = state.borrow_mut();
+            state.end_composition();
             let result = if let Some(ui) = weak.upgrade() {
                 let result = cancel_ui(&ui, &mut state);
                 if result.is_ok() {
@@ -473,6 +528,9 @@ fn window_actions(
                     let _ = win.hide();
                 }
                 if let Some(win) = aux.tray_menu.as_ref() {
+                    let _ = win.hide();
+                }
+                if let Some(win) = aux.candidates.as_ref() {
                     let _ = win.hide();
                 }
                 platform::quit();
@@ -572,7 +630,16 @@ fn install_tray(
 
 #[cfg(test)]
 mod tests {
-    use super::join_notices;
+    use super::{join_notices, should_repeat};
+    use crate::engine::Composition;
+
+    #[test]
+    fn closing_press_does_not_repeat() {
+        assert!(!should_repeat(Composition::Panel, Composition::None));
+        assert!(should_repeat(Composition::Panel, Composition::Panel));
+        assert!(should_repeat(Composition::None, Composition::None));
+        assert!(should_repeat(Composition::Inline, Composition::None));
+    }
 
     #[test]
     fn startup_notices_skip_missing_and_join_in_order() {

@@ -24,7 +24,7 @@ use slint::{LogicalPosition, LogicalSize, PhysicalSize, PlatformError, Rgb8Pixel
 use crate::config::{
     COLLAPSED_HEIGHT, Geometry, MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, Settings,
 };
-use crate::platform::TrayAction;
+use crate::platform::{CANDIDATE_GAP, CANDIDATE_PANEL, Rect, TrayAction, panel_origin};
 
 type TrayCallback = Box<dyn Fn(TrayAction)>;
 
@@ -40,6 +40,7 @@ thread_local! {
     static QUICK_PANEL: RefCell<Weak<PanelAdapter>> = const { RefCell::new(Weak::new()) };
     static TRAY_PANEL: RefCell<Weak<PanelAdapter>> = const { RefCell::new(Weak::new()) };
     static SUBMENU_PANEL: RefCell<Weak<PanelAdapter>> = const { RefCell::new(Weak::new()) };
+    static CANDIDATE_PANEL_ADAPTER: RefCell<Weak<PanelAdapter>> = const { RefCell::new(Weak::new()) };
     static TRAY_CALLBACK: RefCell<Option<TrayCallback>> = const { RefCell::new(None) };
     static TRAY_STATE: RefCell<Option<TrayState>> = const { RefCell::new(None) };
 }
@@ -268,6 +269,63 @@ pub fn configure_tray_submenu_window(height: f64, row_y: f64) {
     flyout.panel.orderFrontRegardless();
 }
 
+/// Candidate panel: a floating panel without a title bar, near the keyboard.
+pub fn configure_candidate_window(beside_keyboard: bool) {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    let candidates = CANDIDATE_PANEL_ADAPTER.with_borrow_mut(|slot| {
+        if let Some(existing) = slot.upgrade() {
+            return Some(existing);
+        }
+        let latest = LATEST_SECONDARY.with_borrow(|weak| weak.upgrade())?;
+        latest.title_drag.set(false);
+        *slot = Rc::downgrade(&latest);
+        Some(latest)
+    });
+    let Some(candidates) = candidates else {
+        return;
+    };
+    let (width, height) = CANDIDATE_PANEL;
+    let size = NSSize::new(width, height);
+    candidates.panel.setContentMinSize(size);
+    candidates.panel.setContentMaxSize(size);
+    candidates.panel.setFloatingPanel(true);
+    candidates.panel.setLevel(NSFloatingWindowLevel);
+    apply_rounded_corners(&candidates, 10.0);
+    let keyboard = PANEL
+        .with_borrow(|weak| weak.upgrade())
+        .filter(|adapter| beside_keyboard && adapter.panel.isVisible());
+    // The screen with the keyboard, or the one with the focused window.
+    let screen = keyboard
+        .as_ref()
+        .and_then(|adapter| adapter.panel.screen())
+        .or_else(|| NSScreen::mainScreen(mtm));
+    // Cocoa y grows upward from the bottom of the first screen.
+    let top = NSScreen::screens(mtm)
+        .iter()
+        .next()
+        .map_or(0.0, |screen| screen.frame().size.height);
+    let from_top = |frame: NSRect| Rect {
+        x: frame.origin.x,
+        y: top - frame.origin.y - frame.size.height,
+        width: frame.size.width,
+        height: frame.size.height,
+    };
+    if let Some(screen) = screen {
+        let keyboard = keyboard.map(|adapter| from_top(adapter.panel.frame()));
+        let work = from_top(screen.visibleFrame());
+        let (x, y) = panel_origin(keyboard, work, width, height, CANDIDATE_GAP);
+        candidates.set_geometry(Geometry {
+            x,
+            y: top - y - height,
+            width,
+            height,
+        });
+    }
+    candidates.panel.orderFrontRegardless();
+}
+
 fn point_in_rect(pt: NSPoint, rect: NSRect) -> bool {
     pt.x >= rect.origin.x
         && pt.x <= rect.origin.x + rect.size.width
@@ -279,16 +337,17 @@ pub fn is_mouse_button_down() -> bool {
     NSEvent::pressedMouseButtons() != 0
 }
 
-/// Whether a mouse button is down outside the main keyboard panel.
+/// Whether a mouse button is down outside the keyboard and candidate panels.
 pub fn is_click_outside_keyboard() -> bool {
     if !is_mouse_button_down() {
         return false;
     }
     let pt = NSEvent::mouseLocation();
-    !PANEL.with_borrow(|weak| {
+    let inside = |weak: &Weak<PanelAdapter>| {
         weak.upgrade()
             .is_some_and(|a| a.panel.isVisible() && point_in_rect(pt, a.panel.frame()))
-    })
+    };
+    !PANEL.with_borrow(inside) && !CANDIDATE_PANEL_ADAPTER.with_borrow(inside)
 }
 
 pub fn is_click_outside_popovers() -> bool {
@@ -836,6 +895,9 @@ impl WindowAdapter for PanelAdapter {
             // AppKit sends no exit for a window ordered out under the pointer;
             // without it Slint keeps hover state into the next show.
             self.window.dispatch_event(WindowEvent::PointerExited);
+            // The candidate panel's image holds typed text; the next show
+            // draws the window again anyway.
+            self.pixels.replace(Vec::new());
         }
         self.dirty.set(true);
         Ok(())

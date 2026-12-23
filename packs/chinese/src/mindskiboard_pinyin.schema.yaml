@@ -1,0 +1,34 @@
+# Full-pinyin schema over the pinyin_simp dictionary (rime-pinyin-simp,
+# Apache-2.0). Fixed ranking: no user dictionary, so nothing typed is stored.
+# Abbreviations (first letters of a syllable) are enabled as in upstream.
+schema:
+  schema_id: mindskiboard_pinyin
+  name: MindsKiBoard Pinyin
+  version: "1"
+
+engine:
+  processors:
+    - speller
+    - express_editor
+  segmentors:
+    - abc_segmentor
+    - fallback_segmentor
+  translators:
+    - script_translator
+
+speller:
+  alphabet: zyxwvutsrqponmlkjihgfedcba
+  delimiter: " '"
+  algebra:
+    - erase/^hm$/
+    - erase/^m$/
+    - erase/^n$/
+    - erase/^ng$/
+    - abbrev/^([a-z]).+$/$1/
+    - abbrev/^([zcs]h).+$/$1/
+    - derive/^([nl])ue$/$1ve/
+    - derive/^([jqxy])u/$1v/
+
+translator:
+  dictionary: pinyin_simp
+  enable_user_dict: false

@@ -1,0 +1,2 @@
+# Hash-checked files: Git must not change their line endings.
+chinese/build/* -text

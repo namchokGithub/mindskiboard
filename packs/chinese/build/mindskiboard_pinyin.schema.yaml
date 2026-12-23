@@ -1,0 +1,37 @@
+__build_info:
+  rime_version: 1.19.0
+  timestamps:
+    default: 1798039143
+    default.custom: 0
+    mindskiboard_pinyin.custom: 0
+    mindskiboard_pinyin.schema: 1798039143
+engine:
+  processors:
+    - speller
+    - express_editor
+  segmentors:
+    - abc_segmentor
+    - fallback_segmentor
+  translators:
+    - script_translator
+menu:
+  page_size: 9
+schema:
+  name: "MindsKiBoard Pinyin"
+  schema_id: mindskiboard_pinyin
+  version: 1
+speller:
+  algebra:
+    - "erase/^hm$/"
+    - "erase/^m$/"
+    - "erase/^n$/"
+    - "erase/^ng$/"
+    - "abbrev/^([a-z]).+$/$1/"
+    - "abbrev/^([zcs]h).+$/$1/"
+    - "derive/^([nl])ue$/$1ve/"
+    - "derive/^([jqxy])u/$1v/"
+  alphabet: zyxwvutsrqponmlkjihgfedcba
+  delimiter: " '"
+translator:
+  dictionary: pinyin_simp
+  enable_user_dict: false

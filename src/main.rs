@@ -5,6 +5,7 @@ mod input;
 mod keyboard;
 mod layout;
 mod log;
+mod packs;
 mod platform;
 
 slint::include_modules!();

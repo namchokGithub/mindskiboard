@@ -1,5 +1,5 @@
 //! Tray badge for Physical Keyboard Remapping on Windows: a 32x32 icon with
-//! the active language code (EN/TH/KO) drawn from a tiny built-in font, so no
+//! the active language code (EN/TH/KO/JA/ZH) drawn from a tiny built-in font, so no
 //! font or image library is needed. Pixels are 0xAARRGGBB (BGRA in memory).
 
 pub const SIZE: usize = 32;
@@ -19,6 +19,9 @@ fn glyph(letter: char) -> Option<[u8; 5]> {
         'T' => [0b111, 0b010, 0b010, 0b010, 0b010],
         'H' => [0b101, 0b101, 0b111, 0b101, 0b101],
         'K' => [0b101, 0b110, 0b100, 0b110, 0b101],
+        'J' => [0b001, 0b001, 0b001, 0b101, 0b010],
+        'A' => [0b010, 0b101, 0b111, 0b101, 0b101],
+        'Z' => [0b111, 0b001, 0b010, 0b100, 0b111],
         'O' => [0b111, 0b101, 0b101, 0b101, 0b111],
         _ => return None,
     })
@@ -89,8 +92,15 @@ mod tests {
     }
 
     #[test]
+    fn every_indicator_language_has_a_badge() {
+        for code in ["EN", "TH", "KO", "JA", "ZH"] {
+            assert!(badge_pixels(code).is_some(), "{code}");
+        }
+    }
+
+    #[test]
     fn unknown_letters_have_no_badge() {
-        assert!(badge_pixels("JA").is_none());
+        assert!(badge_pixels("XX").is_none());
         assert!(badge_pixels("E").is_none());
     }
 }

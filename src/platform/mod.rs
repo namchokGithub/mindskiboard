@@ -76,10 +76,10 @@ pub use macos::{
 };
 #[cfg(target_os = "windows")]
 pub use windows::{
-    NativeInput, RemapHook, apply_settings, configure_quick_settings_window,
-    configure_settings_window, configure_tray_menu_window, configure_tray_submenu_window,
-    configure_window, foreground_target_ok, geometry, initialize, install_tray,
-    is_click_outside_keyboard, is_click_outside_popovers, is_mouse_button_down,
+    NativeInput, RemapHook, apply_settings, configure_candidate_window,
+    configure_quick_settings_window, configure_settings_window, configure_tray_menu_window,
+    configure_tray_submenu_window, configure_window, foreground_target_ok, geometry, initialize,
+    install_tray, is_click_outside_keyboard, is_click_outside_popovers, is_mouse_button_down,
     is_physical_key_down, quit, reset_geometry, resize_by, secure_input_active,
     secure_input_warning, set_always_on_top, set_collapsed, set_opacity, set_remap_indicator,
     set_visible, set_window_size, start_remap_hook,
@@ -114,6 +114,50 @@ pub fn configure_tray_submenu_window(_win: &crate::TraySubmenuWindow, height: f3
     macos::configure_tray_submenu_window(f64::from(height), f64::from(row_y));
 }
 
+/// A screen rectangle with a top-left origin.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// Top-left corner of the candidate panel: above the keyboard, or below it
+/// when there is no room; without a keyboard, bottom centre of `work`.
+pub fn panel_origin(
+    keyboard: Option<Rect>,
+    work: Rect,
+    width: f64,
+    height: f64,
+    gap: f64,
+) -> (f64, f64) {
+    let right = (work.x + work.width - width).max(work.x);
+    let bottom = (work.y + work.height - height).max(work.y);
+    let Some(keyboard) = keyboard else {
+        let x = work.x + (work.width - width) / 2.0;
+        return (x.clamp(work.x, right), (bottom - gap).max(work.y));
+    };
+    let above = keyboard.y - gap - height;
+    let y = if above >= work.y {
+        above
+    } else {
+        keyboard.y + keyboard.height + gap
+    };
+    (keyboard.x.clamp(work.x, right), y.clamp(work.y, bottom))
+}
+
+/// Logical size of `CandidatePanelWindow`.
+const CANDIDATE_PANEL: (f64, f64) = (640.0, 76.0);
+const CANDIDATE_GAP: f64 = 8.0;
+
+/// Shows the candidate panel without activating it: beside the keyboard, or at
+/// the bottom of the screen in use when the keyboard is hidden or collapsed.
+#[cfg(target_os = "macos")]
+pub fn configure_candidate_window(_win: &crate::CandidatePanelWindow, beside_keyboard: bool) {
+    macos::configure_candidate_window(beside_keyboard);
+}
+
 /// Vector icon for the Meta key (`ui/icons.slint`): Command or Windows logo.
 #[cfg(target_os = "macos")]
 pub const META_ICON: &str = "command";
@@ -140,8 +184,8 @@ pub fn key_label(action: crate::config::Action, label: &str) -> &str {
     label
 }
 
-pub fn input_source_hint(keymap: &crate::config::Keymap, key_code_output: bool) -> &str {
-    if !crate::engine::uses_os_input_source(&keymap.id, key_code_output) {
+pub fn input_source_hint(keymap: &crate::config::Keymap, os_source: bool) -> &str {
+    if !os_source {
         return "Any (MindsKiBoard types Unicode)";
     }
     #[cfg(target_os = "windows")]
@@ -221,6 +265,33 @@ mod tests {
         // Below the title bar (y >= 36) is NOT dragged
         assert!(!is_title_drag_point(200.0, 36.0, width, 104.0));
         assert!(!is_title_drag_point(200.0, 120.0, width, 104.0));
+    }
+
+    #[test]
+    fn panel_origin_is_above_then_below_then_bottom_centre() {
+        let work = Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 1440.0,
+            height: 900.0,
+        };
+        let keyboard = |x, y| {
+            Some(Rect {
+                x,
+                y,
+                width: 820.0,
+                height: 310.0,
+            })
+        };
+        for (keyboard, expected) in [
+            (keyboard(100.0, 500.0), (100.0, 416.0)),
+            (keyboard(100.0, 20.0), (100.0, 338.0)),
+            (keyboard(1300.0, 500.0), (800.0, 416.0)),
+            (keyboard(-50.0, 500.0), (0.0, 416.0)),
+            (None, (400.0, 816.0)),
+        ] {
+            assert_eq!(panel_origin(keyboard, work, 640.0, 76.0, 8.0), expected);
+        }
     }
 
     #[test]

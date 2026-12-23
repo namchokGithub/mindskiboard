@@ -37,8 +37,8 @@ Key decisions (details in CHANGELOG):
   target is the AX focused element, falling back to the frontmost PID.
 - Non-Latin labels use named system fonts because the embedded bitmap font has
   no fallback; icons are SVGs for the same reason.
-- English/Thai/Korean are typed as Unicode by MindsKiBoard engines; Japanese/
-  Chinese use the OS IME until their engines exist.
+- English/Thai/Korean, and Japanese with its language pack, are typed as Unicode
+  by MindsKiBoard engines (Japanese runtime unverified); Chinese uses the OS IME.
 
 Rules: keep UI free of FFI and filesystem access; never derive key codes from
 labels; keep unsafe code at native boundaries; never log typed text or the
@@ -123,7 +123,9 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
 
 ### After MVP
 
-- [ ] **Japanese and Chinese engines** (see notes below).
+- [ ] **Japanese and Chinese engines** (see notes below). Design
+      approved 2026-12-23: [spec](superpowers/specs/2026-12-23-cjk-ime-design.md),
+      [plan](superpowers/plans/2026-12-23-cjk-ime.md).
 - [ ] **OS IME validation** for Japanese/Chinese and Compatibility Mode:
       composition, candidates, commit/cancel, backspace in native editors and
       Chrome, recording exact input-source names.
@@ -141,8 +143,8 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
 - Chinese: pinyin -> hanzi needs dictionary and frequency data in an optional
   pack. Candidates: librime (Rime) and its data, libpinyin.
 - Measured on macOS (2026-12-23, `tools/ime-bench/README.md`): `osk-core` for
-  Japanese and `librime` for Chinese gave the best results. Neither is approved
-  as a dependency yet; Windows is not measured.
+  Japanese and `librime` for Chinese gave the best results. Both are approved
+  dependencies; Windows is not measured.
 - Prefer algorithms over machine learning; never load dictionaries at startup.
 - Licenses, data size, memory and startup cost are not verified; review before
   adding any dependency or data.

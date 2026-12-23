@@ -4,6 +4,7 @@
 //! and holds the queue lock only to push. Queue items hold a key, modifiers
 //! and a timestamp only; nothing here is ever logged.
 
+use crate::engine::Composition;
 use crate::keyboard::{Key, Modifiers};
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -47,6 +48,32 @@ pub fn classify(key: Key) -> KeyClass {
     }
 }
 
+/// Keys an open candidate panel uses although they normally pass: the target
+/// must not move its caret or receive a keypad character meanwhile.
+pub fn captured_by_panel(key: Key) -> bool {
+    use Key::*;
+    classify(key) == KeyClass::Editing
+        || matches!(
+            key,
+            NumpadDivide
+                | NumpadMultiply
+                | NumpadSubtract
+                | NumpadAdd
+                | NumpadEnter
+                | NumpadDecimal
+                | Numpad0
+                | Numpad1
+                | Numpad2
+                | Numpad3
+                | Numpad4
+                | Numpad5
+                | Numpad6
+                | Numpad7
+                | Numpad8
+                | Numpad9
+        )
+}
+
 /// Chords the OS reserves; they cannot be re-injected (Win+L on Windows;
 /// Cmd+Tab, Cmd+Space and Ctrl+Space on macOS, which WindowServer ignores when
 /// posted to an app), so they always pass at once even if that reorders them.
@@ -72,11 +99,12 @@ pub struct HookEvent {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Queued {
     /// `remap`: type through the engine; otherwise re-emit the physical key
-    /// with `modifiers` (captured at hook time).
+    /// with `modifiers` (captured at hook time). `repeat`: the key is held.
     Press {
         key: Key,
         modifiers: Modifiers,
         remap: bool,
+        repeat: bool,
     },
     EndComposition,
 }
@@ -91,6 +119,8 @@ const NO_NOTICE: u8 = 0;
 const PAIR_NONE: u8 = 0;
 const PAIR_PASS: u8 = 1;
 const PAIR_SWALLOW: u8 = 2;
+/// Swallowed, and its repeats are dropped.
+const PAIR_MUTED: u8 = 3;
 const KEY_SLOTS: usize = 128;
 
 struct Queue {
@@ -102,7 +132,8 @@ pub struct Router {
     enabled: AtomicBool,
     remappable: AtomicBool,
     target_ok: AtomicBool,
-    composing: AtomicBool,
+    /// The engine's `Composition` as `u8`.
+    composition: AtomicU8,
     notice: AtomicU8,
     queue: Mutex<Queue>,
     /// Decision of each key's current down, so its repeats and up follow it.
@@ -115,7 +146,7 @@ impl Router {
             enabled: AtomicBool::new(false),
             remappable: AtomicBool::new(false),
             target_ok: AtomicBool::new(false),
-            composing: AtomicBool::new(false),
+            composition: AtomicU8::new(Composition::None as u8),
             notice: AtomicU8::new(NO_NOTICE),
             queue: Mutex::new(Queue {
                 items: VecDeque::with_capacity(QUEUE_LIMIT),
@@ -135,8 +166,18 @@ impl Router {
     pub fn set_target_ok(&self, on: bool) {
         self.target_ok.store(on, Ordering::SeqCst);
     }
-    pub fn set_composing(&self, on: bool) {
-        self.composing.store(on, Ordering::SeqCst);
+    pub fn set_composition(&self, kind: Composition) {
+        self.composition.store(kind as u8, Ordering::SeqCst);
+    }
+    fn composition_is(&self, kind: Composition) -> bool {
+        self.composition.load(Ordering::SeqCst) == kind as u8
+    }
+    /// Drops further repeats of `key` until it is released, if it is held.
+    pub fn mute_repeats(&self, key: Key) {
+        let mut pairing = self.pairing.lock().unwrap_or_else(|e| e.into_inner());
+        if pairing[key as usize] == PAIR_SWALLOW {
+            pairing[key as usize] = PAIR_MUTED;
+        }
     }
     /// The foreground target changed: end any composition.
     pub fn target_changed(&self, now_ms: u64) {
@@ -173,7 +214,7 @@ impl Router {
         let slot = key as usize;
         let mut pairing = self.pairing.lock().unwrap_or_else(|e| e.into_inner());
         if !event.down {
-            let swallowed = pairing[slot] == PAIR_SWALLOW;
+            let swallowed = matches!(pairing[slot], PAIR_SWALLOW | PAIR_MUTED);
             pairing[slot] = PAIR_NONE;
             return swallowed;
         }
@@ -196,13 +237,17 @@ impl Router {
             && self.target_ok.load(Ordering::SeqCst);
         let shortcut = event.modifiers.control || event.modifiers.alt || event.modifiers.meta;
         let class = classify(key);
+        let typed = class == KeyClass::Remappable
+            || (self.composition_is(Composition::Panel) && captured_by_panel(key));
         let press = Queued::Press {
             key,
             modifiers: event.modifiers,
-            remap: class == KeyClass::Remappable && !shortcut,
+            remap: typed && !shortcut,
+            repeat: pairing[slot] == PAIR_SWALLOW,
         };
         match pairing[slot] {
             PAIR_PASS => return false,
+            PAIR_MUTED => return true,
             PAIR_SWALLOW => {
                 if active {
                     queue.items.push_back((now_ms, press));
@@ -218,8 +263,9 @@ impl Router {
                 true
             } else if !active || key.is_modifier() || never_queued(key, event.modifiers) {
                 false
-            } else if queue.items.is_empty() && (shortcut || class != KeyClass::Remappable) {
-                if self.composing.load(Ordering::SeqCst) && (shortcut || class == KeyClass::Editing)
+            } else if queue.items.is_empty() && (shortcut || !typed) {
+                if self.composition_is(Composition::Inline)
+                    && (shortcut || class == KeyClass::Editing)
                 {
                     queue.items.push_back((now_ms, Queued::EndComposition));
                 }
@@ -325,6 +371,7 @@ mod tests {
             key,
             modifiers: Modifiers::default(),
             remap,
+            repeat: false,
         }
     }
 
@@ -370,6 +417,7 @@ mod tests {
                         key: Key::Q,
                         modifiers: CONTROL,
                         remap: false,
+                        repeat: false,
                     },
                 ],
                 None
@@ -402,9 +450,87 @@ mod tests {
     }
 
     #[test]
+    fn panel_composition_swallows_editing_keys() {
+        for key in [
+            Key::Left,
+            Key::Escape,
+            Key::PageDown,
+            Key::Delete,
+            Key::Numpad1,
+            Key::NumpadEnter,
+        ] {
+            let router = router();
+            router.set_composition(Composition::Panel);
+            assert!(router.on_event(&down(key), 0), "{key:?}");
+            assert_eq!(router.drain(), (vec![press(key, true)], None), "{key:?}");
+        }
+    }
+
+    #[test]
+    fn panel_composition_passes_shortcuts_and_function_keys() {
+        let router = router();
+        router.set_composition(Composition::Panel);
+        let control = Modifiers {
+            control: true,
+            ..Modifiers::default()
+        };
+        assert!(!router.on_event(&with(down(Key::C), control), 0));
+        assert!(!router.on_event(&down(Key::F5), 1));
+        assert_eq!(router.drain(), (vec![], None));
+    }
+
+    #[test]
+    fn emergency_chord_works_in_a_panel_composition() {
+        let router = router();
+        router.set_composition(Composition::Panel);
+        let chord = HookEvent {
+            left_shift: true,
+            right_shift: true,
+            ..down(Key::Escape)
+        };
+        assert!(router.on_event(&chord, 0));
+        assert!(!router.enabled());
+        assert_eq!(router.drain().1, Some(Notice::Emergency));
+    }
+
+    #[test]
+    fn repeats_of_a_held_key_are_marked() {
+        let router = router();
+        router.on_event(&down(Key::Backspace), 0);
+        router.on_event(&down(Key::Backspace), 1);
+        router.on_event(&up(Key::Backspace), 2);
+        router.on_event(&down(Key::Backspace), 3);
+        let repeats: Vec<bool> = router
+            .drain()
+            .0
+            .iter()
+            .map(|item| matches!(item, Queued::Press { repeat: true, .. }))
+            .collect();
+        assert_eq!(repeats, [false, true, false]);
+    }
+
+    #[test]
+    fn muted_key_stays_swallowed_until_released() {
+        let router = router();
+        assert!(router.on_event(&down(Key::Enter), 0));
+        router.drain();
+        router.mute_repeats(Key::Enter);
+        assert!(router.on_event(&down(Key::Enter), 1));
+        assert_eq!(router.drain(), (vec![], None));
+        assert!(router.on_event(&up(Key::Enter), 2));
+        assert!(router.on_event(&down(Key::Enter), 3));
+        assert_eq!(router.drain(), (vec![press(Key::Enter, true)], None));
+        // Already released: the next press must not be lost.
+        router.on_event(&up(Key::Enter), 4);
+        router.mute_repeats(Key::Enter);
+        router.on_event(&down(Key::Enter), 5);
+        assert_eq!(router.drain(), (vec![press(Key::Enter, true)], None));
+    }
+
+    #[test]
     fn editing_key_ends_composition() {
         let router = router();
-        router.set_composing(true);
+        router.set_composition(Composition::Inline);
         assert!(!router.on_event(&down(Key::Left), 0));
         assert_eq!(router.drain(), (vec![Queued::EndComposition], None));
     }
@@ -445,7 +571,18 @@ mod tests {
         assert!(router.on_event(&down(Key::A), 30));
         assert_eq!(
             router.drain(),
-            (vec![press(Key::A, true), press(Key::A, true)], None)
+            (
+                vec![
+                    press(Key::A, true),
+                    Queued::Press {
+                        key: Key::A,
+                        modifiers: Modifiers::default(),
+                        remap: true,
+                        repeat: true,
+                    },
+                ],
+                None
+            )
         );
     }
 
@@ -481,7 +618,7 @@ mod tests {
     #[test]
     fn emergency_chord_disables_and_ends_composition() {
         let router = router();
-        router.set_composing(true);
+        router.set_composition(Composition::Inline);
         let chord = HookEvent {
             left_shift: true,
             right_shift: true,
@@ -575,7 +712,7 @@ mod tests {
     #[test]
     fn end_composition_marker_does_not_trigger_fail_open() {
         let router = router();
-        router.set_composing(true);
+        router.set_composition(Composition::Inline);
         assert!(!router.on_event(&down(Key::Left), 0));
         assert!(router.pending());
         assert!(router.on_event(&down(Key::A), 300));

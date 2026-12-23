@@ -25,7 +25,7 @@ macOS is the primary test platform. Windows has not been compiled or run since
 
 ## Planned features
 
-- Japanese and Chinese engines with a candidate bar and optional dictionary packs.
+- Chinese engine (Japanese is implemented; runtime unverified).
 - Jamozy keyboard sounds, once asset rights are confirmed.
 - Portable Windows and macOS releases with low memory and idle CPU use.
 
@@ -42,6 +42,7 @@ Checked with Rust/Cargo 1.100.0; minimum supported versions are not established.
 cargo fmt --all -- --check  # Check Rust formatting
 cargo check --locked       # Compile-check Rust and the Slint UI
 cargo test --locked        # Unit tests (config, keyboard, layout, engines, log)
+scripts/fetch-packs.sh target/debug  # Once: language packs (Japanese typing)
 cargo run --locked         # User-only: launch for manual validation
 ```
 
@@ -90,7 +91,9 @@ Elevated (administrator) targets reject input from a non-elevated keyboard
   outside the keyboard or a hardware key press also ends the syllable, so text
   edited outside MindsKiBoard is never rewritten (a hardware tap shorter than
   40 ms may be missed).
-- Japanese and Chinese send physical keys: select the matching OS input source
+- Japanese is typed by MindsKiBoard when its language pack is installed: type
+  romaji, Space converts, digits or a click pick, Enter commits.
+- Chinese, and Japanese without its pack, send physical keys: select the matching OS input source
   (Japanese Romaji or Simplified Chinese Pinyin; Microsoft IMEs on Windows).
   Their layouts show the Roman keys those IMEs use.
 - **Compatibility Mode** (Settings -> Languages) sends physical key codes for

@@ -548,8 +548,34 @@ impl InputError {
     }
 }
 
+/// Where typing goes, as far as the OS tells.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Place {
+    /// `Input::target` at the same moment.
+    pub target: u64,
+    pub app: u64,
+    /// The focused field, or `None` when the app does not expose it now.
+    pub field: Option<u64>,
+}
+
+impl Place {
+    /// Whether the focus certainly left `self`. An app that stops or starts
+    /// exposing its field changes `target` without moving the focus.
+    pub fn moved_to(self, next: Place) -> bool {
+        self.app != next.app || matches!((self.field, next.field), (Some(a), Some(b)) if a != b)
+    }
+}
+
 pub trait Input {
     fn target(&self) -> Result<u64, InputError>;
+    fn place(&self) -> Option<Place> {
+        let target = self.target().ok()?;
+        Some(Place {
+            target,
+            app: target,
+            field: None,
+        })
+    }
     /// Errors report the count of events accepted from the start of this batch.
     fn send(&mut self, events: &[KeyEvent]) -> Result<(), InputError>;
     /// Inserts Unicode text independent of the OS input source. Never log `text`.

@@ -1,0 +1,246 @@
+import { VectorIcon } from "icons.slint";
+
+component PanelButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> accessible-name;
+    in property <bool> enabled: true;
+    in property <color> text-color;
+    in property <color> hover-color;
+    callback clicked;
+
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    opacity: root.enabled ? 1.0 : 0.3;
+    background: touch.has-hover && root.enabled ? root.hover-color : transparent;
+    accessible-role: button;
+    accessible-label: root.accessible-name;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+
+    VectorIcon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        name: root.icon;
+        icon-color: root.text-color;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Candidate inherits Rectangle {
+    in property <string> number;
+    in property <string> text;
+    in property <string> font-family;
+    in property <bool> selected;
+    in property <color> text-color;
+    in property <color> hover-color;
+    in property <color> selected-color;
+    callback clicked;
+
+    height: 32px;
+    border-radius: 6px;
+    background: root.selected ? root.selected-color : (touch.has-hover ? root.hover-color : transparent);
+    accessible-role: button;
+    accessible-label: root.number + " " + root.text;
+    accessible-action-default => { root.clicked(); }
+
+    HorizontalLayout {
+        padding-left: 7px;
+        padding-right: 7px;
+        spacing: 5px;
+        Text {
+            text: root.number;
+            color: root.text-color;
+            opacity: 0.7;
+            font-size: 11px;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.text;
+            color: root.text-color;
+            font-family: root.font-family;
+            font-size: 16px;
+            max-width: 520px;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+// Unfinished Japanese or Chinese text above its candidates. Rust fills it from
+// the engine (`PanelView`) and places it; it never takes the focus.
+export component CandidatePanelWindow inherits Window {
+    in property <string> picked;
+    in property <string> active;
+    in property <string> rest;
+    in property <[string]> candidates;
+    // Index in the page; -1 for none.
+    in property <int> highlighted: -1;
+    in property <bool> has-previous;
+    in property <bool> has-next;
+    in property <bool> can-resize;
+
+    // Named family: the embedded default font has no Kana or Han glyphs.
+    in property <string> cjk-font;
+    in property <string> current-theme: "neutral";
+    in property <color> surface: #20242b;
+    in property <color> key-color: #394351;
+    in property <color> pressed-color: #5277b0;
+    in property <color> text-color: #f1f3f5;
+
+    callback pick(int);
+    callback previous-page;
+    callback next-page;
+    callback shorten;
+    callback lengthen;
+
+    property <bool> is-light: root.current-theme == "fluent";
+    property <color> card-bg: root.is-light ? #ffffff : root.surface;
+    property <color> hover-color: root.is-light ? #f0f2f5 : root.key-color.brighter(0.10);
+    property <color> border-tone: root.is-light ? #d5d9e0 : root.key-color.brighter(0.24);
+
+    title: "MindsKiBoard";
+    width: 640px;
+    height: 76px;
+    no-frame: true;
+    background: root.card-bg;
+
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: root.card-bg;
+        border-width: 1px;
+        border-color: root.border-tone;
+        border-radius: 10px;
+
+        reading := Rectangle {
+            x: 10px;
+            y: 4px;
+            width: parent.width - 20px - (root.can-resize ? 64px : 0px);
+            height: 30px;
+            clip: true;
+
+            line := HorizontalLayout {
+                // Long text: keep the end in view, or the part being converted.
+                // Its end matters most: that is where its length changes.
+                x: root.rest == ""
+                    ? min(0px, reading.width - self.preferred-width)
+                    : min(max(min(0px, reading.width - self.preferred-width), -active-part.x),
+                        reading.width - active-part.x - active-part.width);
+                width: self.preferred-width;
+                height: parent.height;
+
+                Text {
+                    text: root.picked;
+                    color: root.text-color;
+                    font-family: root.cjk-font;
+                    font-size: 15px;
+                    vertical-alignment: center;
+                }
+                active-part := Rectangle {
+                    HorizontalLayout {
+                        Text {
+                            text: root.active;
+                            color: root.text-color;
+                            font-family: root.cjk-font;
+                            font-size: 15px;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Rectangle {
+                        x: 0px;
+                        y: parent.height - 4px;
+                        width: parent.width;
+                        height: 2px;
+                        background: root.pressed-color;
+                    }
+                }
+                Text {
+                    text: root.rest;
+                    color: root.text-color;
+                    opacity: 0.6;
+                    font-family: root.cjk-font;
+                    font-size: 15px;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        if root.can-resize : HorizontalLayout {
+            x: parent.width - 66px;
+            y: 5px;
+            width: 60px;
+            height: 28px;
+            spacing: 4px;
+            PanelButton {
+                icon: "chevron-left";
+                accessible-name: "Convert a shorter part";
+                text-color: root.text-color;
+                hover-color: root.hover-color;
+                clicked => { root.shorten(); }
+            }
+            PanelButton {
+                icon: "chevron-right";
+                accessible-name: "Convert a longer part";
+                text-color: root.text-color;
+                hover-color: root.hover-color;
+                clicked => { root.lengthen(); }
+            }
+        }
+
+        Rectangle {
+            x: 6px;
+            y: 38px;
+            width: parent.width - 12px - 64px;
+            height: 32px;
+            clip: true;
+
+            HorizontalLayout {
+                x: 0px;
+                height: parent.height;
+                alignment: start;
+
+                for candidate[index] in root.candidates : Candidate {
+                    number: index + 1;
+                    text: candidate;
+                    font-family: root.cjk-font;
+                    selected: index == root.highlighted;
+                    text-color: root.text-color;
+                    hover-color: root.hover-color;
+                    selected-color: root.is-light ? #dbe7f7 : root.pressed-color;
+                    clicked => { root.pick(index); }
+                }
+            }
+        }
+
+        if root.has-previous || root.has-next : HorizontalLayout {
+            x: parent.width - 66px;
+            y: 40px;
+            width: 60px;
+            height: 28px;
+            spacing: 4px;
+            PanelButton {
+                icon: "chevron-left";
+                accessible-name: "Previous candidates";
+                enabled: root.has-previous;
+                text-color: root.text-color;
+                hover-color: root.hover-color;
+                clicked => { root.previous-page(); }
+            }
+            PanelButton {
+                icon: "chevron-right";
+                accessible-name: "Next candidates";
+                enabled: root.has-next;
+                text-color: root.text-color;
+                hover-color: root.hover-color;
+                clicked => { root.next-page(); }
+            }
+        }
+    }
+}

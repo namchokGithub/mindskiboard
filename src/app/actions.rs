@@ -5,6 +5,7 @@ use super::quick_settings::sync_quick_window;
 use super::settings_window::sync_settings_window;
 use super::state::{AuxWindows, State};
 use super::tray_menu::sync_tray_menu_window;
+use super::{candidate_panel, join_notices};
 use crate::keyboard::InputError;
 use crate::{MainWindow, config, layout, platform};
 use std::cell::RefCell;
@@ -90,6 +91,9 @@ pub(super) fn sync_if_open(aux: &RefCell<AuxWindows>, state: &State) {
     if let Some(win) = aux.tray_menu.as_ref() {
         sync_tray_menu_window(win, state);
     }
+    if let Some(win) = aux.candidates.as_ref() {
+        candidate_panel::apply_theme(win, state);
+    }
 }
 
 pub(super) fn select_layout(
@@ -104,12 +108,13 @@ pub(super) fn select_layout(
     if failed {
         return;
     }
+    state.end_composition();
     let (keymap, notice) = config::load_keymap(&state.root, id);
     state.set_keymap(keymap);
     rebuild_board(ui, state);
     persist_settings(ui, state);
     sync_if_open(settings_ui, state);
-    if let Some(notice) = notice {
+    if let Some(notice) = join_notices([notice, state.take_engine_notice()]) {
         ui.set_notice(notice.into());
     }
 }
@@ -184,12 +189,16 @@ pub(super) fn toggle_key_code_output(
     if failed {
         return;
     }
+    state.end_composition();
     let enabled = !state.settings.key_code_output;
     state.set_key_code_output(enabled);
     // Caps Lock ownership and labels depend on the engine.
     rebuild_board(ui, state);
     persist_settings(ui, state);
     sync_if_open(settings_ui, state);
+    if let Some(notice) = state.take_engine_notice() {
+        ui.set_notice(notice.into());
+    }
 }
 
 pub(super) fn toggle_always_on_top(

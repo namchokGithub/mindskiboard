@@ -2,11 +2,15 @@
 //! auxiliary windows created on demand.
 
 use crate::config::{self, Action, FormFactor, Keymap, MAX_HEIGHT, MIN_HEIGHT, Settings, Store};
-use crate::engine::{self, EngineModifiers, InputEngine, Output};
+use crate::engine::{
+    self, Composition, EngineModifiers, InputEngine, Output, PanelAction, PanelView,
+};
 use crate::input::Router;
-use crate::keyboard::{Input, InputError, Key, KeyEvent, Keyboard, Modifiers};
+use crate::keyboard::{Input, InputError, Key, KeyEvent, Keyboard, Modifiers, Place};
 use crate::platform::{NativeInput, RemapHook};
-use crate::{QuickSettingsWindow, SettingsWindow, TrayMenuWindow, TraySubmenuWindow};
+use crate::{
+    CandidatePanelWindow, QuickSettingsWindow, SettingsWindow, TrayMenuWindow, TraySubmenuWindow,
+};
 use std::cell::Cell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -24,10 +28,19 @@ pub(super) struct State {
     pub(super) keymap: Keymap,
     /// Engine for the active layout only.
     engine: Box<dyn InputEngine>,
+    /// The engine needs a language pack that is not loaded yet.
+    engine_pending: bool,
+    /// Why the last load fell back to the OS input source.
+    engine_notice: Option<String>,
     /// Local Caps Lock latch, used when the engine owns Caps Lock.
     pub(super) caps_lock: bool,
+    /// Runs after a change that the candidate panel must show. It is called
+    /// while `State` is borrowed, so it may only schedule work.
+    pub(super) panel_changed: Box<dyn Fn()>,
+    /// Whether the last change left text in the panel.
+    panel_open: bool,
     /// Target the engine's composition belongs to; a new target ends it.
-    composing_target: Option<u64>,
+    composing_target: Option<Place>,
     pub(super) theme: config::Theme,
     pub(super) fn_active: bool,
     pub(super) collapsed: bool,
@@ -76,6 +89,23 @@ pub(super) fn engine_modifiers(
     }
 }
 
+/// Whether a press must first end the open composition. Never edit a
+/// composition in a different field or app. Text shown only in the panel
+/// survives a target that cannot be read for a moment.
+fn starts_over(kind: Composition, current: Option<Place>, owner: Option<Place>) -> bool {
+    match (kind, current, owner) {
+        (Composition::Panel, Some(current), Some(owner)) => owner.moved_to(current),
+        (Composition::Panel, ..) => false,
+        (_, Some(current), Some(owner)) => current.target != owner.target,
+        _ => true,
+    }
+}
+
+/// Whether a failed delivery left the target unchanged.
+fn nothing_sent(error: &InputError) -> bool {
+    !matches!(error, InputError::DeliveryFailed { accepted, .. } if *accepted > 0)
+}
+
 impl State {
     pub(super) fn new(
         settings: Settings,
@@ -87,12 +117,14 @@ impl State {
         theme: config::Theme,
     ) -> Self {
         let expanded_height = settings.geometry.height.clamp(MIN_HEIGHT, MAX_HEIGHT);
-        let engine = engine::for_layout(&keymap, settings.key_code_output);
+        let engine_pending = engine::needs_pack(&keymap.id, settings.key_code_output);
+        let engine = if engine_pending {
+            engine::passthrough()
+        } else {
+            engine::for_layout(&keymap, settings.key_code_output, None).0
+        };
         let router = Arc::new(Router::new());
-        router.set_remappable(!engine::uses_os_input_source(
-            &keymap.id,
-            settings.key_code_output,
-        ));
+        router.set_remappable(!engine.uses_os_source());
         Self {
             keyboard: Keyboard::default(),
             settings,
@@ -101,8 +133,12 @@ impl State {
             settings_path_display,
             form_factor,
             engine,
+            engine_pending,
+            engine_notice: None,
             keymap,
             caps_lock: false,
+            panel_changed: Box::new(|| {}),
+            panel_open: false,
             composing_target: None,
             theme,
             fn_active: false,
@@ -120,32 +156,60 @@ impl State {
             remap_hook: None,
         }
     }
+    /// Releases latches and repeats. Text in the candidate panel stays: only
+    /// `end_composition` discards it.
     pub(super) fn cancel(&mut self) -> Result<(), InputError> {
         self.repeat = None;
         self.fn_active = false;
         self.caps_lock = false;
-        self.end_composition();
+        if self.composition() != Composition::Panel {
+            self.end_composition();
+        }
         self.keyboard.cancel(&mut self.input)
     }
     pub(super) fn set_keymap(&mut self, keymap: Keymap) {
-        self.engine = engine::for_layout(&keymap, self.settings.key_code_output);
         self.keymap = keymap;
+        self.create_engine();
+    }
+    fn create_engine(&mut self) {
+        // Free the old dictionary before loading another.
+        self.engine = engine::passthrough();
+        self.engine_pending = false;
+        let packs = std::env::current_exe()
+            .ok()
+            .and_then(|exe| crate::packs::root(&exe));
+        (self.engine, self.engine_notice) = engine::for_layout(
+            &self.keymap,
+            self.settings.key_code_output,
+            packs.as_deref(),
+        );
         self.sync_router();
+    }
+    pub(super) fn engine_pending(&self) -> bool {
+        self.engine_pending
+    }
+    /// Loads the engine put off at launch. Returns whether it did.
+    pub(super) fn load_engine(&mut self) -> bool {
+        let pending = self.engine_pending;
+        if pending {
+            self.create_engine();
+        }
+        pending
+    }
+    /// Why the language uses the OS input source, once after each load.
+    pub(super) fn take_engine_notice(&mut self) -> Option<String> {
+        self.engine_notice.take()
     }
     /// Switches compatibility mode (key codes instead of Unicode text).
     pub(super) fn set_key_code_output(&mut self, enabled: bool) {
         self.settings.key_code_output = enabled;
-        self.engine = engine::for_layout(&self.keymap, enabled);
-        self.sync_router();
+        self.create_engine();
     }
     /// Tells the hook thread which keys the active engine types and whether a
     /// composition is open (editing keys then end it).
-    fn sync_router(&self) {
-        self.router.set_remappable(!engine::uses_os_input_source(
-            &self.keymap.id,
-            self.settings.key_code_output,
-        ));
-        self.router.set_composing(self.engine.composing());
+    fn sync_router(&mut self) {
+        self.router.set_remappable(!self.uses_os_source());
+        self.composition_changed();
         self.sync_indicator();
     }
     /// Shows the remapped language in the tray/menu bar while remapping is on.
@@ -153,22 +217,54 @@ impl State {
         crate::platform::set_remap_indicator(super::remap::indicator_code(
             self.router.enabled(),
             &self.keymap.id,
-            self.settings.key_code_output,
+            self.uses_os_source(),
         ));
     }
     /// Whether the Caps Lock key toggles the local latch instead of being sent.
     pub(super) fn local_caps_lock(&self) -> bool {
         self.engine.local_caps_lock()
     }
-    /// Whether an engine composition is open; see `end_composition`.
-    pub(super) fn composing(&self) -> bool {
-        self.engine.composing()
+    /// The open engine composition; see `end_composition`.
+    pub(super) fn composition(&self) -> Composition {
+        self.engine.composition()
+    }
+    /// Whether typing relies on the matching OS input source or IME.
+    pub(super) fn uses_os_source(&self) -> bool {
+        self.engine.uses_os_source()
     }
     /// Ends the composition when the target text may have changed outside
     /// MindsKiBoard (mouse click, hardware keyboard).
     pub(super) fn end_composition(&mut self) {
         self.engine.reset();
-        self.router.set_composing(false);
+        self.composition_changed();
+    }
+    /// Tells the hook thread and the candidate panel about the engine's state.
+    fn composition_changed(&mut self) {
+        let kind = self.composition();
+        self.router.set_composition(kind);
+        let open = kind == Composition::Panel;
+        if open || std::mem::replace(&mut self.panel_open, open) {
+            (self.panel_changed)();
+        }
+        self.panel_open = open;
+    }
+    /// What the candidate panel shows; `None` hides it.
+    pub(super) fn panel(&self) -> Option<PanelView> {
+        self.engine.panel()
+    }
+    /// Ends the composition only if the focus is known to have moved.
+    pub(super) fn end_composition_if_moved(&mut self) {
+        let current = self.input.place();
+        if starts_over(self.composition(), current, self.composing_target) {
+            self.end_composition();
+        }
+    }
+    /// A click in the candidate panel.
+    pub(super) fn act(&mut self, action: PanelAction) -> Result<u64, InputError> {
+        self.attempts += 1;
+        self.end_composition_if_moved();
+        let outputs = self.engine.act(action);
+        self.deliver(outputs, None, None)
     }
     pub(super) fn caps_as_shift(&self) -> bool {
         self.engine.caps_as_shift()
@@ -188,21 +284,39 @@ impl State {
         self.input.focus.set(Duration::ZERO);
         self.input.post = Duration::ZERO;
         self.attempts += 1;
+        self.load_engine();
         let modifiers = stroke_modifiers(
             self.keyboard.modifiers(),
             self.input.physical_modifiers(),
             queued,
             self.caps_lock,
         );
-        // Never edit a composition in a different field or app: a target
-        // change commits it. Delivery errors are reported by the stroke below.
-        let current = self.input.target().ok();
-        if current.is_none() || current != self.composing_target {
+        // Delivery errors are reported by the stroke below.
+        let current = self.input.place();
+        let kind = self.composition();
+        if starts_over(kind, current, self.composing_target) {
             self.engine.reset();
         }
-        self.composing_target = current;
+        self.composing_target = match (self.composition(), current, self.composing_target) {
+            // Remember the last known field while the app hides it.
+            (Composition::Panel, Some(current), Some(owner)) => Some(Place {
+                field: current.field.or(owner.field),
+                ..current
+            }),
+            (Composition::Panel, None, owner) => owner,
+            _ => current,
+        };
         let outputs = self.engine.press(key, modifiers);
-        // A press can only end a composition (Korean Space) and send nothing.
+        self.deliver(outputs, target, queued)
+    }
+    /// Sends the engine's outputs in order and tells it the result.
+    fn deliver(
+        &mut self,
+        outputs: Vec<Output>,
+        target: Option<u64>,
+        queued: Option<Modifiers>,
+    ) -> Result<u64, InputError> {
+        // A press can only change a composition and send nothing.
         let mut result = if outputs.is_empty() {
             self.input.target()
         } else {
@@ -225,7 +339,9 @@ impl State {
         } else {
             self.errors += 1;
         }
-        self.router.set_composing(self.engine.composing());
+        self.engine
+            .settle(!matches!(&result, Err(error) if nothing_sent(error)));
+        self.composition_changed();
         result
     }
 }
@@ -245,6 +361,12 @@ impl Input for TimedInput {
         let result = self.native.target();
         self.focus.set(started.elapsed());
         result
+    }
+    fn place(&self) -> Option<Place> {
+        let started = Instant::now();
+        let place = self.native.place();
+        self.focus.set(started.elapsed());
+        place
     }
     fn send(&mut self, events: &[KeyEvent]) -> Result<(), InputError> {
         let started = Instant::now();
@@ -273,14 +395,115 @@ pub(super) struct AuxWindows {
     /// Flyout beside the tray menu, and which submenu it shows while open.
     pub(super) tray_submenu: Option<TraySubmenuWindow>,
     pub(super) tray_submenu_open: Option<super::tray_menu::Submenu>,
+    pub(super) candidates: Option<CandidatePanelWindow>,
     /// Pending hover decision for the tray menu rows.
     pub(super) tray_hover: Rc<slint::Timer>,
 }
 
 #[cfg(test)]
 mod tests {
-    use super::engine_modifiers;
-    use crate::keyboard::Modifiers;
+    use super::{State, engine_modifiers, nothing_sent, starts_over};
+    use crate::engine::{Composition, EngineModifiers, InputEngine, Output};
+    use crate::keyboard::{InputError, Key, Modifiers, Place};
+    use std::path::{Path, PathBuf};
+
+    /// Composes in the panel until it is reset.
+    struct Open(bool);
+    impl InputEngine for Open {
+        fn press(&mut self, _: Key, _: EngineModifiers) -> Vec<Output> {
+            Vec::new()
+        }
+        fn composition(&self) -> Composition {
+            if self.0 {
+                Composition::Panel
+            } else {
+                Composition::None
+            }
+        }
+        fn reset(&mut self) {
+            self.0 = false;
+        }
+    }
+
+    fn state(layout: &str) -> State {
+        let root = Path::new("");
+        State::new(
+            crate::config::Settings::default(),
+            None,
+            PathBuf::new(),
+            String::new(),
+            crate::config::load_form_factor(root, "compact").0,
+            crate::config::load_keymap(root, layout).0,
+            crate::config::load_theme(root, "neutral").0,
+        )
+    }
+
+    #[test]
+    fn a_pack_is_loaded_once_and_only_when_needed() {
+        let mut english = state("english");
+        assert!(!english.engine_pending());
+        assert!(!english.load_engine());
+        let mut japanese = state("japanese");
+        assert!(japanese.engine_pending());
+        assert!(japanese.uses_os_source());
+        assert!(japanese.load_engine());
+        assert!(!japanese.engine_pending());
+        assert!(!japanese.load_engine());
+    }
+
+    #[test]
+    fn cancel_keeps_a_panel_composition() {
+        let mut state = state("english");
+        state.engine = Box::new(Open(true));
+        state.cancel().unwrap();
+        assert_eq!(state.composition(), Composition::Panel);
+        state.end_composition();
+        assert_eq!(state.composition(), Composition::None);
+    }
+
+    fn place(target: u64, app: u64, field: Option<u64>) -> Option<Place> {
+        Some(Place { target, app, field })
+    }
+
+    #[test]
+    fn panel_composition_survives_an_unreadable_target() {
+        let panel = |current, owner| starts_over(Composition::Panel, current, owner);
+        let field = place(1, 7, Some(1));
+        assert!(!panel(None, field));
+        assert!(!panel(field, None));
+        assert!(!panel(field, field));
+        // The app stops exposing its field, or starts to: the target number
+        // changes, but the focus may not have moved.
+        assert!(!panel(place(2, 7, None), field));
+        assert!(!panel(field, place(2, 7, None)));
+    }
+
+    #[test]
+    fn panel_composition_ends_in_another_field_or_app() {
+        let owner = place(1, 7, Some(1));
+        assert!(starts_over(Composition::Panel, place(2, 7, Some(2)), owner));
+        assert!(starts_over(Composition::Panel, place(2, 8, None), owner));
+    }
+
+    #[test]
+    fn hangul_still_ends_on_an_unreadable_or_new_target() {
+        let owner = place(1, 7, Some(1));
+        assert!(starts_over(Composition::Inline, None, owner));
+        assert!(starts_over(Composition::Inline, place(2, 7, None), owner));
+        assert!(!starts_over(Composition::Inline, owner, owner));
+    }
+
+    #[test]
+    fn only_an_unsent_failure_restores_the_composition() {
+        assert!(nothing_sent(&InputError::NoTarget));
+        assert!(nothing_sent(&InputError::PermissionDenied));
+        assert!(nothing_sent(&InputError::TargetChanged));
+        assert!(nothing_sent(&InputError::not_sent("x")));
+        assert!(!nothing_sent(&InputError::DeliveryFailed {
+            message: "x".into(),
+            accepted: 2,
+        }));
+    }
 
     #[test]
     fn queued_shift_applies_to_engine() {

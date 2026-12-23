@@ -5,7 +5,7 @@
 //! The composition buffer is typed text: never log it.
 
 use super::direct::label_text;
-use super::{EngineModifiers, InputEngine, Output};
+use super::{Composition, EngineModifiers, InputEngine, Output};
 use crate::keyboard::Key;
 use crate::layout::{KeyLabel, Keymap};
 use std::collections::BTreeMap;
@@ -188,8 +188,12 @@ impl InputEngine for Hangul {
         self.commit();
     }
 
-    fn composing(&self) -> bool {
-        !self.seq.is_empty()
+    fn composition(&self) -> Composition {
+        if self.seq.is_empty() {
+            Composition::None
+        } else {
+            Composition::Inline
+        }
     }
 
     fn local_caps_lock(&self) -> bool {

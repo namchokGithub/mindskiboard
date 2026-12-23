@@ -11,13 +11,13 @@ use objc2_app_kit::NSWorkspace;
 use objc2_foundation::NSString;
 
 use super::{INJECTED_TAG, SecureInput};
-use crate::keyboard::{Input, InputError, KeyEvent, Modifiers};
+use crate::keyboard::{Input, InputError, KeyEvent, Modifiers, Place};
 pub use host::{
-    apply_settings, configure_quick_settings_window, configure_tray_menu_window,
-    configure_tray_submenu_window, geometry, initialize, install_tray, is_click_outside_keyboard,
-    is_click_outside_popovers, is_mouse_button_down, quit, reset_geometry, resize_by,
-    set_always_on_top, set_collapsed, set_opacity, set_remap_indicator, set_visible,
-    set_window_size,
+    apply_settings, configure_candidate_window, configure_quick_settings_window,
+    configure_tray_menu_window, configure_tray_submenu_window, geometry, initialize, install_tray,
+    is_click_outside_keyboard, is_click_outside_popovers, is_mouse_button_down, quit,
+    reset_geometry, resize_by, set_always_on_top, set_collapsed, set_opacity, set_remap_indicator,
+    set_visible, set_window_size,
 };
 pub use tap::{RemapHook, foreground_target_ok, start_remap_hook};
 
@@ -103,6 +103,8 @@ pub(crate) fn request_accessibility() {
 #[derive(Default)]
 pub struct NativeInput {
     focused: RefCell<FocusTracker<Focus>>,
+    /// Last readable focused element; numbers it for `Focus::Element`.
+    elements: RefCell<FocusTracker<AxElement>>,
     /// PID resolved by the last `target()` call; key events are posted to it.
     pid: Cell<i32>,
 }
@@ -110,22 +112,11 @@ pub struct NativeInput {
 /// Identity of the input target. Chromium/Electron apps often refuse
 /// `AXFocusedUIElement` unless assistive technology is detected, so an AX
 /// failure falls back to the frontmost app's PID instead of blocking input.
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Focus {
-    Element(AxElement),
+    /// Generation of the element in `NativeInput::elements`.
+    Element(u64),
     App(i32),
-}
-
-impl Focus {
-    fn same(&self, other: &Self) -> bool {
-        match (self, other) {
-            // SAFETY: both are live CoreFoundation AX element objects.
-            (Self::Element(a), Self::Element(b)) => unsafe {
-                CFEqual(a.0.as_ptr(), b.0.as_ptr()) != 0
-            },
-            (Self::App(a), Self::App(b)) => a == b,
-            _ => false,
-        }
-    }
 }
 
 /// Returns a generation number that changes whenever the observed target changes.
@@ -201,6 +192,18 @@ impl Input for NativeInput {
             }
         }
     }
+    fn place(&self) -> Option<Place> {
+        let target = self.target().ok()?;
+        let field = match self.focused.borrow().current {
+            Some(Focus::Element(field)) => Some(field),
+            _ => None,
+        };
+        Some(Place {
+            target,
+            app: self.pid.get() as u64,
+            field,
+        })
+    }
     fn target(&self) -> Result<u64, InputError> {
         let app = NSWorkspace::sharedWorkspace()
             .frontmostApplication()
@@ -216,8 +219,15 @@ impl Input for NativeInput {
         if !unsafe { AXIsProcessTrusted() } {
             return Err(InputError::PermissionDenied);
         }
-        let focus = focused_element().map_or(Focus::App(pid), Focus::Element);
-        Ok(self.focused.borrow_mut().observe(focus, Focus::same))
+        let focus = match focused_element() {
+            Some(element) => Focus::Element(self.elements.borrow_mut().observe(
+                element,
+                // SAFETY: both are live CoreFoundation AX element objects.
+                |a, b| unsafe { CFEqual(a.0.as_ptr(), b.0.as_ptr()) != 0 },
+            )),
+            None => Focus::App(pid),
+        };
+        Ok(self.focused.borrow_mut().observe(focus, Focus::eq))
     }
 
     fn send(&mut self, events: &[KeyEvent]) -> Result<(), InputError> {
