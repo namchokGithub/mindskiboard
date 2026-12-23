@@ -1,0 +1,6 @@
+# Minimal librime defaults for the benchmark.
+config_version: "1"
+schema_list:
+  - schema: bench_pinyin
+menu:
+  page_size: 9

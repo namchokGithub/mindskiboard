@@ -140,6 +140,9 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
   an optional language pack. Candidates: Mozc, SKK dictionaries.
 - Chinese: pinyin -> hanzi needs dictionary and frequency data in an optional
   pack. Candidates: librime (Rime) and its data, libpinyin.
+- Measured on macOS (2026-12-23, `tools/ime-bench/README.md`): `osk-core` for
+  Japanese and `librime` for Chinese gave the best results. Neither is approved
+  as a dependency yet; Windows is not measured.
 - Prefer algorithms over machine learning; never load dictionaries at startup.
 - Licenses, data size, memory and startup cost are not verified; review before
   adding any dependency or data.

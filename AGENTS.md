@@ -65,6 +65,7 @@ docs/PLAN.md           # Architecture, open work, known limitations, and risks
 CHANGELOG.md           # Completed work and user-reported verification by date
 README.md              # Status and development entry point
 scripts/bundle-macos.sh # User-run: assemble and ad-hoc sign the macOS test bundle (with icon)
+tools/ime-bench/       # Standalone benchmark of Japanese/Chinese conversion libraries (own Cargo.lock)
 LICENSE                # Existing MIT license
 ```
 

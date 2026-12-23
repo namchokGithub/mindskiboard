@@ -1,0 +1,18 @@
+# Standalone evaluation tool: not part of the MindsKiBoard package or its build.
+[package]
+name = "ime-bench"
+version = "0.1.0"
+edition = "2024"
+description = "Measures Japanese and Chinese conversion libraries for MindsKiBoard"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[dependencies]
+osk-core = "=0.1.1"
+inputx-pinyin = { version = "=1.4.0", default-features = false, features = ["bigrams"] }
+libloading = "=0.9.1"
+
+[profile.release]
+strip = true
