@@ -235,6 +235,15 @@ pub struct Theme {
     /// `pressed` color is too close to the background.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accent: Option<String>,
+    /// Keys that do not type a character; same as `key` when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modifier_key: Option<String>,
+    /// Esc and Enter; same as `modifier_key` when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent_key: Option<String>,
+    /// Plate behind the keys; a darker `background` when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tray: Option<String>,
     pub radius: f32,
 }
 impl Validate for Theme {
@@ -245,6 +254,9 @@ impl Validate for Theme {
             || [&self.background, &self.key, &self.pressed, &self.text]
                 .into_iter()
                 .chain(&self.accent)
+                .chain(&self.modifier_key)
+                .chain(&self.accent_key)
+                .chain(&self.tray)
                 .any(|s| {
                     s.len() != 7
                         || !s.starts_with('#')

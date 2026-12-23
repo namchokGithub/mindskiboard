@@ -6,6 +6,44 @@ use crate::keyboard::Key;
 use crate::{KeyItem, MainWindow, layout, platform};
 use std::rc::Rc;
 
+/// Color group of a key: 0 types a character, 1 does not, 2 is Esc or Enter.
+/// F5 to F8 are in group 1, so that the F keys read as blocks of four.
+fn key_group(action: Action) -> i32 {
+    let Action::Key { key } = action else {
+        return 1;
+    };
+    match key {
+        Key::Escape | Key::Enter | Key::NumpadEnter => 2,
+        Key::Tab
+        | Key::Backspace
+        | Key::Delete
+        | Key::Home
+        | Key::End
+        | Key::PageUp
+        | Key::PageDown
+        | Key::Left
+        | Key::Right
+        | Key::Down
+        | Key::Up
+        | Key::CapsLock
+        | Key::F5
+        | Key::F6
+        | Key::F7
+        | Key::F8
+        | Key::Insert
+        | Key::PrintScreen
+        | Key::ScrollLock
+        | Key::Pause
+        | Key::ContextMenu
+        | Key::NumLock
+        | Key::NumpadDivide
+        | Key::NumpadMultiply
+        | Key::NumpadSubtract
+        | Key::NumpadAdd => 1,
+        _ => 0,
+    }
+}
+
 pub(super) fn rebuild_board(ui: &MainWindow, state: &mut State) {
     state.actions.clear();
     let board = layout::resolve_board(
@@ -46,6 +84,7 @@ pub(super) fn rebuild_board(ui: &MainWindow, state: &mut State) {
                 secondary: key.secondary.into(),
                 dual: key.dual,
                 modifier,
+                group: key_group(key.action),
                 is_fn: key.action == Action::ToggleFn,
                 // The embedded bitmap font has no ⌘ glyph; draw the OS icon.
                 icon: if modifier == 4 {
@@ -151,10 +190,10 @@ pub(super) fn text_on(
     }
 }
 
-/// Label color of a pressed key. Only Liquid Glass changes it.
+/// Label color of a pressed key, for the themes that change it.
 pub(super) fn pressed_text(theme: &config::Theme) -> slint::Color {
     let text = color(&theme.text);
-    if theme.id == "liquid_glass" {
+    if matches!(theme.id.as_str(), "liquid_glass" | "mechanical") {
         text_on(color(&theme.pressed), text, color(&theme.background))
     } else {
         text
@@ -163,7 +202,22 @@ pub(super) fn pressed_text(theme: &config::Theme) -> slint::Color {
 
 pub(super) fn apply_theme(ui: &MainWindow, theme: &config::Theme) {
     ui.set_surface(color(&theme.background));
+    let surface = color(&theme.background);
+    let text = color(&theme.text);
+    let modifier_key = theme.modifier_key.as_ref().unwrap_or(&theme.key);
+    let accent_key = theme.accent_key.as_ref().unwrap_or(modifier_key);
     ui.set_key_color(color(&theme.key));
+    ui.set_modifier_key_color(color(modifier_key));
+    ui.set_accent_key_color(color(accent_key));
+    ui.set_accent_key_text_color(if theme.accent_key.is_some() {
+        text_on(color(accent_key), text, surface)
+    } else {
+        text
+    });
+    ui.set_plate_color(match &theme.tray {
+        Some(tray) => color(tray),
+        None => surface.darker(0.35),
+    });
     ui.set_pressed_color(color(&theme.pressed));
     ui.set_text_color(color(&theme.text));
     ui.set_active_text_color(pressed_text(theme));

@@ -92,6 +92,7 @@ export component CandidateView inherits Rectangle {
     // Named family: the embedded default font has no Kana or Han glyphs.
     in property <string> cjk-font;
     in property <bool> is-light;
+    in property <color> selected-color: root.is-light ? #dbe7f7 : root.pressed-color;
     in property <color> pressed-color;
     in property <color> text-color;
     in property <color> hover-color;
@@ -198,7 +199,7 @@ export component CandidateView inherits Rectangle {
                 selected: index == root.view.highlighted;
                 text-color: root.text-color;
                 hover-color: root.hover-color;
-                selected-color: root.is-light ? #dbe7f7 : root.pressed-color;
+                selected-color: root.selected-color;
                 clicked => { root.pick(index); }
             }
         }
@@ -265,6 +266,8 @@ export component CandidatePanelWindow inherits Window {
         view: root.view;
         cjk-font: root.cjk-font;
         is-light: root.is-light;
+        selected-color: root.current-theme == "mechanical" ? root.key-color.darker(0.15)
+            : root.is-light ? #dbe7f7 : root.pressed-color;
         pressed-color: root.pressed-color;
         text-color: root.text-color;
         hover-color: root.is-light ? #f0f2f5 : root.key-color.brighter(0.10);

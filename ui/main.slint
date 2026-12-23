@@ -15,6 +15,7 @@ export struct KeyItem {
     secondary: string,
     dual: bool,
     modifier: int, // 1 Shift, 2 Ctrl, 3 Alt, 4 Meta, 5 Caps Lock
+    group: int, // color group: 0 types a character, 1 does not, 2 Esc and Enter
     is-fn: bool,
     icon: string, // vector icon instead of the label ("command", "windows"), or ""
 }
@@ -56,6 +57,10 @@ export component MainWindow inherits Window {
     in property <bool> kana-keys;
     in property <color> surface: #20242b;
     in property <color> key-color: #394351;
+    in property <color> modifier-key-color: root.key-color;
+    in property <color> accent-key-color: root.key-color;
+    in property <color> accent-key-text-color: root.text-color;
+    in property <color> plate-color: root.surface.darker(0.35);
     in property <color> pressed-color: #5277b0;
     in property <color> text-color: #f1f3f5;
     in property <color> active-text-color: #ffffff;
@@ -97,18 +102,20 @@ export component MainWindow inherits Window {
         : @linear-gradient(160deg, root.surface.mix(root.key-color, 0.55) 0%, root.surface 50%, root.surface.mix(root.pressed-color, 0.90) 100%);
 
     property <bool> is-glass: root.current-theme == "liquid_glass";
+    property <bool> is-mech: root.current-theme == "mechanical";
     property <bool> is-light: root.surface.to-hsv().value > 0.5;
     // Toolbar buttons that are on.
-    property <color> chip-color: root.is-glass ? root.key-color.with-alpha(0.85) : root.pressed-color;
-    property <color> chip-text-color: root.is-glass ? root.pressed-color : root.text-color;
+    property <color> chip-color: root.is-glass ? root.key-color.with-alpha(0.85)
+        : root.is-mech ? root.key-color : root.pressed-color;
+    property <color> chip-text-color: root.is-glass || root.is-mech ? root.pressed-color : root.text-color;
     property <color> tray-color: root.current-theme == "fluent"
         ? root.surface.darker(0.08)
         : root.is-glass
             ? transparent
-            : root.surface.darker(0.35);
+            : root.plate-color;
     property <color> hover-color: root.current-theme == "fluent"
         ? root.surface.darker(0.08)
-        : root.is-glass ? root.key-color.with-alpha(0.45) : root.key-color;
+        : root.is-glass ? root.key-color.with-alpha(0.45) : root.modifier-key-color;
 
     // Toolbar dropdowns: 0 = closed, 1 = language, 2 = keyboard size.
     property <int> open-menu: 0;
@@ -213,11 +220,14 @@ export component MainWindow inherits Window {
         if root.candidate-strip && !root.collapsed : CandidateView {
             height: 60px;
             border-radius: 8px;
-            background: root.is-glass ? root.key-color.with-alpha(0.45) : root.tray-color;
+            background: root.is-glass ? root.key-color.with-alpha(0.45)
+                : root.is-mech ? root.key-color : root.tray-color;
             dense: true;
             view: root.candidate-view;
             cjk-font: root.key-font-family;
             is-light: root.is-light;
+            selected-color: root.is-mech ? root.key-color.darker(0.15)
+                : root.is-light ? #dbe7f7 : root.pressed-color;
             pressed-color: root.pressed-color;
             text-color: root.text-color;
             hover-color: root.hover-color;
@@ -257,9 +267,10 @@ export component MainWindow inherits Window {
                     dual: key.dual;
                     // Caps Lock flips letter case pairs (non-dual keys), or every key for Thai.
                     shift-active: root.shift-active != (root.caps-active && (root.caps-shifts-all || !key.dual));
-                    key-color: root.key-color;
+                    key-color: key.group == 2 ? root.accent-key-color
+                        : key.group == 1 ? root.modifier-key-color : root.key-color;
                     pressed-color: root.pressed-color;
-                    text-color: root.text-color;
+                    text-color: key.group == 2 ? root.accent-key-text-color : root.text-color;
                     active-text-color: root.active-text-color;
                     radius: root.key-radius;
                     theme-style: root.current-theme;
@@ -418,7 +429,7 @@ export component MainWindow inherits Window {
         x: clamp(root.menu-anchor-x, 4px, max(root.width - root.menu-width - 4px, 4px));
         y: max(root.menu-anchor-y - self.height - 4px, 4px);
         surface: root.surface;
-        outline-color: root.is-glass ? root.surface.darker(0.15) : root.key-color;
+        outline-color: root.is-glass || root.is-mech ? root.surface.darker(0.15) : root.key-color;
         text-color: root.text-color;
         hover-color: root.hover-color;
         selected-color: root.pressed-color;

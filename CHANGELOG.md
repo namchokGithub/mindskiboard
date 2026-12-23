@@ -8,6 +8,10 @@ the 2026-12-07 P1 closure unless stated.
 ## 2026-12-24
 
 ### Changed
+- Mechanical theme is now a retro beige keyboard: sculpted keycaps with labels
+  at the top left, olive modifier keys, brick red Esc and Enter, and a lamp on
+  latched keys. Themes accept the optional colors `modifier_key`, `accent_key`
+  and `tray`.
 - Liquid Glass theme is now light frosted glass with translucent white keys
   instead of opaque dark blue. macOS blurs what is behind the keyboard
   (`NSVisualEffectView`) and rounds the window. Windows 11 22H2 and later uses

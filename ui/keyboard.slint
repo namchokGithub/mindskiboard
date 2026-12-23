@@ -11,7 +11,7 @@ export component KeyCap inherits Rectangle {
     in property <color> key-color: #394351;
     in property <color> pressed-color: #5277b0;
     in property <color> text-color: #f1f3f5;
-    // Label color on a pressed or latched Liquid Glass key.
+    // Label color on a pressed or latched key (Liquid Glass, Mechanical).
     in property <color> active-text-color: #ffffff;
     in property <float> radius: 6;
     in property <string> theme-style: "neutral";
@@ -25,22 +25,36 @@ export component KeyCap inherits Rectangle {
     property <bool> is-glass: root.theme-style == "liquid_glass";
     property <bool> is-mech: root.theme-style == "mechanical";
     property <bool> down: touch.pressed || root.latched;
-    property <color> label-color: root.is-glass && root.down ? root.active-text-color : root.text-color;
+    property <color> label-color: (root.is-glass || root.is-mech) && root.down ? root.active-text-color : root.text-color;
     // Dimmed labels need more weight where the desktop shows through.
-    property <float> dim: root.is-glass ? 0.7 : 0.55;
-    property <length> press-offset: root.is-mech && root.down ? 1.5px : 0px;
+    property <float> dim: root.is-glass || root.is-mech ? 0.7 : 0.55;
     property <length> primary-font: clamp(root.unit-px * 0.28, 10px, 18px);
     property <length> secondary-font: clamp(root.unit-px * 0.20, 8px, 12px);
     property <length> pad: clamp(root.unit-px * 0.10, 3px, 6px);
+
+    // Mechanical keycap: a skirt around a raised face, which moves down with
+    // the key. Labels sit at the top left of the face, as on real keycaps.
+    property <color> cap: !root.down ? (touch.has-hover ? root.key-color.brighter(0.05) : root.key-color)
+        : root.key-color == root.pressed-color ? root.pressed-color.darker(0.25) : root.pressed-color;
+    property <length> travel: root.down ? 1.5px : 0px;
+    property <length> side: clamp(root.unit-px * 0.075, 2px, 6px);
+    property <length> face-y: clamp(root.unit-px * 0.04, 1.5px, 3px) + root.travel;
+    property <length> skirt: clamp(root.unit-px * 0.15, 4px, 11px) - root.travel;
+    // Too low for two rows of labels: they go side by side.
+    property <bool> tight: root.unit-px < 34px;
+    property <length> label-x: root.side + (root.tight ? 1px : clamp(root.unit-px * 0.10, 2px, 7px));
+    // Labels in a named font (Thai, CJK) are centered in a box of this width:
+    // a Thai vowel or tone mark alone would start left of its position.
+    property <length> glyph-box: root.primary-font * 1.1;
 
     border-radius: root.radius * 1px;
     border-width: root.is-fluent || root.is-glass || root.is-mech ? 1px : 0px;
     border-color: root.is-glass
         ? (root.down ? root.pressed-color : root.key-color.with-alpha(0.55))
-        : root.is-mech ? root.key-color.darker(0.55)
+        : root.is-mech ? root.cap.darker(2.2)
         : root.key-color.darker(0.15);
     background: root.is-mech
-        ? (root.down ? root.pressed-color.darker(0.35) : root.key-color.darker(0.38))
+        ? @linear-gradient(180deg, root.cap.darker(0.10) 0%, root.cap.darker(0.22) 70%, root.cap.darker(0.42) 100%)
         : root.is-glass
             // Translucent, so the window background shows through the keys.
             ? (root.down ? root.pressed-color
@@ -57,20 +71,25 @@ export component KeyCap inherits Rectangle {
         }
     }
 
-    // Mechanical sculpted keycap top face that physically depresses on press/latch.
     if root.is-mech : Rectangle {
-        x: 2px;
-        y: root.down ? 2.5px : 1px;
-        width: max(parent.width - 4px, 1px);
-        height: max(parent.height - (root.down ? 4px : 5px), 1px);
+        x: root.side;
+        y: root.face-y;
+        width: max(parent.width - root.side * 2, 1px);
+        height: max(parent.height - root.face-y - root.skirt, 1px);
         border-radius: max(root.radius * 1px - 1px, 2px);
         border-width: 1px;
-        border-color: root.down ? root.pressed-color.brighter(0.20) : root.key-color.brighter(0.16);
-        background: root.down
-            ? @linear-gradient(180deg, root.pressed-color.darker(0.06) 0%, root.pressed-color.brighter(0.08) 100%)
-            : touch.has-hover
-                ? @linear-gradient(180deg, root.key-color.brighter(0.14) 0%, root.key-color.brighter(0.04) 100%)
-                : @linear-gradient(180deg, root.key-color.brighter(0.08) 0%, root.key-color.darker(0.06) 100%);
+        border-color: root.cap.mix(#ffffff, 0.60);
+        background: @linear-gradient(180deg, root.cap.mix(#ffffff, 0.94) 0%, root.cap 35%, root.cap.mix(#ffffff, 0.90) 100%);
+
+        // Lamp of a latched key: Esc and Enter share the pressed color.
+        if root.latched : Rectangle {
+            width: clamp(root.unit-px * 0.11, 4px, 7px);
+            height: self.width;
+            x: parent.width - self.width - clamp(root.unit-px * 0.08, 2px, 6px);
+            y: clamp(root.unit-px * 0.08, 2px, 6px);
+            border-radius: self.width / 2;
+            background: #ffd98a;
+        }
     }
 
     // Liquid Glass top specular edge highlight.
@@ -84,8 +103,9 @@ export component KeyCap inherits Rectangle {
     }
 
     if root.icon != "" : VectorIcon {
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2 + root.press-offset - (root.is-mech ? 1px : 0px);
+        x: root.is-mech ? root.label-x : (parent.width - self.width) / 2;
+        y: root.is-mech ? root.face-y + clamp(root.unit-px * 0.07, 1px, 5px)
+            : (parent.height - self.height) / 2;
         name: root.icon;
         icon-color: root.label-color;
         icon-size: root.primary-font;
@@ -97,9 +117,9 @@ export component KeyCap inherits Rectangle {
     // compiler drops strings of unused properties, so this is an element.
     if root.unit-px < 0px : Text { text: "`⌫←↑→↓"; }
 
-    if !root.dual && root.icon == "" : Text {
+    if !root.is-mech && !root.dual && root.icon == "" : Text {
         x: root.pad;
-        y: root.press-offset - (root.is-mech ? 1px : 0px);
+        y: 0px;
         width: max(parent.width - root.pad * 2, 1px);
         height: parent.height;
         text: root.shift-active ? root.secondary : root.primary;
@@ -111,9 +131,9 @@ export component KeyCap inherits Rectangle {
         vertical-alignment: center;
     }
 
-    if root.dual : Text {
+    if !root.is-mech && root.dual : Text {
         x: root.pad;
-        y: root.pad * 0.75 + root.press-offset;
+        y: root.pad * 0.75;
         width: max(parent.width - root.pad * 2, 1px);
         text: root.secondary;
         color: root.label-color;
@@ -124,9 +144,9 @@ export component KeyCap inherits Rectangle {
         horizontal-alignment: left;
     }
 
-    if root.dual : Text {
+    if !root.is-mech && root.dual : Text {
         x: root.pad;
-        y: parent.height * 0.34 + root.press-offset - (root.is-mech ? 1px : 0px);
+        y: parent.height * 0.34;
         width: max(parent.width - root.pad * 2, 1px);
         height: max(parent.height * 0.62, 1px);
         text: root.primary;
@@ -137,6 +157,46 @@ export component KeyCap inherits Rectangle {
         overflow: elide;
         horizontal-alignment: center;
         vertical-alignment: center;
+    }
+
+    if root.is-mech && !root.dual && root.icon == "" : Text {
+        x: root.label-x;
+        y: root.tight ? root.face-y + (parent.height - root.face-y - root.skirt - self.height) / 2
+            : root.face-y + clamp(root.unit-px * 0.05, 1px, 4px);
+        width: max(parent.width - root.label-x * 2, 1px);
+        text: root.shift-active ? root.secondary : root.primary;
+        color: root.label-color;
+        // Key names are smaller than letters.
+        font-size: root.primary.character-count > 1 ? max(root.primary-font * 0.82, 8px) : root.primary-font;
+        font-weight: 600;
+        font-family: root.font-family;
+        overflow: elide;
+    }
+
+    if root.is-mech && root.dual : Text {
+        x: root.label-x;
+        y: root.face-y + clamp(root.unit-px * 0.02, 0px, 2px);
+        width: root.font-family == "" ? max(parent.width - root.label-x * 2, 1px) : root.glyph-box;
+        text: root.secondary;
+        color: root.label-color;
+        opacity: root.shift-active ? 1.0 : root.dim;
+        font-size: root.secondary-font * 1.1;
+        font-weight: 600;
+        font-family: root.font-family;
+        horizontal-alignment: root.font-family == "" ? left : center;
+    }
+
+    if root.is-mech && root.dual : Text {
+        x: root.tight ? parent.width - self.width - root.label-x : root.label-x;
+        y: parent.height - root.skirt - self.height - clamp(root.unit-px * 0.02, 0px, 2px);
+        width: root.font-family == "" && !root.tight ? max(parent.width - root.label-x * 2, 1px) : root.glyph-box;
+        text: root.primary;
+        color: root.label-color;
+        opacity: root.shift-active ? root.dim : 1.0;
+        font-size: root.primary-font * 0.9;
+        font-weight: 600;
+        font-family: root.font-family;
+        horizontal-alignment: root.font-family == "" && !root.tight ? left : center;
     }
 
     touch := TouchArea {

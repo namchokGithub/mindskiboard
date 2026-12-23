@@ -1,9 +1,12 @@
 {
   "version": 1,
   "id": "mechanical",
-  "background": "#1c1b1a",
-  "key": "#3a3733",
-  "pressed": "#d97724",
-  "text": "#f5efe6",
+  "background": "#d5d0c0",
+  "key": "#f1ebdf",
+  "modifier_key": "#cbc4a9",
+  "accent_key": "#a84a28",
+  "tray": "#8e8a7e",
+  "pressed": "#a84a28",
+  "text": "#2f2c27",
   "radius": 5
 }
