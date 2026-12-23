@@ -16,11 +16,11 @@ use crate::engine::Composition;
 use crate::keyboard::Key;
 use crate::platform;
 use actions::{
-    accepts_selection, cancel_ui, persist_settings, report, select_form_factor,
+    accepts_selection, cancel_ui, persist_settings, refresh_look, report, select_form_factor,
     select_japanese_kana, select_layout, select_theme, sync_if_open, toggle_always_on_top,
     toggle_mute,
 };
-use board::{apply_theme, layout_fonts, rebuild_board};
+use board::{apply_theme, layout_fonts, load_theme, rebuild_board};
 use quick_settings::{hide_quick_window, toggle_quick_settings};
 use settings_window::{create_settings_window, sync_settings_window};
 use slint::ComponentHandle;
@@ -59,7 +59,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_default();
     let (keymap, layout_notice) = config::load_keymap(&root, &settings.layout);
     let (form_factor, form_factor_notice) = config::load_form_factor(&root, &settings.form_factor);
-    let (theme, theme_notice) = config::load_theme(&root, &settings.theme);
+    let (theme, theme_notice) = load_theme(&root, &settings.theme, settings.color_mode);
     if let Some(notice) = join_notices([notice, layout_notice, form_factor_notice, theme_notice]) {
         ui.set_notice(notice.into());
     }
@@ -91,6 +91,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     install_tray(&ui, &state, &settings_ui, &repeat, &dismiss_timer, &actions);
     candidate_panel::install(&ui, &state, &settings_ui);
     remap::install(&ui, &state, &settings_ui, &composition_timer);
+    follow_system_look(&ui, &state, &settings_ui);
     ui.show()?;
     platform::configure_window(&ui)?;
     load_engine_when_shown(&ui, &state, &settings_ui);
@@ -276,6 +277,26 @@ fn watch_composition(state: &Rc<RefCell<State>>, timer: &Rc<slint::Timer>) {
             }
         },
     );
+}
+
+/// Switches between the light and dark look with the operating system.
+fn follow_system_look(
+    ui: &MainWindow,
+    state: &Rc<RefCell<State>>,
+    settings_ui: &Rc<RefCell<AuxWindows>>,
+) {
+    let weak = ui.as_weak();
+    let state = state.clone();
+    let settings_ui = settings_ui.clone();
+    platform::on_system_look_changed(move || {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        let mut state = state.borrow_mut();
+        if state.settings.color_mode == config::ColorMode::Auto {
+            refresh_look(&ui, &settings_ui, &mut state);
+        }
+    });
 }
 
 /// Toolbar: language and size dropdowns, theme, mute and always-on-top.

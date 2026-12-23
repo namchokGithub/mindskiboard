@@ -8,6 +8,15 @@ the 2026-12-07 P1 closure unless stated.
 ## 2026-12-24
 
 ### Changed
+- Neutral and Fluent have their own character, each in a light and a dark look.
+  Neutral is flat and has no color: command keys show only their label, and
+  latched keys invert. Fluent follows Windows 11: two layers, a darker lower
+  key edge, blue Enter, and a bar on latched keys.
+- Settings > Appearance has a color mode for these two themes: Auto (default,
+  follows macOS or Windows while the app runs), Light or Dark. Neutral was
+  always dark before; it is now light when the system is light. Theme files
+  accept an optional `dark` set of colors. `accent_key` does not color Esc in
+  Fluent.
 - Mechanical theme is now a retro beige keyboard: sculpted keycaps with labels
   at the top left, olive modifier keys, brick red Esc and Enter, and a lamp on
   latched keys. Themes accept the optional colors `modifier_key`, `accent_key`
@@ -29,6 +38,7 @@ the 2026-12-07 P1 closure unless stated.
 - macOS: after hiding the keyboard and showing it again from the menu bar, the
   window stopped updating, so language, remap and theme changes were not seen
   until a restart. A redraw requested while the window was hidden was lost.
+  User-verified on macOS.
 - Default-font text was drawn too small on Retina and scaled Windows displays,
   because only the 100% font sizes were embedded. `build.rs` now embeds sizes
   up to 200% (about 2 MB more).

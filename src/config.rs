@@ -155,6 +155,29 @@ fn default_true() -> bool {
     true
 }
 
+/// Light or dark look, for themes that have both.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ColorMode {
+    /// Follows the operating system.
+    #[default]
+    Auto,
+    Light,
+    Dark,
+}
+impl ColorMode {
+    /// In the order of the choices in Settings.
+    pub const ALL: [Self; 3] = [Self::Auto, Self::Light, Self::Dark];
+
+    pub fn is_dark(self, system_dark: bool) -> bool {
+        match self {
+            Self::Auto => system_dark,
+            Self::Light => false,
+            Self::Dark => true,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
@@ -163,6 +186,8 @@ pub struct Settings {
     #[serde(default = "default_form_factor")]
     pub form_factor: String,
     pub theme: String,
+    #[serde(default)]
+    pub color_mode: ColorMode,
     pub geometry: Geometry,
     pub opacity: f64,
     /// Persisted for P3; no audio is played in P2.
@@ -193,6 +218,7 @@ impl Default for Settings {
             layout: "english".into(),
             form_factor: default_form_factor(),
             theme: "neutral".into(),
+            color_mode: ColorMode::default(),
             geometry: Geometry::default(),
             opacity: 1.0,
             volume: 0.5,
@@ -222,11 +248,10 @@ impl Validate for Settings {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+/// Colors of one look of a theme, as #RRGGBB.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Theme {
-    pub version: u32,
-    pub id: String,
+pub struct Palette {
     pub background: String,
     pub key: String,
     pub pressed: String,
@@ -238,30 +263,90 @@ pub struct Theme {
     /// Keys that do not type a character; same as `key` when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub modifier_key: Option<String>,
-    /// Esc and Enter; same as `modifier_key` when absent.
+    /// Enter, and Esc except in Fluent; same as `modifier_key` when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accent_key: Option<String>,
     /// Plate behind the keys; a darker `background` when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tray: Option<String>,
+}
+impl Palette {
+    fn is_valid(&self) -> bool {
+        [&self.background, &self.key, &self.pressed, &self.text]
+            .into_iter()
+            .chain(&self.accent)
+            .chain(&self.modifier_key)
+            .chain(&self.accent_key)
+            .chain(&self.tray)
+            .all(|s| {
+                s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|c| c.is_ascii_hexdigit())
+            })
+    }
+}
+
+/// A theme: the colors of its only or light look, and optionally a dark one.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Theme {
+    pub version: u32,
+    pub id: String,
+    pub background: String,
+    pub key: String,
+    pub pressed: String,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modifier_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tray: Option<String>,
+    /// Replaces every color above in dark mode. A theme without it has one
+    /// look, whatever the color mode is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dark: Option<Palette>,
     pub radius: f32,
+}
+impl Theme {
+    fn palette(&self) -> Palette {
+        Palette {
+            background: self.background.clone(),
+            key: self.key.clone(),
+            pressed: self.pressed.clone(),
+            text: self.text.clone(),
+            accent: self.accent.clone(),
+            modifier_key: self.modifier_key.clone(),
+            accent_key: self.accent_key.clone(),
+            tray: self.tray.clone(),
+        }
+    }
+
+    /// The theme as loaded, in its light or dark look.
+    pub fn for_mode(self, dark: bool) -> Self {
+        let Some(palette) = self.dark.clone().filter(|_| dark) else {
+            return self;
+        };
+        Self {
+            background: palette.background,
+            key: palette.key,
+            pressed: palette.pressed,
+            text: palette.text,
+            accent: palette.accent,
+            modifier_key: palette.modifier_key,
+            accent_key: palette.accent_key,
+            tray: palette.tray,
+            ..self
+        }
+    }
 }
 impl Validate for Theme {
     fn validate(&self) -> Result<(), String> {
         version(self.version)?;
         if !identifier(&self.id)
             || !bounded(self.radius as f64, 0.0, 20.0)
-            || [&self.background, &self.key, &self.pressed, &self.text]
-                .into_iter()
-                .chain(&self.accent)
-                .chain(&self.modifier_key)
-                .chain(&self.accent_key)
-                .chain(&self.tray)
-                .any(|s| {
-                    s.len() != 7
-                        || !s.starts_with('#')
-                        || !s[1..].bytes().all(|c| c.is_ascii_hexdigit())
-                })
+            || !self.palette().is_valid()
+            || !self.dark.as_ref().is_none_or(Palette::is_valid)
         {
             return Err("Theme requires an ID, #RRGGBB colors and radius 0–20".into());
         }

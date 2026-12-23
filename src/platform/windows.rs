@@ -29,6 +29,7 @@ use windows_sys::Win32::Graphics::Gdi::{
     CreateBitmap, CreateRoundRectRgn, DeleteObject, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST,
     MONITORINFO, MonitorFromWindow, SetWindowRgn,
 };
+use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows_sys::Win32::UI::Controls::MARGINS;
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
@@ -52,8 +53,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     SendMessageW, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_APP,
     WM_CONTEXTMENU, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_GETMINMAXINFO, WM_LBUTTONUP,
     WM_MOUSEACTIVATE, WM_NCACTIVATE, WM_NCDESTROY, WM_NCHITTEST, WM_NCPAINT, WM_RBUTTONUP,
-    WM_SETICON, WM_STYLECHANGING, WM_WINDOWPOSCHANGED, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW,
+    WM_SETICON, WM_SETTINGCHANGE, WM_STYLECHANGING, WM_WINDOWPOSCHANGED, WS_EX_LAYERED,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 
 const WM_TRAY: u32 = WM_APP + 1;
@@ -1087,6 +1088,25 @@ fn set_dwm_attribute(hwnd: HWND, attribute: i32, value: i32) -> bool {
     result >= 0
 }
 
+/// Whether Windows shows apps in dark mode. Without the setting, light.
+pub fn system_is_dark() -> bool {
+    let mut light: u32 = 1;
+    let mut size = size_of::<u32>() as u32;
+    // SAFETY: NUL-terminated constant strings and a live DWORD of `size` bytes.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            windows_sys::w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
+            windows_sys::w!("AppsUseLightTheme"),
+            RRF_RT_REG_DWORD,
+            std::ptr::null_mut(),
+            (&raw mut light).cast(),
+            &mut size,
+        )
+    };
+    status == 0 && light == 0
+}
+
 /// Shows Acrylic behind the main window, or removes it for `None`. Takes
 /// effect once the window exists.
 pub fn set_backdrop(backdrop: Option<Backdrop>) {
@@ -1301,6 +1321,10 @@ unsafe extern "system" fn nonactivating_window(
         let result = DefSubclassProc(hwnd, message, wparam, lparam);
         if message == WM_WINDOWPOSCHANGED {
             remember_geometry();
+        }
+        // Sent for many settings, among them the light or dark app mode.
+        if message == WM_SETTINGCHANGE {
+            crate::platform::system_look_changed();
         }
         if (message == WM_DISPLAYCHANGE || message == WM_DPICHANGED)
             && !APPLYING.get()

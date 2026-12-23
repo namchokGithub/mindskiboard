@@ -1,9 +1,19 @@
 {
   "version": 1,
   "id": "neutral",
-  "background": "#20242b",
-  "key": "#394351",
-  "pressed": "#5277b0",
-  "text": "#f1f3f5",
-  "radius": 6
+  "background": "#fafafa",
+  "key": "#e6e6e9",
+  "modifier_key": "#fafafa",
+  "tray": "#fafafa",
+  "pressed": "#18181b",
+  "text": "#18181b",
+  "dark": {
+    "background": "#18181b",
+    "key": "#303036",
+    "modifier_key": "#18181b",
+    "tray": "#18181b",
+    "pressed": "#f4f4f5",
+    "text": "#f4f4f5"
+  },
+  "radius": 8
 }

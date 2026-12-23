@@ -313,3 +313,51 @@ fn recovered_small_screen_can_still_save_settings() {
     assert_eq!(settings.geometry.height, MIN_HEIGHT);
     assert_eq!(settings.geometry.fit(&[screen]), screen);
 }
+
+#[test]
+fn color_mode_follows_the_system_only_on_auto() {
+    for system_dark in [false, true] {
+        assert_eq!(ColorMode::Auto.is_dark(system_dark), system_dark);
+        assert!(!ColorMode::Light.is_dark(system_dark));
+        assert!(ColorMode::Dark.is_dark(system_dark));
+    }
+}
+
+#[test]
+fn settings_without_color_mode_follow_the_system() {
+    let mut value = serde_json::to_value(Settings::default()).unwrap();
+    let fields = value.as_object_mut().unwrap();
+    assert!(fields.remove("color_mode").is_some());
+    let legacy = parse::<Settings>(value.to_string().as_bytes()).unwrap();
+    assert_eq!(legacy.color_mode, ColorMode::Auto);
+    value["color_mode"] = "dark".into();
+    let saved = parse::<Settings>(value.to_string().as_bytes()).unwrap();
+    assert_eq!(saved.color_mode, ColorMode::Dark);
+}
+
+#[test]
+fn neutral_and_fluent_have_a_light_and_a_dark_look() {
+    for id in ["neutral", "fluent"] {
+        let light = load_theme(Path::new(""), id).0.for_mode(false);
+        let dark = load_theme(Path::new(""), id).0.for_mode(true);
+        assert_eq!((&dark.id, dark.radius), (&light.id, light.radius));
+        assert!(light.background.as_str() > "#808080", "{id}");
+        assert!(dark.background.as_str() < "#808080", "{id}");
+    }
+}
+
+#[test]
+fn theme_with_one_look_ignores_the_mode() {
+    for id in ["liquid_glass", "mechanical"] {
+        let theme = load_theme(Path::new(""), id).0;
+        assert_eq!(theme.clone().for_mode(true), theme);
+    }
+}
+
+#[test]
+fn invalid_dark_color_is_rejected() {
+    let mut value: serde_json::Value =
+        serde_json::from_str(include_str!("../../assets/themes/fluent.json")).unwrap();
+    value["dark"]["key"] = "red".into();
+    assert!(parse::<Theme>(value.to_string().as_bytes()).is_err());
+}

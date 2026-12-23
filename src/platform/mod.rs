@@ -68,6 +68,30 @@ pub enum Backdrop {
     Dark,
 }
 
+thread_local! {
+    // Set once on the UI thread by `on_system_look_changed`.
+    static LOOK_CALLBACK: std::cell::RefCell<Option<Box<dyn Fn()>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Registers what runs on the UI thread when the OS switches between light
+/// and dark. It may also run when nothing changed.
+pub fn on_system_look_changed(callback: impl Fn() + 'static) {
+    LOOK_CALLBACK.with_borrow_mut(|slot| *slot = Some(Box::new(callback)));
+}
+
+/// Called by the native backends, possibly in the middle of a UI update, so
+/// the callback runs from the event loop.
+fn system_look_changed() {
+    let _ = slint::invoke_from_event_loop(|| {
+        LOOK_CALLBACK.with_borrow(|slot| {
+            if let Some(callback) = slot {
+                callback();
+            }
+        });
+    });
+}
+
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 mod badge;
 #[cfg(target_os = "macos")]
@@ -80,7 +104,7 @@ pub use macos::{
     NativeInput, RemapHook, apply_settings, backdrop_tint, foreground_target_ok, geometry,
     initialize, install_tray, is_click_outside_keyboard, is_click_outside_popovers,
     is_mouse_button_down, is_physical_key_down, quit, secure_input_active, secure_input_warning,
-    set_backdrop, set_remap_indicator, start_remap_hook,
+    set_backdrop, set_remap_indicator, start_remap_hook, system_is_dark,
 };
 #[cfg(target_os = "windows")]
 pub use windows::{
@@ -90,7 +114,7 @@ pub use windows::{
     install_tray, is_click_outside_keyboard, is_click_outside_popovers, is_mouse_button_down,
     is_physical_key_down, quit, reset_geometry, resize_by, secure_input_active,
     secure_input_warning, set_always_on_top, set_backdrop, set_collapsed, set_opacity,
-    set_remap_indicator, set_visible, set_window_size, start_remap_hook,
+    set_remap_indicator, set_visible, set_window_size, start_remap_hook, system_is_dark,
 };
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]

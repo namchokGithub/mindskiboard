@@ -267,7 +267,9 @@ export component CandidatePanelWindow inherits Window {
         cjk-font: root.cjk-font;
         is-light: root.is-light;
         selected-color: root.current-theme == "mechanical" ? root.key-color.darker(0.15)
-            : root.is-light ? #dbe7f7 : root.pressed-color;
+            : root.current-theme == "neutral" ? root.key-color
+            : root.is-light ? #dbe7f7
+            : root.current-theme == "fluent" ? root.key-color : root.pressed-color;
         pressed-color: root.pressed-color;
         text-color: root.text-color;
         hover-color: root.is-light ? #f0f2f5 : root.key-color.brighter(0.10);

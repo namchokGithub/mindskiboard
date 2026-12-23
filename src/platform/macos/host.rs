@@ -167,6 +167,18 @@ pub fn set_backdrop(backdrop: Option<Backdrop>) {
     });
 }
 
+/// Whether macOS shows apps in dark mode.
+pub fn system_is_dark() -> bool {
+    // The dark appearances are named `…DarkAqua`, also with more contrast.
+    MainThreadMarker::new().is_some_and(|mtm| {
+        NSApplication::sharedApplication(mtm)
+            .effectiveAppearance()
+            .name()
+            .to_string()
+            .contains("Dark")
+    })
+}
+
 /// How much of the theme background covers the blur.
 pub fn backdrop_tint() -> f32 {
     PANEL.with_borrow(|weak| {
@@ -1018,6 +1030,13 @@ define_class!(
         fn needs_panel_to_become_key(&self) -> bool { false }
         #[unsafe(method(acceptsFirstMouse:))]
         fn accepts_first_mouse(&self, _event: Option<&NSEvent>) -> bool { true }
+        #[unsafe(method(viewDidChangeEffectiveAppearance))]
+        fn effective_appearance_changed(&self) {
+            // Every panel has such a view; one report is enough.
+            if self.ivars().upgrade().is_some_and(|adapter| adapter.is_main) {
+                crate::platform::system_look_changed();
+            }
+        }
         #[unsafe(method(mouseDown:))]
         fn mouse_down(&self, event: &NSEvent) {
             if let Some(adapter) = self.ivars().upgrade() {

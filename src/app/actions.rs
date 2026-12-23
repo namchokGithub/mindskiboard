@@ -1,11 +1,12 @@
 //! User actions shared by the main window, Settings, Quick Settings and tray.
 
-use super::board::{apply_theme, rebuild_board};
+use super::board::{apply_theme, load_theme, rebuild_board};
 use super::quick_settings::sync_quick_window;
-use super::settings_window::sync_settings_window;
+use super::settings_window::{set_theme_previews, sync_settings_window};
 use super::state::{AuxWindows, State};
 use super::tray_menu::sync_tray_menu_window;
 use super::{candidate_panel, join_notices};
+use crate::config::ColorMode;
 use crate::keyboard::InputError;
 use crate::{MainWindow, config, layout, platform};
 use std::cell::RefCell;
@@ -170,7 +171,7 @@ pub(super) fn select_theme(
     if failed {
         return;
     }
-    let (theme, notice) = config::load_theme(&state.root, id);
+    let (theme, notice) = load_theme(&state.root, id, state.settings.color_mode);
     apply_theme(ui, &theme);
     state.settings.theme = theme.id.clone();
     state.theme = theme;
@@ -179,6 +180,38 @@ pub(super) fn select_theme(
     if let Some(notice) = notice {
         ui.set_notice(notice.into());
     }
+}
+
+/// Shows the active theme in the look of the current color mode. Latched keys
+/// and unfinished text stay: the system can switch while the user types.
+pub(super) fn refresh_look(ui: &MainWindow, settings_ui: &RefCell<AuxWindows>, state: &mut State) {
+    let (theme, _) = load_theme(
+        &state.root,
+        &state.settings.theme,
+        state.settings.color_mode,
+    );
+    if theme != state.theme {
+        apply_theme(ui, &theme);
+        state.theme = theme;
+    }
+    if let Some(win) = settings_ui.borrow().settings.as_ref() {
+        set_theme_previews(win, state);
+    }
+    sync_if_open(settings_ui, state);
+}
+
+pub(super) fn select_color_mode(
+    ui: &MainWindow,
+    settings_ui: &RefCell<AuxWindows>,
+    state: &mut State,
+    mode: ColorMode,
+) {
+    if state.settings.color_mode == mode {
+        return;
+    }
+    state.settings.color_mode = mode;
+    refresh_look(ui, settings_ui, state);
+    persist_settings(ui, state);
 }
 
 pub(super) fn toggle_mute(ui: &MainWindow, settings_ui: &RefCell<AuxWindows>, state: &mut State) {

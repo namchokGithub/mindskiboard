@@ -4,16 +4,18 @@ use super::state::State;
 use crate::config::{self, Action, Modifier};
 use crate::keyboard::Key;
 use crate::{KeyItem, MainWindow, layout, platform};
+use std::path::Path;
 use std::rc::Rc;
 
-/// Color group of a key: 0 types a character, 1 does not, 2 is Esc or Enter.
+/// Color group of a key: 0 types a character, 1 does not, 2 is Enter, 3 is Esc.
 /// F5 to F8 are in group 1, so that the F keys read as blocks of four.
 fn key_group(action: Action) -> i32 {
     let Action::Key { key } = action else {
         return 1;
     };
     match key {
-        Key::Escape | Key::Enter | Key::NumpadEnter => 2,
+        Key::Enter | Key::NumpadEnter => 2,
+        Key::Escape => 3,
         Key::Tab
         | Key::Backspace
         | Key::Delete
@@ -190,14 +192,26 @@ pub(super) fn text_on(
     }
 }
 
-/// Label color of a pressed key, for the themes that change it.
+/// Label color of a pressed or latched key.
 pub(super) fn pressed_text(theme: &config::Theme) -> slint::Color {
-    let text = color(&theme.text);
-    if matches!(theme.id.as_str(), "liquid_glass" | "mechanical") {
-        text_on(color(&theme.pressed), text, color(&theme.background))
-    } else {
-        text
-    }
+    text_on(
+        color(&theme.pressed),
+        color(&theme.text),
+        color(&theme.background),
+    )
+}
+
+/// Loads a theme in the look that `mode` asks for.
+pub(super) fn load_theme(
+    root: &Path,
+    id: &str,
+    mode: config::ColorMode,
+) -> (config::Theme, Option<String>) {
+    let (theme, notice) = config::load_theme(root, id);
+    (
+        theme.for_mode(mode.is_dark(platform::system_is_dark())),
+        notice,
+    )
 }
 
 pub(super) fn apply_theme(ui: &MainWindow, theme: &config::Theme) {
@@ -285,6 +299,30 @@ mod font_tests {
         // font, which has no Thai/Hangul/Kana/Han glyphs.
         for id in LAYOUT_IDS {
             assert_eq!(key_font_family(id).is_empty(), id == "english", "{id}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod theme_tests {
+    use super::*;
+
+    #[test]
+    fn labels_are_readable_in_every_look() {
+        for id in config::THEME_IDS {
+            for dark in [false, true] {
+                let theme = config::load_theme(Path::new(""), id).0.for_mode(dark);
+                let text = color(&theme.text);
+                let pressed = contrast(pressed_text(&theme), color(&theme.pressed));
+                assert!(pressed >= 4.5, "{id} dark={dark} pressed {pressed}");
+                for key in [Some(&theme.key), theme.modifier_key.as_ref()]
+                    .into_iter()
+                    .flatten()
+                {
+                    let label = contrast(text, color(key));
+                    assert!(label >= 4.5, "{id} dark={dark} label {label}");
+                }
+            }
         }
     }
 }

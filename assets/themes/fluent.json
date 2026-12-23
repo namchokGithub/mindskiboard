@@ -3,8 +3,19 @@
   "id": "fluent",
   "background": "#f3f3f3",
   "key": "#ffffff",
-  "pressed": "#cce4f7",
-  "accent": "#0067c0",
-  "text": "#202020",
-  "radius": 6
+  "modifier_key": "#f3f3f3",
+  "accent_key": "#0067c0",
+  "tray": "#e8e8e8",
+  "pressed": "#0067c0",
+  "text": "#1b1b1b",
+  "dark": {
+    "background": "#202020",
+    "key": "#3b3b3b",
+    "modifier_key": "#2a2a2a",
+    "accent_key": "#4cc2ff",
+    "tray": "#181818",
+    "pressed": "#4cc2ff",
+    "text": "#ffffff"
+  },
+  "radius": 4
 }

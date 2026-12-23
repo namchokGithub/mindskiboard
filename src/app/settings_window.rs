@@ -1,11 +1,12 @@
 //! Separate Settings window: creation, callbacks and sync.
 
 use super::actions::{
-    cancel_ui, persist_settings, report, select_form_factor, select_japanese_kana, select_layout,
-    select_theme, sync_if_open, toggle_always_on_top, toggle_key_code_output, toggle_mute,
+    cancel_ui, persist_settings, refresh_look, report, select_color_mode, select_form_factor,
+    select_japanese_kana, select_layout, select_theme, toggle_always_on_top,
+    toggle_key_code_output, toggle_mute,
 };
 use super::board::{
-    apply_theme, color, fit_strip, layout_fonts, luminance, pressed_text, rebuild_board,
+    color, fit_strip, layout_fonts, load_theme, luminance, pressed_text, rebuild_board,
     set_opacity, text_on,
 };
 use super::state::{AuxWindows, State};
@@ -47,12 +48,12 @@ fn apply_palette(win: &SettingsWindow, theme: &Theme) {
     palette.set_light(luminance(surface) > 0.5);
 }
 
-/// Pictures of every theme and keyboard size, drawn from their own files.
-fn set_previews(win: &SettingsWindow, state: &State) {
+/// Pictures of every theme in the current color mode, drawn from their files.
+pub(super) fn set_theme_previews(win: &SettingsWindow, state: &State) {
     let themes: Vec<ThemePreview> = config::THEME_IDS
         .iter()
         .map(|id| {
-            let (theme, _) = config::load_theme(&state.root, id);
+            let (theme, _) = load_theme(&state.root, id, state.settings.color_mode);
             ThemePreview {
                 background: color(&theme.background),
                 key: color(&theme.key),
@@ -64,6 +65,10 @@ fn set_previews(win: &SettingsWindow, state: &State) {
         })
         .collect();
     win.set_theme_previews(Rc::new(slint::VecModel::from(themes)).into());
+}
+
+/// Pictures of every keyboard size with the keys of the active layout.
+fn set_board_previews(win: &SettingsWindow, state: &State) {
     let boards: Vec<BoardPreview> = config::FORM_FACTOR_IDS
         .iter()
         .map(|id| {
@@ -93,6 +98,13 @@ pub(super) fn sync_settings_window(settings_win: &SettingsWindow, state: &State)
     settings_win.set_current_layout(state.keymap.id.clone().into());
     settings_win.set_current_form_factor(state.form_factor.id.clone().into());
     settings_win.set_current_theme(state.theme.id.clone().into());
+    settings_win.set_theme_has_modes(state.theme.dark.is_some());
+    settings_win.set_color_mode(
+        config::ColorMode::ALL
+            .iter()
+            .position(|&mode| mode == state.settings.color_mode)
+            .unwrap_or(0) as i32,
+    );
     settings_win.set_input_source_hint(
         platform::input_source_hint(&state.keymap, state.uses_os_source()).into(),
     );
@@ -120,7 +132,8 @@ pub(super) fn create_settings_window(
 ) -> Result<SettingsWindow, slint::PlatformError> {
     let win = SettingsWindow::new()?;
     win.set_layout_fonts(layout_fonts());
-    set_previews(&win, &state.borrow());
+    set_theme_previews(&win, &state.borrow());
+    set_board_previews(&win, &state.borrow());
     sync_settings_window(&win, &state.borrow());
 
     win.on_open_settings_folder({
@@ -197,6 +210,20 @@ pub(super) fn create_settings_window(
             timer.stop();
             if let Some(ui) = main_weak.upgrade() {
                 select_theme(&ui, &settings_ui, &mut state.borrow_mut(), id);
+            }
+        }
+    });
+    win.on_color_mode_selected({
+        let main_weak = main_weak.clone();
+        let settings_ui = settings_ui.clone();
+        let state = state.clone();
+        move |index| {
+            if let Some(&mode) = usize::try_from(index)
+                .ok()
+                .and_then(|i| config::ColorMode::ALL.get(i))
+                && let Some(ui) = main_weak.upgrade()
+            {
+                select_color_mode(&ui, &settings_ui, &mut state.borrow_mut(), mode);
             }
         }
     });
@@ -401,25 +428,22 @@ pub(super) fn create_settings_window(
             let defaults = Settings::default();
             let (keymap, _) = config::load_keymap(&state.root, &defaults.layout);
             let (form_factor, _) = config::load_form_factor(&state.root, &defaults.form_factor);
-            let (theme, _) = config::load_theme(&state.root, &defaults.theme);
             state.collapsed = false;
             state.expanded_height = defaults.geometry.height;
             state.settings = defaults.clone();
             super::remap::set_remap(&ui, &settings_ui, &mut state, false, false);
             state.set_keymap(keymap);
             state.form_factor = form_factor;
-            state.theme = theme;
             ui.set_collapsed(false);
             ui.set_muted(defaults.muted);
             ui.set_pinned(defaults.always_on_top);
-            apply_theme(&ui, &state.theme);
             platform::apply_settings(&defaults);
             let _ = set_opacity(&ui, defaults.opacity);
             let _ = platform::set_always_on_top(defaults.always_on_top);
             let _ = platform::reset_geometry();
             rebuild_board(&ui, &mut state);
             persist_settings(&ui, &mut state);
-            sync_if_open(&settings_ui, &state);
+            refresh_look(&ui, &settings_ui, &mut state);
         }
     });
     win.on_close_requested({

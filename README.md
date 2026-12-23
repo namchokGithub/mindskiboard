@@ -19,7 +19,8 @@ Both platforms share one Slint UI and Rust coordinator:
 - Compact main window with language/size dropdowns, collapse, Quick Settings;
   8-section Settings window with auto-save; System Tray (Windows) / Menu Bar
   (macOS) menu opened by left or right click, with Language and Theme
-  submenus that open on hover; four themes (`neutral`, `fluent`, `liquid_glass`, `mechanical`).
+  submenus that open on hover; four themes (`neutral`, `fluent`, `liquid_glass`, `mechanical`); the
+  first two follow the light or dark mode of the system.
 
 macOS is the primary test platform. Windows has only been compile-checked since
 2026-12-07, not run; see [docs/PLAN.md](docs/PLAN.md) for open work and
@@ -165,6 +166,7 @@ use defaults):
   "layout": "english",
   "form_factor": "compact",
   "theme": "neutral",
+  "color_mode": "auto",
   "geometry": { "x": 160, "y": 160, "width": 820, "height": 310 },
   "opacity": 1.0,
   "volume": 0.5,

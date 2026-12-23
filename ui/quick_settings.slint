@@ -192,7 +192,7 @@ export component QuickSettingsWindow inherits Window {
     property <color> track-color: root.is-light ? #eff1f4 : root.key-color.darker(0.18);
     property <color> border-tone: root.is-light ? #d5d9e0 : root.key-color.brighter(0.24);
     property <color> check-bg: root.is-light ? #1b1f26 : root.pressed-color;
-    property <color> check-fg: #ffffff;
+    property <color> check-fg: root.check-bg.to-hsv().value > 0.9 ? #16181c : #ffffff;
 
     title: "Quick Settings";
     width: 288px;
@@ -233,7 +233,7 @@ export component QuickSettingsWindow inherits Window {
                     accessible-name: "Open All Settings";
                     text-color: root.text-color;
                     hover-color: root.hover-color;
-                    active-color: root.pressed-color;
+                    active-color: root.pill-active;
                     icon-size: 16px;
                     clicked => {
                         root.theme-menu-open = false;

@@ -79,8 +79,11 @@ transitive notices before shipping.
       focus in the target app, and does moving opacity below 100% and back
       switch between Acrylic and the opaque gradient. Also Windows 10, and
       Transparency effects off.
-- [ ] macOS: hide the keyboard, show it from the menu bar, then change the
-      language, remap and theme; the window must follow. Same check on Windows.
+- [ ] Neutral and Fluent on both OSes: Auto follows a system switch between
+      light and dark while the keyboard is shown and while it is hidden; Light
+      and Dark stay fixed. The Windows part is only compile-checked.
+- [ ] Windows: hide the keyboard, show it from the tray, then change the
+      language, remap and theme; the window must follow.
 - [ ] Mechanical (retro) theme on both OSes: pressing and latching keys, all
       three sizes, every language, the smallest window.
 - [ ] macOS runtime of Menu Bar, Hide-to-Tray, Quick Settings and Liquid Glass/

@@ -130,12 +130,17 @@ export component SettingsWindow inherits Window {
     in property <bool> kana-choice: false;
     in property <bool> kana-keys: false;
     in property <bool> pinned: true;
+    // The active theme has a light and a dark look.
+    in property <bool> theme-has-modes: true;
+    in property <int> color-mode: 0;
     // The reset row asks for confirmation.
     in-out property <bool> confirming-reset: false;
 
     callback layout-selected(int);
     callback form-factor-selected(int);
     callback theme-selected(int);
+    // Index in `config::ColorMode::ALL`.
+    callback color-mode-selected(int);
     callback kana-keys-selected(bool);
     callback opacity-changed(float);
     callback opacity-committed(float);
@@ -425,8 +430,8 @@ export component SettingsWindow inherits Window {
                         HorizontalLayout {
                             spacing: 10px;
                             for choice[index] in [
-                                { id: "neutral", name: "Neutral", detail: "Calm dark" },
-                                { id: "fluent", name: "Fluent", detail: "Light" },
+                                { id: "neutral", name: "Neutral", detail: "Plain, no color" },
+                                { id: "fluent", name: "Fluent", detail: "Windows 11" },
                                 { id: "liquid_glass", name: "Liquid Glass", detail: "Frosted, light" },
                                 { id: "mechanical", name: "Mechanical", detail: "Retro beige" },
                             ] : ChoiceCard {
@@ -439,6 +444,18 @@ export component SettingsWindow inherits Window {
                             }
                         }
                         Card {
+                            if root.theme-has-modes : Row {
+                                title: "Color mode";
+                                description: "Auto follows your system. For Neutral and Fluent.";
+                                SegmentGroup {
+                                    for mode[index] in ["Auto", "Light", "Dark"] : Segment {
+                                        label: mode;
+                                        selected: root.color-mode == index;
+                                        activated => { root.color-mode-selected(index); }
+                                    }
+                                }
+                            }
+                            if root.theme-has-modes : Divider { }
                             Row {
                                 title: "Keyboard opacity";
                                 description: Math.round(root.opacity-value * 100) + "%";

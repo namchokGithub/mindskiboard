@@ -105,17 +105,11 @@ export component MainWindow inherits Window {
     property <bool> is-mech: root.current-theme == "mechanical";
     property <bool> is-light: root.surface.to-hsv().value > 0.5;
     // Toolbar buttons that are on.
-    property <color> chip-color: root.is-glass ? root.key-color.with-alpha(0.85)
-        : root.is-mech ? root.key-color : root.pressed-color;
-    property <color> chip-text-color: root.is-glass || root.is-mech ? root.pressed-color : root.text-color;
-    property <color> tray-color: root.current-theme == "fluent"
-        ? root.surface.darker(0.08)
-        : root.is-glass
-            ? transparent
-            : root.plate-color;
-    property <color> hover-color: root.current-theme == "fluent"
-        ? root.surface.darker(0.08)
-        : root.is-glass ? root.key-color.with-alpha(0.45) : root.modifier-key-color;
+    property <color> chip-color: root.is-glass ? root.key-color.with-alpha(0.85) : root.key-color;
+    property <color> chip-text-color: root.pressed-color;
+    property <color> tray-color: root.is-glass ? transparent : root.plate-color;
+    property <color> hover-color: root.is-glass ? root.key-color.with-alpha(0.45)
+        : root.is-mech ? root.modifier-key-color : root.text-color.with-alpha(0.08);
 
     // Toolbar dropdowns: 0 = closed, 1 = language, 2 = keyboard size.
     property <int> open-menu: 0;
@@ -227,7 +221,9 @@ export component MainWindow inherits Window {
             cjk-font: root.key-font-family;
             is-light: root.is-light;
             selected-color: root.is-mech ? root.key-color.darker(0.15)
-                : root.is-light ? #dbe7f7 : root.pressed-color;
+                : root.current-theme == "neutral" ? root.key-color
+                : root.is-light ? #dbe7f7
+                : root.is-glass ? root.pressed-color : root.key-color;
             pressed-color: root.pressed-color;
             text-color: root.text-color;
             hover-color: root.hover-color;
@@ -267,10 +263,12 @@ export component MainWindow inherits Window {
                     dual: key.dual;
                     // Caps Lock flips letter case pairs (non-dual keys), or every key for Thai.
                     shift-active: root.shift-active != (root.caps-active && (root.caps-shifts-all || !key.dual));
-                    key-color: key.group == 2 ? root.accent-key-color
-                        : key.group == 1 ? root.modifier-key-color : root.key-color;
+                    // Esc has the accent color too, except in Fluent.
+                    property <bool> accented: key.group == 2 || (key.group == 3 && root.current-theme != "fluent");
+                    key-color: self.accented ? root.accent-key-color
+                        : key.group != 0 ? root.modifier-key-color : root.key-color;
                     pressed-color: root.pressed-color;
-                    text-color: key.group == 2 ? root.accent-key-text-color : root.text-color;
+                    text-color: self.accented ? root.accent-key-text-color : root.text-color;
                     active-text-color: root.active-text-color;
                     radius: root.key-radius;
                     theme-style: root.current-theme;
