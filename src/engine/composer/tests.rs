@@ -306,9 +306,9 @@ fn quotes_alternate_and_separate_syllables() {
 
 #[test]
 fn a_page_holds_nine_or_what_fits() {
-    assert_eq!(page_end(&vec!["好".to_owned(); 10], 0), 9);
-    assert_eq!(page_end(&vec!["好".repeat(40); 2], 0), 1);
-    assert_eq!(page_end(&[], 0), 0);
+    assert_eq!(page_end(&vec!["好".to_owned(); 10], 0, PAGE_UNITS), 9);
+    assert_eq!(page_end(&vec!["好".repeat(40); 2], 0, PAGE_UNITS), 1);
+    assert_eq!(page_end(&[], 0, PAGE_UNITS), 0);
 }
 
 #[test]
@@ -444,4 +444,35 @@ fn clicking_a_candidate_works_before_space() {
     let mut engine = kinouha();
     assert_eq!(engine.act(PanelAction::Pick(1)), text("昨日は"));
     assert_eq!(engine.act(PanelAction::Pick(1)), Vec::new());
+}
+
+#[test]
+fn kana_keys_type_kana_and_keep_the_open_text() {
+    let mut engine = kinouha();
+    engine.set_keys(&crate::config::kana_keymap());
+    // ち, then small っ with Shift.
+    press(&mut engine, &[Key::A]);
+    assert_eq!(engine.press(Key::Z, SHIFT), Vec::new());
+    assert_eq!(view(&engine).active, "きのうはちっ");
+
+    let mut engine = composer(Style::Japanese);
+    engine.set_keys(&crate::config::kana_keymap());
+    assert_eq!(press(&mut engine, &[Key::A]), Vec::new());
+    assert_eq!(engine.composition(), Composition::Panel);
+    // Digits still pick a candidate after Space.
+    engine.reset();
+    press(&mut engine, &[Key::F, Key::Space]);
+    assert_eq!(press(&mut engine, &[Key::Digit2]), text("葉"));
+}
+
+#[test]
+fn a_narrow_panel_shows_fewer_candidates_and_the_highlight() {
+    let mut engine = nihao();
+    engine.candidates = (0..9).map(|_| "好好".to_owned()).collect();
+    press(&mut engine, &[Key::Right; 5]);
+    engine.set_page_units(24);
+    let shown = view(&engine);
+    assert_eq!((shown.candidates.len(), shown.highlighted), (3, Some(2)));
+    engine.set_page_units(PAGE_UNITS);
+    assert_eq!(view(&engine).highlighted, Some(5));
 }

@@ -4,7 +4,7 @@ use super::actions::{
     cancel_ui, persist_settings, report, select_form_factor, select_layout, select_theme,
     sync_if_open, toggle_always_on_top, toggle_key_code_output, toggle_mute,
 };
-use super::board::{apply_theme, color, layout_fonts, rebuild_board};
+use super::board::{apply_theme, color, fit_strip, layout_fonts, rebuild_board};
 use super::state::{AuxWindows, State};
 use crate::config::{self, Settings};
 use crate::{MainWindow, SettingsWindow, platform};
@@ -245,6 +245,8 @@ pub(super) fn create_settings_window(
                 ui.set_notice(error.into());
                 return;
             }
+            // The candidate strip has another width, or replaces the floating panel.
+            (state.panel_changed)();
             persist_settings(&ui, &mut state);
         }
     });
@@ -270,6 +272,11 @@ pub(super) fn create_settings_window(
                 ui.set_notice(error.into());
                 return;
             }
+            // The default height has no room for the candidate strip yet.
+            state.expanded_height = Settings::default().geometry.height;
+            state.settings.strip_room = false;
+            fit_strip(&mut state);
+            (state.panel_changed)();
             persist_settings(&ui, &mut state);
         }
     });

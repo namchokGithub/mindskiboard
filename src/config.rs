@@ -179,6 +179,12 @@ pub struct Settings {
     /// selected layout from the physical keyboard. Keys are never recorded.
     #[serde(default)]
     pub physical_remap: bool,
+    /// Japanese keys show and type kana instead of romaji letters.
+    #[serde(default)]
+    pub japanese_kana: bool,
+    /// `geometry` includes the room for the candidate strip above the keys.
+    #[serde(default)]
+    pub strip_room: bool,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -194,6 +200,8 @@ impl Default for Settings {
             always_on_top: true,
             key_code_output: false,
             physical_remap: false,
+            japanese_kana: false,
+            strip_room: false,
         }
     }
 }
@@ -255,6 +263,11 @@ pub fn built_in_keymaps() -> Result<Vec<Keymap>, String> {
     .into_iter()
     .map(parse)
     .collect()
+}
+/// Japanese keys labelled and typed as kana (JIS order on an ANSI keyboard).
+pub fn kana_keymap() -> Keymap {
+    parse(include_bytes!("../assets/layouts/japanese_kana.json"))
+        .expect("embedded keymaps validated by tests")
 }
 pub const THEME_IDS: [&str; 4] = ["neutral", "fluent", "liquid_glass", "mechanical"];
 

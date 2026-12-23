@@ -54,7 +54,9 @@ use `--locked`.
 macOS needs Accessibility permission to type into other apps, so test with an
 app bundle. `scripts/bundle-macos.sh` builds the release binary, assembles
 `target/release/MindsKiBoard.app` with its Info.plist and app icon (generated
-from `src/logo.png`), and signs it ad hoc:
+from `src/logo.png`), adds the language packs, and signs it ad hoc. Always use the
+script: copying only the binary into the bundle breaks its signature and
+permission, and leaves out the packs.
 
 ```sh
 scripts/bundle-macos.sh
@@ -92,7 +94,13 @@ Elevated (administrator) targets reject input from a non-elevated keyboard
   edited outside MindsKiBoard is never rewritten (a hardware tap shorter than
   40 ms may be missed).
 - Japanese is typed by MindsKiBoard when its language pack is installed: type
-  romaji, Space converts, digits or a click pick, Enter commits.
+  romaji, Space converts, digits or a click pick, Enter commits. The text and
+  its candidates show in a strip above the keys, or in a floating panel at the
+  bottom of the screen while the keyboard is hidden or collapsed. The window
+  is taller while Japanese is selected, so the keys keep their size.
+- **ENG / JP** (toolbar, Japanese only) picks the key labels: romaji letters, or
+  kana that type directly (JIS order on ANSI keys, also for Remap; `゛` and `゜`
+  change the kana before them, Shift types small kana and `を`).
 - Chinese, and Japanese without its pack, send physical keys: select the matching OS input source
   (Japanese Romaji or Simplified Chinese Pinyin; Microsoft IMEs on Windows).
   Their layouts show the Roman keys those IMEs use.
@@ -106,14 +114,15 @@ Off by default. When turned on (the Remap button next to the keyboard size,
 Settings -> Languages, Quick Settings or the tray menu), your physical keyboard types the language selected in
 MindsKiBoard through the same engines, whatever the OS input source is. For
 example, with Korean selected and a Thai OS input source, typing `gksrmf`
-gives `한글`. The tray (Windows) / menu bar (macOS) shows EN, TH or KO while
+gives `한글`. The tray (Windows) / menu bar (macOS) shows EN, TH, KO or JA while
 it is on, including when the keyboard is hidden.
 
 - Typed through MindsKiBoard: characters, Space, Backspace, Enter, Tab and
   Caps Lock (a local latch; the OS Caps Lock light may not match). Shortcuts
   (Ctrl, Alt, Cmd, Win), modifiers, arrows, function keys, Esc and the numpad
-  pass through unchanged. Japanese, Chinese and Compatibility Mode pass every
-  key to the OS input source.
+  pass through unchanged, except keys that the open Japanese candidates use.
+  Chinese, Japanese without its pack and Compatibility Mode pass every key to
+  the OS input source.
 - **Emergency off:** hold both Shift keys and press Esc.
 - Keys reach the target unchanged in MindsKiBoard's own windows, under macOS
   Secure Input (password fields) and in apps running at a higher privilege
@@ -138,8 +147,8 @@ Settings locations:
 - Windows: `%LOCALAPPDATA%\MindsKiBoard\settings.json`
 
 Changes auto-save the layout, form factor, theme, window position/size,
-opacity, pin, mute, volume, Compatibility Mode and Physical Keyboard
-Remapping. Volume/mute are stored for
+opacity, pin, mute, volume, Compatibility Mode, Physical Keyboard Remapping and
+the Japanese key labels. Volume/mute are stored for
 future audio; no sounds play yet. Version 1 example (missing optional fields
 use defaults):
 

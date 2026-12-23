@@ -10,6 +10,7 @@ mod japanese;
 use crate::config::Keymap;
 use crate::keyboard::Key;
 use crate::packs::{self, PackError};
+pub use composer::PAGE_UNITS;
 use composer::{Composer, Style};
 use direct::Direct;
 use hangul::Hangul;
@@ -103,6 +104,14 @@ pub trait InputEngine {
     fn act(&mut self, _action: PanelAction) -> Vec<Output> {
         Vec::new()
     }
+    /// Whether unfinished text needs the candidate panel.
+    fn uses_panel(&self) -> bool {
+        false
+    }
+    /// Uses other key labels from now on; an open composition stays.
+    fn set_keys(&mut self, _keymap: &Keymap) {}
+    /// Room for one row of candidates, in half-width cells.
+    fn set_page_units(&mut self, _units: usize) {}
     /// Reports whether the output of the last `press` or `act` was delivered.
     /// After `false`, a panel composition is shown again as it was.
     fn settle(&mut self, _delivered: bool) {}

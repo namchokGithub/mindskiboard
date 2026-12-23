@@ -107,8 +107,12 @@ Chinese                                       Japanese, after Space
 - Top row: text already picked, then the reading. The part being converted is
   highlighted. Bottom row: up to nine numbered candidates and page buttons.
 - The panel appears when a composition starts and goes when it ends.
-- It sits above the keyboard, aligned left, or below it if there is no room.
-  If the keyboard is hidden or collapsed, it sits at the bottom centre of the
+- It is a strip inside the keyboard window, above the keys (changed by the user
+  on 2026-12-23 after the first runtime test). The strip keeps its place while
+  empty, and the window is 66 px taller so the keys keep their size.
+- In Japanese, ENG / JP in the toolbar picks romaji or kana key labels; kana
+  keys type kana directly (user request, 2026-12-23).
+- If the keyboard is hidden or collapsed, it sits at the bottom centre of the
   screen with the focused window (changed during implementation: the user looks
   there while typing).
 - It uses the active theme and the layout's own CJK font.

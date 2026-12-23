@@ -11,7 +11,7 @@ use crate::layout::{KeyLabel, Keymap};
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-/// Width of one candidate row in half-width cells.
+/// Usual width of one candidate row in half-width cells.
 pub const PAGE_UNITS: usize = 70;
 /// Longest reading in characters: bounds the conversion time per key.
 pub const READING_LIMIT: usize = 60;
@@ -63,6 +63,7 @@ pub struct Composer {
     buffer: Buffer,
     candidates: Vec<String>,
     page_start: usize,
+    page_units: usize,
     highlighted: usize,
     /// The composition before the last commit, until its delivery is known.
     undo: Option<Buffer>,
@@ -77,12 +78,12 @@ fn units(text: &str) -> usize {
 
 /// End of the page that starts at `start`: what fits a row, at least one
 /// candidate and at most nine.
-fn page_end(candidates: &[String], start: usize) -> usize {
+fn page_end(candidates: &[String], start: usize, units_per_row: usize) -> usize {
     let mut used = 0;
     let mut end = start;
     while end < candidates.len() && end - start < PAGE_LIMIT {
         used += units(&candidates[end]) + CANDIDATE_UNITS;
-        if used > PAGE_UNITS && end > start {
+        if used > units_per_row && end > start {
             break;
         }
         end += 1;
@@ -136,6 +137,7 @@ impl Composer {
             buffer: Buffer::default(),
             candidates: Vec::new(),
             page_start: 0,
+            page_units: PAGE_UNITS,
             highlighted: 0,
             undo: None,
             closing_quotes: [false; 2],
@@ -151,8 +153,12 @@ impl Composer {
         !self.candidates.is_empty() && (self.style == Style::Chinese || self.buffer.converting)
     }
 
+    fn page_end(&self, start: usize) -> usize {
+        page_end(&self.candidates, start, self.page_units)
+    }
+
     fn page(&self) -> Range<usize> {
-        self.page_start..page_end(&self.candidates, self.page_start)
+        self.page_start..self.page_end(self.page_start)
     }
 
     fn refresh(&mut self) {
@@ -278,10 +284,15 @@ impl Composer {
                 .reading
                 .ends_with(|c: char| c.is_ascii_alphabetic());
         let limit = READING_LIMIT + if unfinished { READING_SLACK } else { 0 };
-        if self.buffer.reading.chars().count() < limit {
-            self.converter.feed(&mut self.buffer.reading, c);
-            self.refresh();
+        let before = self.buffer.reading.clone();
+        self.converter.feed(&mut self.buffer.reading, c);
+        // At the limit a key may still change the last kana (か゛ to が).
+        let length = self.buffer.reading.chars().count();
+        if length > limit && length > before.chars().count() {
+            self.buffer.reading = before;
+            return Vec::new();
         }
+        self.refresh();
         Vec::new()
     }
 
@@ -300,8 +311,8 @@ impl Composer {
     /// Pages have different sizes, so walk from the first one.
     fn previous_page(&mut self) {
         let mut start = 0;
-        while page_end(&self.candidates, start) < self.page_start {
-            start = page_end(&self.candidates, start);
+        while self.page_end(start) < self.page_start {
+            start = self.page_end(start);
         }
         self.page_start = start;
     }
@@ -489,6 +500,9 @@ impl InputEngine for Composer {
                 self.feed(c)
             };
         }
+        if self.style == Style::Japanese && matches!(c, 'ぁ'..='ゖ' | '゛' | '゜' | 'ー') {
+            return self.feed(c);
+        }
         let separator = self.style == Style::Chinese && c == '\'';
         if self.is_open() && separator {
             return self.feed(c);
@@ -544,6 +558,23 @@ impl InputEngine for Composer {
             has_next: page.end < self.candidates.len(),
             can_resize: self.style == Style::Japanese && reading.chars().count() > 1,
         })
+    }
+
+    fn uses_panel(&self) -> bool {
+        true
+    }
+
+    fn set_keys(&mut self, keymap: &Keymap) {
+        self.keys = keymap.keys.clone();
+    }
+
+    fn set_page_units(&mut self, units: usize) {
+        if self.page_units != units {
+            self.page_units = units;
+            // Pages start elsewhere now: find the one with the highlight.
+            self.page_start = 0;
+            self.highlight(self.highlighted);
+        }
     }
 
     fn act(&mut self, action: PanelAction) -> Vec<Output> {

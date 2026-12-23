@@ -269,8 +269,8 @@ pub fn configure_tray_submenu_window(height: f64, row_y: f64) {
     flyout.panel.orderFrontRegardless();
 }
 
-/// Candidate panel: a floating panel without a title bar, near the keyboard.
-pub fn configure_candidate_window(beside_keyboard: bool) {
+/// Floating candidate panel: no title bar, on the screen with the focused window.
+pub fn configure_candidate_window() {
     let Some(mtm) = MainThreadMarker::new() else {
         return;
     };
@@ -293,29 +293,20 @@ pub fn configure_candidate_window(beside_keyboard: bool) {
     candidates.panel.setFloatingPanel(true);
     candidates.panel.setLevel(NSFloatingWindowLevel);
     apply_rounded_corners(&candidates, 10.0);
-    let keyboard = PANEL
-        .with_borrow(|weak| weak.upgrade())
-        .filter(|adapter| beside_keyboard && adapter.panel.isVisible());
-    // The screen with the keyboard, or the one with the focused window.
-    let screen = keyboard
-        .as_ref()
-        .and_then(|adapter| adapter.panel.screen())
-        .or_else(|| NSScreen::mainScreen(mtm));
     // Cocoa y grows upward from the bottom of the first screen.
     let top = NSScreen::screens(mtm)
         .iter()
         .next()
         .map_or(0.0, |screen| screen.frame().size.height);
-    let from_top = |frame: NSRect| Rect {
-        x: frame.origin.x,
-        y: top - frame.origin.y - frame.size.height,
-        width: frame.size.width,
-        height: frame.size.height,
-    };
-    if let Some(screen) = screen {
-        let keyboard = keyboard.map(|adapter| from_top(adapter.panel.frame()));
-        let work = from_top(screen.visibleFrame());
-        let (x, y) = panel_origin(keyboard, work, width, height, CANDIDATE_GAP);
+    if let Some(screen) = NSScreen::mainScreen(mtm) {
+        let frame = screen.visibleFrame();
+        let work = Rect {
+            x: frame.origin.x,
+            y: top - frame.origin.y - frame.size.height,
+            width: frame.size.width,
+            height: frame.size.height,
+        };
+        let (x, y) = panel_origin(work, width, height, CANDIDATE_GAP);
         candidates.set_geometry(Geometry {
             x,
             y: top - y - height,

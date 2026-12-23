@@ -4,7 +4,7 @@ use super::actions::{
     cancel_ui, persist_settings, report, select_theme, sync_if_open, toggle_always_on_top,
     toggle_mute,
 };
-use super::board::{color, theme_display_name};
+use super::board::{color, fit_strip, theme_display_name};
 use super::state::{AuxWindows, State};
 use super::tray_menu::hide_tray_menu_window;
 use crate::{MainWindow, QuickSettingsWindow, config, platform};
@@ -95,6 +95,11 @@ pub(super) fn create_quick_settings_window(
                 return;
             }
             state.expanded_height = h;
+            // The preset height has no room for the candidate strip yet.
+            state.settings.strip_room = false;
+            fit_strip(&mut state);
+            // The candidate strip has another width, or replaces the floating panel.
+            (state.panel_changed)();
             persist_settings(&ui, &mut state);
             sync_if_open(&aux_ui, &state);
         }

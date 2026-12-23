@@ -1,19 +1,36 @@
-//! Candidate panel window: shows the engine's unfinished text and sends clicks
-//! back. Typed text stays in memory only and is never logged.
+//! Candidate panel: shows the engine's unfinished text and sends clicks back.
+//! It is a strip above the keys, or a floating window while the keyboard is
+//! hidden or collapsed. Typed text stays in memory only and is never logged.
 
 use super::actions::report;
 use super::board::{color, key_font_family};
 use super::state::{AuxWindows, State};
-use crate::engine::{PanelAction, PanelView};
-use crate::{CandidatePanelWindow, MainWindow, platform};
+use crate::engine::{PAGE_UNITS, PanelAction, PanelView};
+use crate::{CandidateData, CandidatePanelWindow, MainWindow, platform};
 use slint::ComponentHandle;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-/// Connects the panel to composition changes. The window itself is created on
+/// Pixels of a row that candidates cannot use: margins and page buttons.
+const STRIP_MARGIN: f64 = 96.0;
+const CELL_WIDTH: f64 = 8.0;
+
+/// Candidate cells that fit the strip in a keyboard window of `width`.
+fn strip_units(width: f64) -> usize {
+    ((width - STRIP_MARGIN) / CELL_WIDTH).max(1.0) as usize
+}
+
+/// Connects the panel to composition changes. The floating window is created on
 /// first use, so languages without candidates never pay for it.
 pub(super) fn install(ui: &MainWindow, state: &Rc<RefCell<State>>, aux: &Rc<RefCell<AuxWindows>>) {
+    let act = act_handler(ui, state);
+    ui.on_candidate_pick(pick_handler(&act));
+    ui.on_candidate_previous_page(handler(&act, PanelAction::PreviousPage));
+    ui.on_candidate_next_page(handler(&act, PanelAction::NextPage));
+    ui.on_candidate_shorten(handler(&act, PanelAction::Shorten));
+    ui.on_candidate_lengthen(handler(&act, PanelAction::Lengthen));
+
     let weak = ui.as_weak();
     let weak_state = Rc::downgrade(state);
     let weak_aux = Rc::downgrade(aux);
@@ -30,13 +47,23 @@ pub(super) fn install(ui: &MainWindow, state: &Rc<RefCell<State>>, aux: &Rc<RefC
     });
 }
 
-/// Shows, updates or hides the panel from the engine's current view.
+/// Shows the engine's current view in the strip or the floating window, and
+/// clears the other one: typed text must not stay behind.
 fn sync(ui: &MainWindow, aux: &Rc<RefCell<AuxWindows>>, state: &Rc<RefCell<State>>) {
-    let view = state.borrow().panel();
-    let Some(view) = view else {
-        // Do not keep typed text in a hidden window.
+    let (view, in_strip) = {
+        let mut state = state.borrow_mut();
+        let in_strip = state.visible && !state.collapsed;
+        let units = platform::geometry()
+            .filter(|_| in_strip)
+            .map_or(PAGE_UNITS, |geometry| strip_units(geometry.width));
+        state.set_page_units(units);
+        (state.panel(), in_strip)
+    };
+    let (strip, floating) = if in_strip { (view, None) } else { (None, view) };
+    ui.set_candidate_view(data(strip.unwrap_or_default()));
+    let Some(view) = floating else {
         if let Some(win) = aux.borrow().candidates.as_ref() {
-            set_view(win, PanelView::default());
+            win.set_view(data(PanelView::default()));
             let _ = win.hide();
         }
         return;
@@ -55,28 +82,26 @@ fn sync(ui: &MainWindow, aux: &Rc<RefCell<AuxWindows>>, state: &Rc<RefCell<State
     let Some(win) = aux.candidates.as_ref() else {
         return;
     };
-    let beside_keyboard = {
-        let state = state.borrow();
-        apply_theme(win, &state);
-        state.visible && !state.collapsed
-    };
-    set_view(win, view);
+    apply_theme(win, &state.borrow());
+    win.set_view(data(view));
     if win.show().is_ok() {
-        platform::configure_candidate_window(win, beside_keyboard);
+        platform::configure_candidate_window(win);
     }
 }
 
-fn set_view(win: &CandidatePanelWindow, view: PanelView) {
+fn data(view: PanelView) -> CandidateData {
     let candidates: Vec<slint::SharedString> =
         view.candidates.into_iter().map(Into::into).collect();
-    win.set_picked(view.picked.into());
-    win.set_active(view.active.into());
-    win.set_rest(view.rest.into());
-    win.set_candidates(Rc::new(slint::VecModel::from(candidates)).into());
-    win.set_highlighted(view.highlighted.map_or(-1, |index| index as i32));
-    win.set_has_previous(view.has_previous);
-    win.set_has_next(view.has_next);
-    win.set_can_resize(view.can_resize);
+    CandidateData {
+        picked: view.picked.into(),
+        active: view.active.into(),
+        rest: view.rest.into(),
+        candidates: Rc::new(slint::VecModel::from(candidates)).into(),
+        highlighted: view.highlighted.map_or(-1, |index| index as i32),
+        has_previous: view.has_previous,
+        has_next: view.has_next,
+        can_resize: view.can_resize,
+    }
 }
 
 pub(super) fn apply_theme(win: &CandidatePanelWindow, state: &State) {
@@ -88,42 +113,56 @@ pub(super) fn apply_theme(win: &CandidatePanelWindow, state: &State) {
     win.set_text_color(color(&state.theme.text));
 }
 
+type Act = Rc<dyn Fn(PanelAction)>;
+
+fn act_handler(ui: &MainWindow, state: &Rc<RefCell<State>>) -> Act {
+    let weak = ui.as_weak();
+    let state = Rc::downgrade(state);
+    Rc::new(move |action| {
+        if let (Some(ui), Some(state)) = (weak.upgrade(), state.upgrade()) {
+            let mut state = state.borrow_mut();
+            let result = state.act(action).map(|_| ());
+            report(&ui, "candidate", &state, result);
+        }
+    })
+}
+
+fn pick_handler(act: &Act) -> impl Fn(i32) + 'static {
+    let act = act.clone();
+    move |index| {
+        if let Ok(index) = usize::try_from(index) {
+            act(PanelAction::Pick(index));
+        }
+    }
+}
+
+fn handler(act: &Act, action: PanelAction) -> impl Fn() + 'static {
+    let act = act.clone();
+    move || act(action)
+}
+
 fn create(
     ui: &MainWindow,
     state: &Rc<RefCell<State>>,
 ) -> Result<CandidatePanelWindow, slint::PlatformError> {
     let win = CandidatePanelWindow::new()?;
-    let act: Rc<dyn Fn(PanelAction)> = {
-        let weak = ui.as_weak();
-        let state = Rc::downgrade(state);
-        Rc::new(move |action| {
-            if let (Some(ui), Some(state)) = (weak.upgrade(), state.upgrade()) {
-                let mut state = state.borrow_mut();
-                let result = state.act(action).map(|_| ());
-                report(&ui, "candidate", &state, result);
-            }
-        })
-    };
-    win.on_pick({
-        let act = act.clone();
-        move |index| {
-            if let Ok(index) = usize::try_from(index) {
-                act(PanelAction::Pick(index));
-            }
-        }
-    });
-    win.on_previous_page({
-        let act = act.clone();
-        move || act(PanelAction::PreviousPage)
-    });
-    win.on_next_page({
-        let act = act.clone();
-        move || act(PanelAction::NextPage)
-    });
-    win.on_shorten({
-        let act = act.clone();
-        move || act(PanelAction::Shorten)
-    });
-    win.on_lengthen(move || act(PanelAction::Lengthen));
+    let act = act_handler(ui, state);
+    win.on_pick(pick_handler(&act));
+    win.on_previous_page(handler(&act, PanelAction::PreviousPage));
+    win.on_next_page(handler(&act, PanelAction::NextPage));
+    win.on_shorten(handler(&act, PanelAction::Shorten));
+    win.on_lengthen(handler(&act, PanelAction::Lengthen));
     Ok(win)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::strip_units;
+
+    #[test]
+    fn strip_units_follow_the_window_width() {
+        assert_eq!(strip_units(820.0), 90);
+        assert_eq!(strip_units(480.0), 48);
+        assert_eq!(strip_units(0.0), 1);
+    }
 }

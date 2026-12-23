@@ -93,6 +93,8 @@ fn retype(reading: &mut String, last: char) {
 fn feed(reading: &mut String, c: char) {
     if c.is_ascii_alphabetic() {
         retype(reading, c);
+    } else if let '゛' | '゜' = c {
+        voice(reading, c);
     } else {
         let waiting = reading.ends_with('n');
         finish(reading);
@@ -101,6 +103,26 @@ fn feed(reading: &mut String, c: char) {
             reading.push(c);
         }
     }
+}
+
+/// Applies a voicing mark key to the kana before it: か then ゛ is が. A mark
+/// that does not fit stays in the reading.
+fn voice(reading: &mut String, mark: char) {
+    let voiced = reading.chars().last().and_then(|kana| match (kana, mark) {
+        ('う', '゛') => Some('ゔ'),
+        // は row: plain, voiced and half-voiced kana follow each other.
+        ('は' | 'ひ' | 'ふ' | 'へ' | 'ほ', '゜') => char::from_u32(kana as u32 + 2),
+        (
+            'か' | 'き' | 'く' | 'け' | 'こ' | 'さ' | 'し' | 'す' | 'せ' | 'そ' | 'た' | 'ち'
+            | 'つ' | 'て' | 'と' | 'は' | 'ひ' | 'ふ' | 'へ' | 'ほ',
+            '゛',
+        ) => char::from_u32(kana as u32 + 1),
+        _ => None,
+    });
+    if voiced.is_some() {
+        reading.pop();
+    }
+    reading.push(voiced.unwrap_or(mark));
 }
 
 fn finish(reading: &mut String) {
@@ -222,6 +244,22 @@ mod tests {
             ("wo", "を"),
         ] {
             assert_eq!(typed(romaji), kana, "{romaji}");
+        }
+    }
+
+    #[test]
+    fn voicing_marks_join_the_previous_kana() {
+        for (keys, kana) in [
+            ("か゛っこう", "がっこう"),
+            ("は゛は゜", "ばぱ"),
+            ("う゛", "ゔ"),
+            ("つ゛", "づ"),
+            // Nothing to voice: the mark stays visible.
+            ("あ゛", "あ゛"),
+            ("か゜", "か゜"),
+            ("゛", "゛"),
+        ] {
+            assert_eq!(typed(keys), kana, "{keys}");
         }
     }
 

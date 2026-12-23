@@ -10,7 +10,7 @@ pub(super) fn rebuild_board(ui: &MainWindow, state: &mut State) {
     state.actions.clear();
     let board = layout::resolve_board(
         &state.form_factor,
-        &state.keymap,
+        state.labels(),
         state.fn_active,
         |action, label| platform::key_label(action, label).to_owned(),
     );
@@ -65,7 +65,11 @@ pub(super) fn rebuild_board(ui: &MainWindow, state: &mut State) {
     ui.set_current_form_factor(state.form_factor.id.clone().into());
     ui.set_current_form_factor_name(state.form_factor.name.clone().into());
     ui.set_fn_active(state.fn_active);
+    ui.set_candidate_strip(state.uses_panel());
+    ui.set_kana_choice(state.uses_panel() && state.keymap.id == "japanese");
+    ui.set_kana_keys(state.settings.japanese_kana);
     ui.set_caps_shifts_all(state.caps_as_shift());
+    fit_strip(state);
     state.settings.layout = state.keymap.id.clone();
     state.settings.form_factor = state.form_factor.id.clone();
 }
@@ -127,6 +131,20 @@ pub(super) fn theme_display_name(id: &str) -> &'static str {
         "liquid_glass" => "Liquid Glass",
         "mechanical" => "Mechanical",
         _ => "Neutral",
+    }
+}
+
+/// Makes the window taller for the candidate strip, or shorter without it.
+pub(super) fn fit_strip(state: &mut State) {
+    // Before the window exists there is nothing to resize.
+    let Some(window) = platform::geometry() else {
+        return;
+    };
+    if let Some(change) = state.take_strip_change()
+        && !state.collapsed
+        && let Err(error) = platform::set_window_size(window.width, window.height + change)
+    {
+        crate::log::error(&format!("candidate-strip {error}"));
     }
 }
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the macOS test bundle target/release/MindsKiBoard.app with the app
-# icon (from src/logo.png), ad-hoc signed. Does not launch the app.
+# icon (from src/logo.png) and the language packs, ad-hoc signed. Downloads the
+# packs. Does not launch the app: quit a running copy first.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -10,6 +11,8 @@ iconset="$root/target/release/AppIcon.iconset"
 cargo build --release --locked --manifest-path "$root/Cargo.toml"
 
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+# A new file: macOS kills an app whose signed binary is overwritten in place.
+rm -f "$app/Contents/MacOS/mindskiboard"
 cp "$root/target/release/mindskiboard" "$app/Contents/MacOS/mindskiboard"
 
 rm -rf "$iconset"
@@ -51,5 +54,10 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
+"$root/scripts/fetch-packs.sh" "$app/Contents/Resources"
+
+# Nested code first, then the bundle that seals it.
+codesign --force --sign - "$app/Contents/Frameworks/librime.1.dylib"
 codesign --force --sign - "$app"
+codesign --verify --deep --strict "$app"
 echo "$app"

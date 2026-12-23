@@ -123,39 +123,21 @@ pub struct Rect {
     pub height: f64,
 }
 
-/// Top-left corner of the candidate panel: above the keyboard, or below it
-/// when there is no room; without a keyboard, bottom centre of `work`.
-pub fn panel_origin(
-    keyboard: Option<Rect>,
-    work: Rect,
-    width: f64,
-    height: f64,
-    gap: f64,
-) -> (f64, f64) {
-    let right = (work.x + work.width - width).max(work.x);
-    let bottom = (work.y + work.height - height).max(work.y);
-    let Some(keyboard) = keyboard else {
-        let x = work.x + (work.width - width) / 2.0;
-        return (x.clamp(work.x, right), (bottom - gap).max(work.y));
-    };
-    let above = keyboard.y - gap - height;
-    let y = if above >= work.y {
-        above
-    } else {
-        keyboard.y + keyboard.height + gap
-    };
-    (keyboard.x.clamp(work.x, right), y.clamp(work.y, bottom))
+/// Top-left corner of the floating candidate panel: bottom centre of `work`.
+pub fn panel_origin(work: Rect, width: f64, height: f64, gap: f64) -> (f64, f64) {
+    let x = work.x + ((work.width - width) / 2.0).max(0.0);
+    (x, (work.y + work.height - height - gap).max(work.y))
 }
 
 /// Logical size of `CandidatePanelWindow`.
 const CANDIDATE_PANEL: (f64, f64) = (640.0, 76.0);
 const CANDIDATE_GAP: f64 = 8.0;
 
-/// Shows the candidate panel without activating it: beside the keyboard, or at
-/// the bottom of the screen in use when the keyboard is hidden or collapsed.
+/// Shows the floating candidate panel without activating it, at the bottom of
+/// the screen in use. The keyboard is hidden or collapsed then.
 #[cfg(target_os = "macos")]
-pub fn configure_candidate_window(_win: &crate::CandidatePanelWindow, beside_keyboard: bool) {
-    macos::configure_candidate_window(beside_keyboard);
+pub fn configure_candidate_window(_win: &crate::CandidatePanelWindow) {
+    macos::configure_candidate_window();
 }
 
 /// Vector icon for the Meta key (`ui/icons.slint`): Command or Windows logo.
@@ -268,30 +250,21 @@ mod tests {
     }
 
     #[test]
-    fn panel_origin_is_above_then_below_then_bottom_centre() {
-        let work = Rect {
-            x: 0.0,
-            y: 0.0,
-            width: 1440.0,
-            height: 900.0,
+    fn panel_origin_is_bottom_centre_inside_the_work_area() {
+        let work = |width, height| Rect {
+            x: 100.0,
+            y: 50.0,
+            width,
+            height,
         };
-        let keyboard = |x, y| {
-            Some(Rect {
-                x,
-                y,
-                width: 820.0,
-                height: 310.0,
-            })
-        };
-        for (keyboard, expected) in [
-            (keyboard(100.0, 500.0), (100.0, 416.0)),
-            (keyboard(100.0, 20.0), (100.0, 338.0)),
-            (keyboard(1300.0, 500.0), (800.0, 416.0)),
-            (keyboard(-50.0, 500.0), (0.0, 416.0)),
-            (None, (400.0, 816.0)),
-        ] {
-            assert_eq!(panel_origin(keyboard, work, 640.0, 76.0, 8.0), expected);
-        }
+        assert_eq!(
+            panel_origin(work(1440.0, 850.0), 640.0, 76.0, 8.0),
+            (500.0, 816.0)
+        );
+        assert_eq!(
+            panel_origin(work(300.0, 60.0), 640.0, 76.0, 8.0),
+            (100.0, 50.0)
+        );
     }
 
     #[test]

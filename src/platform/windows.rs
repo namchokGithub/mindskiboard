@@ -470,8 +470,9 @@ fn configure_tray_submenu_native(
     Ok(())
 }
 
-/// Candidate panel: non-activating and caption-free, near the keyboard.
-pub fn configure_candidate_window(win: &CandidatePanelWindow, beside_keyboard: bool) {
+/// Floating candidate panel: non-activating and caption-free, on the monitor
+/// with the focused window.
+pub fn configure_candidate_window(win: &CandidatePanelWindow) {
     let weak = win.as_weak();
     let _ = slint::spawn_local(async move {
         let Some(win) = weak.upgrade() else {
@@ -479,7 +480,7 @@ pub fn configure_candidate_window(win: &CandidatePanelWindow, beside_keyboard: b
         };
         let result = async {
             let native = win.window().winit_window().await?;
-            configure_candidate_native(&native, beside_keyboard).map_err(slint::PlatformError::from)
+            configure_candidate_native(&native).map_err(slint::PlatformError::from)
         }
         .await;
         if let Err(error) = result {
@@ -488,10 +489,7 @@ pub fn configure_candidate_window(win: &CandidatePanelWindow, beside_keyboard: b
     });
 }
 
-fn configure_candidate_native(
-    window: &winit::window::Window,
-    beside_keyboard: bool,
-) -> Result<(), String> {
+fn configure_candidate_native(window: &winit::window::Window) -> Result<(), String> {
     let RawWindowHandle::Win32(handle) = window
         .window_handle()
         .map_err(|error| error.to_string())?
@@ -500,7 +498,6 @@ fn configure_candidate_native(
         return Err("Expected a Win32 window".into());
     };
     let hwnd = handle.hwnd.get() as HWND;
-    let main = HANDLE.get();
     // SAFETY: live HWNDs on the owning UI thread; subclass ID 6 is dedicated
     // to CandidatePanelWindow and shares the tray menu's caption-free handler.
     unsafe {
@@ -517,37 +514,24 @@ fn configure_candidate_native(
             CANDIDATE_HANDLE.set(hwnd);
             window.set_resizable(false);
         }
-        let mut keyboard = RECT::default();
-        let beside = beside_keyboard
-            && !main.is_null()
-            && IsWindowVisible(main) != 0
-            && GetWindowRect(main, &mut keyboard) != 0;
-        // The monitor with the keyboard, or the one with the focused window.
-        let owner = if beside { main } else { GetForegroundWindow() };
         let mut info = MONITORINFO {
             cbSize: std::mem::size_of::<MONITORINFO>() as u32,
             ..Default::default()
         };
-        let monitor = MonitorFromWindow(owner, MONITOR_DEFAULTTONEAREST);
+        let monitor = MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTONEAREST);
         if monitor.is_null() || GetMonitorInfoW(monitor, &mut info) == 0 {
             return Err(last_error("Cannot read the monitor work area"));
         }
-        let dpi = GetDpiForWindow(if beside { main } else { hwnd });
+        let dpi = GetDpiForWindow(hwnd);
         let scale = if dpi == 0 { 1.0 } else { dpi as f64 / 96.0 };
-        let rect = |r: RECT| Rect {
-            x: r.left as f64,
-            y: r.top as f64,
-            width: (r.right - r.left) as f64,
-            height: (r.bottom - r.top) as f64,
+        let work = Rect {
+            x: info.rcWork.left as f64,
+            y: info.rcWork.top as f64,
+            width: (info.rcWork.right - info.rcWork.left) as f64,
+            height: (info.rcWork.bottom - info.rcWork.top) as f64,
         };
         let (width, height) = (CANDIDATE_PANEL.0 * scale, CANDIDATE_PANEL.1 * scale);
-        let (x, y) = panel_origin(
-            beside.then(|| rect(keyboard)),
-            rect(info.rcWork),
-            width,
-            height,
-            CANDIDATE_GAP * scale,
-        );
+        let (x, y) = panel_origin(work, width, height, CANDIDATE_GAP * scale);
         SetWindowPos(
             hwnd,
             HWND_TOPMOST,

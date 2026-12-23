@@ -1,7 +1,8 @@
 import { ChromeButton, DropdownMenu, KeyCap, MenuItem, ToolbarChip } from "keyboard.slint";
 export { SettingsWindow } from "settings.slint";
 export { QuickSettingsWindow } from "quick_settings.slint";
-export { CandidatePanelWindow } from "candidate_panel.slint";
+import { CandidateData, CandidateView } from "candidate_panel.slint";
+export { CandidatePanelWindow, CandidateData } from "candidate_panel.slint";
 export { TrayMenuWindow, TraySubmenuWindow } from "tray_menu.slint";
 
 export struct KeyItem {
@@ -46,6 +47,13 @@ export component MainWindow inherits Window {
     in property <bool> quick-settings-open: false;
     in property <bool> physical-remap: false;
     in property <bool> ready;
+    // Row above the keys for unfinished text (Japanese). It keeps its place
+    // while empty so that the keys do not move during typing.
+    in property <bool> candidate-strip;
+    in property <CandidateData> candidate-view;
+    // Japanese keys: romaji letters or kana.
+    in property <bool> kana-choice;
+    in property <bool> kana-keys;
     in property <color> surface: #20242b;
     in property <color> key-color: #394351;
     in property <color> pressed-color: #5277b0;
@@ -63,6 +71,12 @@ export component MainWindow inherits Window {
     callback open-settings;
     callback toggle-quick-settings;
     callback toggle-physical-remap;
+    callback kana-keys-selected(bool);
+    callback candidate-pick(int);
+    callback candidate-previous-page;
+    callback candidate-next-page;
+    callback candidate-shorten;
+    callback candidate-lengthen;
     callback hide-requested;
     callback quit-requested;
 
@@ -182,6 +196,24 @@ export component MainWindow inherits Window {
             }
         }
 
+        if root.candidate-strip && !root.collapsed : CandidateView {
+            height: 60px;
+            border-radius: 8px;
+            background: root.tray-color;
+            dense: true;
+            view: root.candidate-view;
+            cjk-font: root.key-font-family;
+            is-light: root.current-theme == "fluent";
+            pressed-color: root.pressed-color;
+            text-color: root.text-color;
+            hover-color: root.hover-color;
+            pick(index) => { root.candidate-pick(index); }
+            previous-page => { root.candidate-previous-page(); }
+            next-page => { root.candidate-next-page(); }
+            shorten => { root.candidate-shorten(); }
+            lengthen => { root.candidate-lengthen(); }
+        }
+
         // Proportional keyboard board tray
         if !root.collapsed : Rectangle {
             vertical-stretch: 1;
@@ -247,6 +279,24 @@ export component MainWindow inherits Window {
                     root.menu-anchor-y = self.absolute-position.y;
                     root.open-menu = root.open-menu == 1 ? 0 : 1;
                 }
+            }
+            if root.kana-choice : ToolbarChip {
+                label: "ENG";
+                accessible-name: "Show romaji letters on the keys";
+                active: !root.kana-keys;
+                text-color: root.text-color;
+                hover-color: root.hover-color;
+                active-color: root.pressed-color;
+                clicked => { root.kana-keys-selected(false); }
+            }
+            if root.kana-choice : ToolbarChip {
+                label: "JP";
+                accessible-name: "Show and type kana on the keys";
+                active: root.kana-keys;
+                text-color: root.text-color;
+                hover-color: root.hover-color;
+                active-color: root.pressed-color;
+                clicked => { root.kana-keys-selected(true); }
             }
             ToolbarChip {
                 label: root.current-form-factor-name + " ▾";

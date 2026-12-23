@@ -22,6 +22,24 @@ impl Drop for Scratch {
 }
 
 #[test]
+fn kana_keymap_covers_the_same_keys_and_every_kana() {
+    let kana = kana_keymap();
+    let romaji = load_keymap(Path::new(""), "japanese").0;
+    assert!(kana.keys.keys().eq(romaji.keys.keys()));
+    let labels: String = kana
+        .keys
+        .values()
+        .flat_map(|label| [Some(&label.primary), label.secondary.as_ref()])
+        .flatten()
+        .map(String::as_str)
+        .collect();
+    let all = "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん゛゜ーぁぃぅぇぉっゃゅょ、。「」";
+    for c in all.chars() {
+        assert_eq!(labels.matches(c).count(), 1, "{c}");
+    }
+}
+
+#[test]
 fn settings_reject_versions_unknown_fields_and_bad_ranges() {
     let defaults = serde_json::to_value(Settings::default()).unwrap();
     for (field, value) in [

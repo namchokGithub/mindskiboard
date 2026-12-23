@@ -300,6 +300,23 @@ fn wire_toolbar(
             }
         }
     });
+    ui.on_kana_keys_selected({
+        let weak = ui.as_weak();
+        let state = state.clone();
+        let timer = repeat.clone();
+        move |kana| {
+            timer.stop();
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut state = state.borrow_mut();
+            if state.settings.japanese_kana != kana {
+                state.set_japanese_kana(kana);
+                rebuild_board(&ui, &mut state);
+                persist_settings(&ui, &mut state);
+            }
+        }
+    });
     ui.on_toggle_physical_remap({
         let weak = ui.as_weak();
         let settings_ui = settings_ui.clone();
@@ -497,6 +514,8 @@ fn window_actions(
                 return;
             }
             state.visible = visible;
+            // Text from the floating panel moves into the keyboard.
+            (state.panel_changed)();
             sync_if_open(&settings_ui, &state);
         })
     };

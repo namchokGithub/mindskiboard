@@ -17,6 +17,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// Height of the candidate strip and its spacing in `ui/main.slint`.
+pub(super) const STRIP_ROOM: f64 = 66.0;
+
 pub(super) struct State {
     pub(super) keyboard: Keyboard,
     pub(super) settings: Settings,
@@ -28,6 +31,8 @@ pub(super) struct State {
     pub(super) keymap: Keymap,
     /// Engine for the active layout only.
     engine: Box<dyn InputEngine>,
+    /// Kana key labels while they replace the ones in `keymap`.
+    kana_labels: Option<Keymap>,
     /// The engine needs a language pack that is not loaded yet.
     engine_pending: bool,
     /// Why the last load fell back to the OS input source.
@@ -133,6 +138,7 @@ impl State {
             settings_path_display,
             form_factor,
             engine,
+            kana_labels: None,
             engine_pending,
             engine_notice: None,
             keymap,
@@ -183,7 +189,48 @@ impl State {
             self.settings.key_code_output,
             packs.as_deref(),
         );
+        self.apply_labels();
         self.sync_router();
+    }
+    /// Labels on the keys, which the engine also types.
+    pub(super) fn labels(&self) -> &Keymap {
+        self.kana_labels.as_ref().unwrap_or(&self.keymap)
+    }
+    /// Kana labels need our own engine: an OS IME reads the keys as romaji.
+    fn apply_labels(&mut self) {
+        let kana = self.settings.japanese_kana
+            && self.keymap.id == "japanese"
+            && !self.engine.uses_os_source();
+        self.kana_labels = kana.then(config::kana_keymap);
+        self.engine
+            .set_keys(self.kana_labels.as_ref().unwrap_or(&self.keymap));
+    }
+    /// Switches the Japanese keys between romaji and kana. Text in the
+    /// candidate panel stays.
+    pub(super) fn set_japanese_kana(&mut self, on: bool) {
+        self.settings.japanese_kana = on;
+        self.apply_labels();
+    }
+    /// Whether the active engine shows unfinished text in the panel.
+    pub(super) fn uses_panel(&self) -> bool {
+        self.engine.uses_panel()
+    }
+    /// Window height to add for the candidate strip, or to give back without
+    /// it, so that the keys keep their size. `None` when nothing changes.
+    pub(super) fn take_strip_change(&mut self) -> Option<f64> {
+        let wanted = self.engine.uses_panel();
+        if self.engine_pending || self.settings.strip_room == wanted {
+            return None;
+        }
+        self.settings.strip_room = wanted;
+        let change = if wanted { STRIP_ROOM } else { -STRIP_ROOM };
+        // A collapsed window gets its new height when it expands.
+        self.expanded_height = (self.expanded_height + change).clamp(MIN_HEIGHT, MAX_HEIGHT);
+        self.settings.geometry.height = self.expanded_height;
+        Some(change)
+    }
+    pub(super) fn set_page_units(&mut self, units: usize) {
+        self.engine.set_page_units(units);
     }
     pub(super) fn engine_pending(&self) -> bool {
         self.engine_pending
@@ -402,7 +449,7 @@ pub(super) struct AuxWindows {
 
 #[cfg(test)]
 mod tests {
-    use super::{State, engine_modifiers, nothing_sent, starts_over};
+    use super::{STRIP_ROOM, State, engine_modifiers, nothing_sent, starts_over};
     use crate::engine::{Composition, EngineModifiers, InputEngine, Output};
     use crate::keyboard::{InputError, Key, Modifiers, Place};
     use std::path::{Path, PathBuf};
@@ -422,6 +469,9 @@ mod tests {
         }
         fn reset(&mut self) {
             self.0 = false;
+        }
+        fn uses_panel(&self) -> bool {
+            true
         }
     }
 
@@ -449,6 +499,36 @@ mod tests {
         assert!(japanese.load_engine());
         assert!(!japanese.engine_pending());
         assert!(!japanese.load_engine());
+    }
+
+    #[test]
+    fn strip_room_is_added_and_removed_once() {
+        let mut state = state("japanese");
+        // Not known yet whether the pack loads.
+        assert_eq!(state.take_strip_change(), None);
+        state.load_engine();
+        assert_eq!(state.take_strip_change(), None);
+        state.engine = Box::new(Open(true));
+        let height = state.expanded_height;
+        assert_eq!(state.take_strip_change(), Some(STRIP_ROOM));
+        assert_eq!(state.expanded_height, height + STRIP_ROOM);
+        assert_eq!(state.take_strip_change(), None);
+        state.set_key_code_output(true);
+        assert_eq!(state.take_strip_change(), Some(-STRIP_ROOM));
+        assert_eq!(state.expanded_height, height);
+    }
+
+    #[test]
+    fn kana_labels_need_the_japanese_engine() {
+        let mut state = state("japanese");
+        state.set_japanese_kana(true);
+        // No pack: the OS IME types romaji, so the keys must show it.
+        assert_eq!(state.labels().keys[&Key::A].primary, "a");
+        state.engine = Box::new(Open(false));
+        state.set_japanese_kana(true);
+        assert_eq!(state.labels().keys[&Key::A].primary, "ち");
+        state.set_japanese_kana(false);
+        assert_eq!(state.labels().keys[&Key::A].primary, "a");
     }
 
     #[test]
