@@ -5,6 +5,13 @@ Completed work by date. Open work and the roadmap live in
 means not yet verified on that OS. Windows has not been compiled or run since
 the 2026-12-07 P1 closure unless stated.
 
+## 0.1.0 (not released yet)
+
+First release, planned as a macOS pre-release for Apple silicon. It contains
+everything below. Windows follows after it is built and tested there. The package
+was built from a fresh clone on 2026-12-24 and its checksum and ad-hoc signature
+were checked; runtime tests of that build are pending.
+
 ## 2026-12-24
 
 ### Added

@@ -27,10 +27,28 @@ macOS is the primary test platform. Windows has only been compile-checked since
 2026-12-07, not run; see [docs/PLAN.md](docs/PLAN.md) for open work and
 [CHANGELOG.md](CHANGELOG.md) for completed work.
 
+## Install (macOS, Apple silicon)
+
+Version 0.1.0 is prepared as a macOS pre-release. There is no Windows download
+yet: it must first be built and tested on Windows.
+
+1. Download `MindsKiBoard-<version>-macos-arm64.zip` from
+   [Releases](https://github.com/namchokGithub/mindskiboard/releases) and unpack it.
+2. Move `MindsKiBoard.app` to Applications and open it. The app is not signed with
+   an Apple Developer ID, so macOS blocks the first start: allow it in System
+   Settings > Privacy & Security, then open it again.
+3. Turn on MindsKiBoard in Privacy & Security > Accessibility. It needs this to type
+   into other apps. Physical Keyboard Remapping may also ask for Input Monitoring.
+
+To update, exit the app and replace it with the new version. macOS then needs the
+permission again: if typing does not work, remove MindsKiBoard from the
+Accessibility list, open the app and allow it once more.
+
 ## Planned features
 
+- A Windows release, after runtime tests there.
+- Signed releases.
 - Jamozy keyboard sounds, once asset rights are confirmed.
-- Portable Windows and macOS releases with low memory and idle CPU use.
 
 ## Development
 
@@ -226,7 +244,7 @@ The Chinese library keeps its state in `rime/` beside it, never typed text.
 
 Changes auto-save the layout, form factor, theme, window position/size,
 opacity, pin, mute, volume, Compatibility Mode, Physical Keyboard Remapping and
-the Japanese and Korean key choices. Volume/mute are stored for
+the Japanese and Korean key choices, and word suggestions. Volume/mute are stored for
 future audio; no sounds play yet. Version 1 example (missing optional fields
 use defaults):
 
@@ -246,6 +264,7 @@ use defaults):
   "physical_remap": false,
   "japanese_kana": false,
   "korean_romaja": false,
+  "korean_suggestions": true,
   "animations": true,
   "show_key_presses": true,
   "key_effect": "none",
