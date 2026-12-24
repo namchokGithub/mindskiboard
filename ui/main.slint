@@ -52,9 +52,10 @@ export component MainWindow inherits Window {
     // while empty so that the keys do not move during typing.
     in property <bool> candidate-strip;
     in property <CandidateData> candidate-view;
-    // Japanese keys: romaji letters or kana.
-    in property <bool> kana-choice;
-    in property <bool> kana-keys;
+    // Two ways to type: 0 = none, 1 = Japanese (romaji, kana), 2 = Korean
+    // (2-Set, Romaja). `second-keys` is on for kana and Romaja.
+    in property <int> key-choice;
+    in property <bool> second-keys;
     in property <color> surface: #20242b;
     in property <color> key-color: #394351;
     in property <color> modifier-key-color: root.key-color;
@@ -80,7 +81,7 @@ export component MainWindow inherits Window {
     callback open-settings;
     callback toggle-quick-settings;
     callback toggle-physical-remap;
-    callback kana-keys-selected(bool);
+    callback keys-selected(bool);
     callback candidate-pick(int);
     callback candidate-previous-page;
     callback candidate-next-page;
@@ -304,25 +305,27 @@ export component MainWindow inherits Window {
                     root.open-menu = root.open-menu == 1 ? 0 : 1;
                 }
             }
-            if root.kana-choice : ToolbarChip {
-                label: "ENG";
-                accessible-name: "Show romaji letters on the keys";
-                active: !root.kana-keys;
+            if root.key-choice != 0 : ToolbarChip {
+                label: root.key-choice == 2 ? "2-Set" : "ENG";
+                accessible-name: root.key-choice == 2 ? "Type Korean with 2-Set jamo keys"
+                    : "Show romaji letters on the keys";
+                active: !root.second-keys;
                 text-color: root.text-color;
                 hover-color: root.hover-color;
                 active-color: root.chip-color;
                 active-text-color: root.chip-text-color;
-                clicked => { root.kana-keys-selected(false); }
+                clicked => { root.keys-selected(false); }
             }
-            if root.kana-choice : ToolbarChip {
-                label: "JP";
-                accessible-name: "Show and type kana on the keys";
-                active: root.kana-keys;
+            if root.key-choice != 0 : ToolbarChip {
+                label: root.key-choice == 2 ? "Romaja" : "JP";
+                accessible-name: root.key-choice == 2 ? "Type Korean with Latin letters"
+                    : "Show and type kana on the keys";
+                active: root.second-keys;
                 text-color: root.text-color;
                 hover-color: root.hover-color;
                 active-color: root.chip-color;
                 active-text-color: root.chip-text-color;
-                clicked => { root.kana-keys-selected(true); }
+                clicked => { root.keys-selected(true); }
             }
             ToolbarChip {
                 label: root.current-form-factor-name + " ▾";

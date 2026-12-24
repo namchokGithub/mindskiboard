@@ -17,8 +17,7 @@ use crate::keyboard::Key;
 use crate::platform;
 use actions::{
     accepts_selection, cancel_ui, persist_settings, refresh_look, report, select_form_factor,
-    select_japanese_kana, select_layout, select_theme, sync_if_open, toggle_always_on_top,
-    toggle_mute,
+    select_keys, select_layout, select_theme, sync_if_open, toggle_always_on_top, toggle_mute,
 };
 use board::{apply_theme, layout_fonts, load_theme, rebuild_board};
 use quick_settings::{hide_quick_window, toggle_quick_settings};
@@ -322,15 +321,15 @@ fn wire_toolbar(
             }
         }
     });
-    ui.on_kana_keys_selected({
+    ui.on_keys_selected({
         let weak = ui.as_weak();
         let settings_ui = settings_ui.clone();
         let state = state.clone();
         let timer = repeat.clone();
-        move |kana| {
+        move |second| {
             timer.stop();
             if let Some(ui) = weak.upgrade() {
-                select_japanese_kana(&ui, &settings_ui, &mut state.borrow_mut(), kana);
+                select_keys(&ui, &settings_ui, &mut state.borrow_mut(), second);
             }
         }
     });

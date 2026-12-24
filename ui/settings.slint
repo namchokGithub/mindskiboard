@@ -126,9 +126,9 @@ export component SettingsWindow inherits Window {
     in property <bool> physical-remap: false;
     // False when the layout uses the OS input source (Compatibility Mode, or no language pack).
     in property <bool> remap-available: true;
-    // The Japanese keys can show and type kana.
-    in property <bool> kana-choice: false;
-    in property <bool> kana-keys: false;
+    // As in the main window: 0 = none, 1 = Japanese, 2 = Korean.
+    in property <int> key-choice: 0;
+    in property <bool> second-keys: false;
     in property <bool> pinned: true;
     // The active theme has a light and a dark look.
     in property <bool> theme-has-modes: true;
@@ -141,7 +141,7 @@ export component SettingsWindow inherits Window {
     callback theme-selected(int);
     // Index in `config::ColorMode::ALL`.
     callback color-mode-selected(int);
-    callback kana-keys-selected(bool);
+    callback keys-selected(bool);
     callback opacity-changed(float);
     callback opacity-committed(float);
     callback volume-changed(float);
@@ -366,23 +366,26 @@ export component SettingsWindow inherits Window {
                             }
                         }
                         Card {
-                            if root.kana-choice : Row {
-                                title: "Japanese keys";
-                                description: "Type with English letters, or directly in kana.";
+                            if root.key-choice != 0 : Row {
+                                title: root.key-choice == 2 ? "Korean keys" : "Japanese keys";
+                                description: root.key-choice == 2
+                                    ? (root.second-keys ? "Spell Hangul in Latin letters. Shift starts a new syllable."
+                                        : "Type jamo, or spell Hangul in Latin letters.")
+                                    : "Type with English letters, or directly in kana.";
                                 SegmentGroup {
                                     Segment {
-                                        label: "ENG";
-                                        selected: !root.kana-keys;
-                                        activated => { root.kana-keys-selected(false); }
+                                        label: root.key-choice == 2 ? "2-Set" : "ENG";
+                                        selected: !root.second-keys;
+                                        activated => { root.keys-selected(false); }
                                     }
                                     Segment {
-                                        label: "JP";
-                                        selected: root.kana-keys;
-                                        activated => { root.kana-keys-selected(true); }
+                                        label: root.key-choice == 2 ? "Romaja" : "JP";
+                                        selected: root.second-keys;
+                                        activated => { root.keys-selected(true); }
                                     }
                                 }
                             }
-                            if root.kana-choice : Divider { }
+                            if root.key-choice != 0 : Divider { }
                             if root.pack-status != "" : Row {
                                 title: "Language pack";
                                 description: root.pack-status == "unavailable"

@@ -14,7 +14,8 @@ No WebView, Electron, server, async runtime or plugin framework.
 
 ```text
 src/app/          Coordinator: state, board, actions, settings/quick/tray windows
-src/engine/       Input engines: Direct (English/Thai), Hangul (Korean), Passthrough
+src/engine/       Input engines: Direct (English/Thai), Hangul and Romaja (Korean),
+                  Composer (Japanese/Chinese), Passthrough
 src/keyboard.rs   Physical keys, modifier latches, paired events, Unicode text output
 src/layout.rs     Proportional ANSI layout engine (form factors x keymaps), Fn layer
 src/config.rs     Versioned JSON settings/layouts/themes, validation, safe writes
@@ -136,6 +137,23 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
       `librime` binary and complete `THIRD_PARTY_NOTICES.md`.
 - [ ] Idle memory with Japanese (its dictionary takes about 55 MB of the
       100 MiB target).
+
+### Korean Romaja (implemented 2026-12-24)
+
+[Spec](superpowers/specs/2026-12-24-korean-romaja-design.md).
+
+- [ ] Both OSes, in a native app and a browser: `hangukEo` gives 한국어 with no
+      lost or extra characters; fast typing with Remap on; Backspace, Space,
+      Enter and a click elsewhere in the middle of a syllable; switching to
+      2-Set and back; the choice is kept after a restart.
+- [ ] 2-Set only: after a delivery fails with nothing sent, the next key can
+      send Backspace for text that never arrived. Romaja ends the syllable
+      instead.
+- [ ] Remap on, a Korean syllable open: a physical numpad key passes without
+      ending the syllable, so the next letter can delete what it typed.
+- [ ] Later: offer the written form of text typed by sound (감사합니다 for
+      `gamsahamnida`) in the candidate strip. Needs a Korean word list with a
+      suitable license first.
 
 ### Window geometry
 

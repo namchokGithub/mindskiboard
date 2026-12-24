@@ -89,12 +89,22 @@ Elevated (administrator) targets reject input from a non-elevated keyboard
 - English, Thai and Korean characters are sent as Unicode text, independent of
   the OS input source. Ctrl/Alt/Cmd/Win shortcuts and editing keys (Space,
   Enter, Backspace, arrows) are sent as physical keys.
-- Caps Lock is a local latch: letter case for English, Shift for Thai and Korean.
-- Korean (2-beolsik) composes syllables inline. Backspace removes one jamo;
+- Caps Lock is a local latch: letter case for English, Shift for Thai and Korean
+  2-Set.
+- Korean (2-Set by default) composes syllables inline. Backspace removes one jamo;
   Space ends the syllable and a second Space types a space. A mouse click
   outside the keyboard or a hardware key press also ends the syllable, so text
   edited outside MindsKiBoard is never rewritten (a hardware tap shorter than
   40 ms may be missed).
+- **2-Set / Romaja** (toolbar, Korean only) picks jamo keys, or Latin letters
+  that spell Hangul: `hanguk` types 한국. The spelling is the Revised
+  Romanization of the written form, not of the sound: 감사합니다 is
+  `gamsahabnida`. Common words need no marks (`achim` 아침, `isseoyo` 있어요).
+  Shift starts a new syllable where the spelling is unclear: `hanga` 한가,
+  `hangA` 항아, `eobsEo` 없어, `johA` 좋아. The on-screen Shift stays on until it
+  is clicked again. 있습니다 is `issseubnida`. Final `k` and `p` are ㄱ and ㅂ; ㅋ and
+  ㅍ are `kh` and `ph`; ㅅ is `s` (`mas` 맛). Space ends the syllable and types a
+  space. With Caps Lock on, letters type Latin text.
 - Japanese is typed by MindsKiBoard when its language pack is installed: type
   romaji, Space converts, digits or a click pick, Enter commits. The text and
   its candidates show in a strip above the keys, or in a floating panel at the
@@ -156,7 +166,7 @@ The Chinese library keeps its state in `rime/` beside it, never typed text.
 
 Changes auto-save the layout, form factor, theme, window position/size,
 opacity, pin, mute, volume, Compatibility Mode, Physical Keyboard Remapping and
-the Japanese key labels. Volume/mute are stored for
+the Japanese and Korean key choices. Volume/mute are stored for
 future audio; no sounds play yet. Version 1 example (missing optional fields
 use defaults):
 
@@ -174,7 +184,8 @@ use defaults):
   "always_on_top": true,
   "key_code_output": false,
   "physical_remap": false,
-  "japanese_kana": false
+  "japanese_kana": false,
+  "korean_romaja": false
 }
 ```
 
@@ -217,7 +228,7 @@ file rotates to `poc.log.1`.
 
 ```text
 src/app/               Coordinator: wiring, state, board, actions, windows
-src/engine/            Input engines: Direct (English/Thai), Hangul (Korean), Composer (Japanese/Chinese), passthrough
+src/engine/            Input engines: Direct (English/Thai), Hangul and Romaja (Korean), Composer (Japanese/Chinese), passthrough
 src/input/             Physical Keyboard Remapping router (swallow/pass, queue, fail-open)
 src/keyboard.rs        Physical keys, modifier latches, paired events, Unicode output
 src/layout.rs          Proportional ANSI layout engine and Fn layer

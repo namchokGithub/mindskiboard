@@ -336,6 +336,20 @@ fn settings_without_color_mode_follow_the_system() {
 }
 
 #[test]
+fn settings_without_korean_romaja_use_two_set() {
+    let mut value = serde_json::to_value(Settings::default()).unwrap();
+    assert!(
+        value
+            .as_object_mut()
+            .unwrap()
+            .remove("korean_romaja")
+            .is_some()
+    );
+    let legacy = parse::<Settings>(value.to_string().as_bytes()).unwrap();
+    assert!(!legacy.korean_romaja);
+}
+
+#[test]
 fn neutral_and_fluent_have_a_light_and_a_dark_look() {
     for id in ["neutral", "fluent"] {
         let light = load_theme(Path::new(""), id).0.for_mode(false);

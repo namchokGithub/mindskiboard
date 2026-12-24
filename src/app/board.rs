@@ -107,8 +107,8 @@ pub(super) fn rebuild_board(ui: &MainWindow, state: &mut State) {
     ui.set_current_form_factor_name(state.form_factor.name.clone().into());
     ui.set_fn_active(state.fn_active);
     ui.set_candidate_strip(state.uses_panel());
-    ui.set_kana_choice(state.has_kana_choice());
-    ui.set_kana_keys(state.settings.japanese_kana);
+    ui.set_key_choice(state.key_choice().map_or(0, |choice| choice as i32));
+    ui.set_second_keys(state.second_keys());
     ui.set_caps_shifts_all(state.caps_as_shift());
     fit_strip(state);
     state.settings.layout = state.keymap.id.clone();

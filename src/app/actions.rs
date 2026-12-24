@@ -120,17 +120,18 @@ pub(super) fn select_layout(
     }
 }
 
-/// Shows and types kana (`true`) or romaji letters on the Japanese keys.
-pub(super) fn select_japanese_kana(
+/// Switches the current language to its second way to type (kana for Japanese,
+/// Romaja for Korean), or back to the first.
+pub(super) fn select_keys(
     ui: &MainWindow,
     settings_ui: &RefCell<AuxWindows>,
     state: &mut State,
-    kana: bool,
+    second: bool,
 ) {
-    if state.settings.japanese_kana == kana {
+    if state.second_keys() == second {
         return;
     }
-    state.set_japanese_kana(kana);
+    state.set_second_keys(second);
     rebuild_board(ui, state);
     persist_settings(ui, state);
     sync_if_open(settings_ui, state);

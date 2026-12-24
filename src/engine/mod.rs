@@ -8,8 +8,9 @@ mod direct;
 mod hangul;
 mod japanese;
 mod rime;
+mod romaja;
 
-use crate::config::Keymap;
+use crate::config::{self, Keymap, Settings};
 use crate::keyboard::Key;
 use crate::packs::{self, Location, PackError};
 use chinese::Chinese;
@@ -19,6 +20,7 @@ use direct::Direct;
 use hangul::Hangul;
 use japanese::Japanese;
 use rime::Rime;
+use romaja::Romaja;
 
 /// What to deliver for one key press. Text is never logged.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -138,14 +140,17 @@ pub fn passthrough() -> Box<dyn InputEngine> {
 /// the user.
 pub fn for_layout(
     keymap: &Keymap,
-    key_code_output: bool,
+    settings: &Settings,
     packs: Option<&Location>,
 ) -> (Box<dyn InputEngine>, Option<String>) {
-    if key_code_output {
+    if settings.key_code_output {
         return (passthrough(), None);
     }
     match keymap.id.as_str() {
         "english" | "thai" => (Box::new(Direct::new(keymap)), None),
+        "korean" if settings.korean_romaja => {
+            (Box::new(Romaja::new(&config::latin_keymap())), None)
+        }
         "korean" => (Box::new(Hangul::new(keymap)), None),
         "japanese" => composer(keymap, Style::Japanese, "Japanese", load_japanese(packs)),
         "chinese" => composer(keymap, Style::Chinese, "Chinese", load_chinese(packs)),
@@ -200,7 +205,7 @@ impl InputEngine for Passthrough {
 #[cfg(test)]
 mod tests {
     use super::{EngineModifiers, Output, PanelAction, for_layout, needs_pack};
-    use crate::config::{LAYOUT_IDS, load_keymap};
+    use crate::config::{LAYOUT_IDS, Settings, load_keymap};
     use crate::keyboard::Key;
     use crate::packs::Location;
     use std::path::Path;
@@ -211,7 +216,7 @@ mod tests {
         let build = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug/mindskiboard");
         let packs = Location::beside(&build).unwrap();
         let keymap = load_keymap(Path::new(""), "japanese").0;
-        let (mut engine, notice) = for_layout(&keymap, false, Some(&packs));
+        let (mut engine, notice) = for_layout(&keymap, &Settings::default(), Some(&packs));
         if let Some(notice) = notice {
             eprintln!("skipped: {notice}");
             return;
@@ -236,7 +241,7 @@ mod tests {
         use Key::*;
         let keymap = load_keymap(Path::new(""), "chinese").0;
         let plain = EngineModifiers::default();
-        let (mut engine, notice) = for_layout(&keymap, false, Some(&packs));
+        let (mut engine, notice) = for_layout(&keymap, &Settings::default(), Some(&packs));
         assert_eq!(notice, None);
         let mut type_keys = |keys: &[Key]| {
             keys.iter()
@@ -261,15 +266,19 @@ mod tests {
 
     #[test]
     fn compatibility_mode_routes_every_layout_through_the_os() {
+        let compatibility = Settings {
+            key_code_output: true,
+            ..Default::default()
+        };
         for id in LAYOUT_IDS {
             let keymap = load_keymap(Path::new(""), id).0;
             let own_engine = ["english", "thai", "korean"].contains(&id);
             // No packs here: these languages fall back to the OS and say so.
-            let (engine, notice) = for_layout(&keymap, false, None);
+            let (engine, notice) = for_layout(&keymap, &Settings::default(), None);
             assert_eq!(engine.uses_os_source(), !own_engine, "{id}");
             assert_eq!(notice.is_some(), needs_pack(id, false), "{id}");
 
-            let (engine, notice) = for_layout(&keymap, true, None);
+            let (engine, notice) = for_layout(&keymap, &compatibility, None);
             assert!(engine.uses_os_source(), "{id}");
             assert_eq!(notice, None, "{id}");
         }

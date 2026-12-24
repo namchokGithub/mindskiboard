@@ -207,6 +207,9 @@ pub struct Settings {
     /// Japanese keys show and type kana instead of romaji letters.
     #[serde(default)]
     pub japanese_kana: bool,
+    /// Korean is spelled with Latin letters (Romaja) instead of 2-Set jamo.
+    #[serde(default)]
+    pub korean_romaja: bool,
     /// `geometry` includes the room for the candidate strip above the keys.
     #[serde(default)]
     pub strip_room: bool,
@@ -227,6 +230,7 @@ impl Default for Settings {
             key_code_output: false,
             physical_remap: false,
             japanese_kana: false,
+            korean_romaja: false,
             strip_room: false,
         }
     }
@@ -365,6 +369,10 @@ pub fn built_in_keymaps() -> Result<Vec<Keymap>, String> {
     .into_iter()
     .map(parse)
     .collect()
+}
+/// Latin labels for Korean keys that spell Romaja.
+pub fn latin_keymap() -> Keymap {
+    load_keymap(Path::new(""), "english").0
 }
 /// Japanese keys labelled and typed as kana (JIS order on an ANSI keyboard).
 pub fn kana_keymap() -> Keymap {

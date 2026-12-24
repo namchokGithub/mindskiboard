@@ -71,7 +71,6 @@ fn compose(seq: &[char]) -> Option<String> {
         }
         _ => {}
     }
-    let initial = CHOSEONG.iter().position(|&c| c == seq[0])?;
     let rest = &seq[1..];
     let (vowel, rest) = match rest {
         [a, b, ..] if combine(&COMPOUND_VOWELS, *a, *b).is_some() => {
@@ -80,19 +79,24 @@ fn compose(seq: &[char]) -> Option<String> {
         [a, ..] if is_vowel(*a) => (*a, &rest[1..]),
         _ => return None,
     };
-    let medial = JUNGSEONG.iter().position(|&c| c == vowel)?;
     let last = match rest {
         [] => None,
         [a] => Some(*a),
         [a, b] => Some(combine(&COMPOUND_FINALS, *a, *b)?),
         _ => return None,
     };
-    let fin = match last {
+    syllable(seq[0], vowel, last).map(String::from)
+}
+
+/// The syllable of an initial, a vowel and an optional final jamo.
+pub(super) fn syllable(initial: char, vowel: char, last: Option<char>) -> Option<char> {
+    let initial = CHOSEONG.iter().position(|&c| c == initial)?;
+    let medial = JUNGSEONG.iter().position(|&c| c == vowel)?;
+    let last = match last {
         None => 0,
         Some(c) => JONGSEONG.iter().position(|&j| j == c)? + 1,
     };
-    let code = 0xAC00 + ((initial * 21 + medial) * 28 + fin) as u32;
-    char::from_u32(code).map(String::from)
+    char::from_u32(0xAC00 + ((initial * 21 + medial) * 28 + last) as u32)
 }
 
 pub struct Hangul {

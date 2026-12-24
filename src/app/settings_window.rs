@@ -2,8 +2,8 @@
 
 use super::actions::{
     cancel_ui, persist_settings, refresh_look, report, select_color_mode, select_form_factor,
-    select_japanese_kana, select_layout, select_theme, toggle_always_on_top,
-    toggle_key_code_output, toggle_mute,
+    select_keys, select_layout, select_theme, toggle_always_on_top, toggle_key_code_output,
+    toggle_mute,
 };
 use super::board::{
     color, fit_strip, layout_fonts, load_theme, luminance, pressed_text, rebuild_board,
@@ -112,8 +112,8 @@ pub(super) fn sync_settings_window(settings_win: &SettingsWindow, state: &State)
     settings_win.set_physical_remap(state.settings.physical_remap);
     settings_win.set_remap_available(!state.uses_os_source());
     settings_win.set_pack_status(state.pack_status().into());
-    settings_win.set_kana_choice(state.has_kana_choice());
-    settings_win.set_kana_keys(state.settings.japanese_kana);
+    settings_win.set_key_choice(state.key_choice().map_or(0, |choice| choice as i32));
+    settings_win.set_second_keys(state.second_keys());
     settings_win.set_settings_path(shorten_path(&state.settings_path_display).into());
     settings_win.set_os_name(platform::OS_NAME.into());
     settings_win.set_app_version(env!("CARGO_PKG_VERSION").into());
@@ -147,15 +147,15 @@ pub(super) fn create_settings_window(
             }
         }
     });
-    win.on_kana_keys_selected({
+    win.on_keys_selected({
         let main_weak = main_weak.clone();
         let settings_ui = settings_ui.clone();
         let state = state.clone();
         let timer = repeat.clone();
-        move |kana| {
+        move |second| {
             timer.stop();
             if let Some(ui) = main_weak.upgrade() {
-                select_japanese_kana(&ui, &settings_ui, &mut state.borrow_mut(), kana);
+                select_keys(&ui, &settings_ui, &mut state.borrow_mut(), second);
             }
         }
     });

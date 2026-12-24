@@ -20,6 +20,16 @@ use std::time::{Duration, Instant};
 /// Height of the candidate strip and its spacing in `ui/main.slint`.
 pub(super) const STRIP_ROOM: f64 = 66.0;
 
+/// Languages whose keys can type in two ways. The values are the `key-choice`
+/// of the Slint windows, where 0 is no choice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum KeyChoice {
+    /// Romaji letters, or kana.
+    Japanese = 1,
+    /// 2-Set jamo, or Romaja letters.
+    Korean = 2,
+}
+
 pub(super) struct State {
     pub(super) keyboard: Keyboard,
     pub(super) settings: Settings,
@@ -31,8 +41,8 @@ pub(super) struct State {
     pub(super) keymap: Keymap,
     /// Engine for the active layout only.
     engine: Box<dyn InputEngine>,
-    /// Kana key labels while they replace the ones in `keymap`.
-    kana_labels: Option<Keymap>,
+    /// Key labels of the second way to type, while they replace `keymap`'s.
+    replaced_labels: Option<Keymap>,
     /// The engine needs a language pack that is not loaded yet.
     engine_pending: bool,
     /// Why the last load fell back to the OS input source.
@@ -126,11 +136,11 @@ impl State {
         let engine = if engine_pending {
             engine::passthrough()
         } else {
-            engine::for_layout(&keymap, settings.key_code_output, None).0
+            engine::for_layout(&keymap, &settings, None).0
         };
         let router = Arc::new(Router::new());
         router.set_remappable(!engine.uses_os_source());
-        Self {
+        let mut state = Self {
             keyboard: Keyboard::default(),
             settings,
             store,
@@ -138,7 +148,7 @@ impl State {
             settings_path_display,
             form_factor,
             engine,
-            kana_labels: None,
+            replaced_labels: None,
             engine_pending,
             engine_notice: None,
             keymap,
@@ -160,7 +170,9 @@ impl State {
             repeat: None,
             router,
             remap_hook: None,
-        }
+        };
+        state.apply_labels();
+        state
     }
     /// Releases latches and repeats. Text in the candidate panel stays: only
     /// `end_composition` discards it.
@@ -185,36 +197,63 @@ impl State {
             .ok()
             .and_then(|exe| crate::packs::Location::beside(&exe));
         (self.engine, self.engine_notice) =
-            engine::for_layout(&self.keymap, self.settings.key_code_output, packs.as_ref());
+            engine::for_layout(&self.keymap, &self.settings, packs.as_ref());
         self.apply_labels();
         self.sync_router();
     }
     /// Labels on the keys, which the engine also types.
     pub(super) fn labels(&self) -> &Keymap {
-        self.kana_labels.as_ref().unwrap_or(&self.keymap)
+        self.replaced_labels.as_ref().unwrap_or(&self.keymap)
     }
-    /// Kana labels need our own engine: an OS IME reads the keys as romaji.
+    /// The second labels need our own engine: an OS input source reads the
+    /// keys in its usual way.
     fn apply_labels(&mut self) {
-        let kana = self.settings.japanese_kana
-            && self.keymap.id == "japanese"
-            && !self.engine.uses_os_source();
-        self.kana_labels = kana.then(config::kana_keymap);
+        self.replaced_labels = self
+            .key_choice()
+            .filter(|_| self.second_keys())
+            .map(|choice| match choice {
+                KeyChoice::Japanese => config::kana_keymap(),
+                KeyChoice::Korean => config::latin_keymap(),
+            });
         self.engine
-            .set_keys(self.kana_labels.as_ref().unwrap_or(&self.keymap));
+            .set_keys(self.replaced_labels.as_ref().unwrap_or(&self.keymap));
     }
-    /// Switches the Japanese keys between romaji and kana. Text in the
-    /// candidate panel stays.
-    pub(super) fn set_japanese_kana(&mut self, on: bool) {
-        self.settings.japanese_kana = on;
-        self.apply_labels();
+    /// The choice of keys for the current language, if it has one now.
+    pub(super) fn key_choice(&self) -> Option<KeyChoice> {
+        match self.keymap.id.as_str() {
+            _ if self.engine.uses_os_source() => None,
+            "japanese" => Some(KeyChoice::Japanese),
+            "korean" => Some(KeyChoice::Korean),
+            _ => None,
+        }
+    }
+    /// Whether the current language is set to its second way to type.
+    pub(super) fn second_keys(&self) -> bool {
+        match self.keymap.id.as_str() {
+            "japanese" => self.settings.japanese_kana,
+            "korean" => self.settings.korean_romaja,
+            _ => false,
+        }
+    }
+    /// Switches the current language between its two ways to type. Text in
+    /// the candidate panel and Hangul in the target stay.
+    pub(super) fn set_second_keys(&mut self, on: bool) {
+        match self.keymap.id.as_str() {
+            "japanese" => {
+                self.settings.japanese_kana = on;
+                self.apply_labels();
+            }
+            "korean" => {
+                self.settings.korean_romaja = on;
+                self.end_composition();
+                self.create_engine();
+            }
+            _ => {}
+        }
     }
     /// Whether the active engine shows unfinished text in the panel.
     pub(super) fn uses_panel(&self) -> bool {
         self.engine.uses_panel()
-    }
-    /// Whether the Japanese keys can show and type kana.
-    pub(super) fn has_kana_choice(&self) -> bool {
-        self.uses_panel() && self.keymap.id == "japanese"
     }
     /// State of the language pack as Settings names it; "" when the language
     /// or Compatibility Mode needs none.
@@ -463,7 +502,7 @@ pub(super) struct AuxWindows {
 
 #[cfg(test)]
 mod tests {
-    use super::{STRIP_ROOM, State, engine_modifiers, nothing_sent, starts_over};
+    use super::{KeyChoice, STRIP_ROOM, State, engine_modifiers, nothing_sent, starts_over};
     use crate::engine::{Composition, EngineModifiers, InputEngine, Output};
     use crate::keyboard::{InputError, Key, Modifiers, Place};
     use std::path::{Path, PathBuf};
@@ -535,14 +574,81 @@ mod tests {
     #[test]
     fn kana_labels_need_the_japanese_engine() {
         let mut state = state("japanese");
-        state.set_japanese_kana(true);
+        state.set_second_keys(true);
         // No pack: the OS IME types romaji, so the keys must show it.
         assert_eq!(state.labels().keys[&Key::A].primary, "a");
         state.engine = Box::new(Open(false));
-        state.set_japanese_kana(true);
+        state.set_second_keys(true);
         assert_eq!(state.labels().keys[&Key::A].primary, "ち");
-        state.set_japanese_kana(false);
+        state.set_second_keys(false);
         assert_eq!(state.labels().keys[&Key::A].primary, "a");
+    }
+
+    fn press(state: &mut State, key: Key) -> Vec<Output> {
+        state.engine.press(key, EngineModifiers::default())
+    }
+
+    #[test]
+    fn korean_keys_follow_the_choice() {
+        let mut state = state("korean");
+        assert_eq!(state.key_choice(), Some(KeyChoice::Korean));
+        assert_eq!(state.labels().keys[&Key::Q].primary, "ㅂ");
+        state.set_second_keys(true);
+        assert_eq!(state.labels().keys[&Key::Q].primary, "q");
+        assert_eq!(state.keymap.id, "korean");
+        // Compatibility Mode: the OS input source reads the keys as 2-Set.
+        state.set_key_code_output(true);
+        assert_eq!(state.key_choice(), None);
+        assert_eq!(state.labels().keys[&Key::Q].primary, "ㅂ");
+        state.set_key_code_output(false);
+        assert_eq!(state.labels().keys[&Key::Q].primary, "q");
+        state.set_second_keys(false);
+        assert_eq!(state.labels().keys[&Key::Q].primary, "ㅂ");
+    }
+
+    #[test]
+    fn a_saved_romaja_choice_shows_at_launch() {
+        let root = Path::new("");
+        let settings = crate::config::Settings {
+            korean_romaja: true,
+            ..Default::default()
+        };
+        let mut state = State::new(
+            settings,
+            None,
+            PathBuf::new(),
+            String::new(),
+            crate::config::load_form_factor(root, "compact").0,
+            crate::config::load_keymap(root, "korean").0,
+            crate::config::load_theme(root, "neutral").0,
+        );
+        assert_eq!(state.labels().keys[&Key::Q].primary, "q");
+        assert_eq!(press(&mut state, Key::H), [Output::Text("ㅎ".into())]);
+    }
+
+    #[test]
+    fn switching_korean_keys_keeps_the_shown_syllable() {
+        let mut state = state("korean");
+        press(&mut state, Key::R);
+        press(&mut state, Key::K);
+        state.set_second_keys(true);
+        assert_eq!(state.composition(), Composition::None);
+        assert_eq!(press(&mut state, Key::H), [Output::Text("ㅎ".into())]);
+        state.set_second_keys(false);
+        assert_eq!(state.composition(), Composition::None);
+        assert_eq!(press(&mut state, Key::R), [Output::Text("ㄱ".into())]);
+    }
+
+    #[test]
+    fn each_language_keeps_its_key_choice() {
+        let layout = |id| crate::config::load_keymap(Path::new(""), id).0;
+        let mut state = state("korean");
+        state.set_second_keys(true);
+        state.set_keymap(layout("japanese"));
+        assert!(!state.second_keys());
+        state.set_keymap(layout("korean"));
+        assert!(state.second_keys());
+        assert_eq!(state.labels().keys[&Key::Q].primary, "q");
     }
 
     #[test]
