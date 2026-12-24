@@ -192,6 +192,13 @@ impl InputEngine for Hangul {
         self.commit();
     }
 
+    /// Text that did not arrive must not be deleted by the next key.
+    fn settle(&mut self, delivered: bool) {
+        if !delivered {
+            self.commit();
+        }
+    }
+
     fn composition(&self) -> Composition {
         if self.seq.is_empty() {
             Composition::None
@@ -213,6 +220,20 @@ impl InputEngine for Hangul {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_that_was_not_delivered_is_never_deleted() {
+        let keymap = crate::config::load_keymap(std::path::Path::new(""), "korean").0;
+        let mut engine = Hangul::new(&keymap);
+        let plain = EngineModifiers::default();
+        engine.press(Key::R, plain);
+        engine.settle(true);
+        assert_eq!(engine.composition(), Composition::Inline);
+        engine.press(Key::K, plain);
+        engine.settle(false);
+        assert_eq!(engine.composition(), Composition::None);
+        assert_eq!(engine.press(Key::S, plain), [Output::Text("ㄴ".into())]);
+    }
     use crate::config::load_keymap;
     use std::path::Path;
 

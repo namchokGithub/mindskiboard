@@ -28,7 +28,7 @@ const QUEUE_LIMIT: usize = 64;
 pub enum KeyClass {
     /// Typed through the engine: characters, Space, Backspace, Enter, Tab, Caps Lock.
     Remappable,
-    /// Passed to the OS, but may move the caret: ends a composition.
+    /// Passed to the OS, unless a candidate panel is open.
     Editing,
     Other,
 }
@@ -236,8 +236,7 @@ impl Router {
             && self.remappable.load(Ordering::SeqCst)
             && self.target_ok.load(Ordering::SeqCst);
         let shortcut = event.modifiers.control || event.modifiers.alt || event.modifiers.meta;
-        let class = classify(key);
-        let typed = class == KeyClass::Remappable
+        let typed = classify(key) == KeyClass::Remappable
             || (self.composition_is(Composition::Panel) && captured_by_panel(key));
         let press = Queued::Press {
             key,
@@ -264,9 +263,8 @@ impl Router {
             } else if !active || key.is_modifier() || never_queued(key, event.modifiers) {
                 false
             } else if queue.items.is_empty() && (shortcut || !typed) {
-                if self.composition_is(Composition::Inline)
-                    && (shortcut || class == KeyClass::Editing)
-                {
+                // It may type in the target or move the caret there.
+                if self.composition_is(Composition::Inline) {
                     queue.items.push_back((now_ms, Queued::EndComposition));
                 }
                 false
@@ -529,11 +527,23 @@ mod tests {
     }
 
     #[test]
-    fn editing_key_ends_composition() {
+    fn a_passed_key_ends_an_inline_composition() {
+        // The keypad types into the target, behind the engine's back.
+        for key in [Key::Left, Key::Numpad1, Key::NumpadEnter, Key::F5] {
+            let router = router();
+            router.set_composition(Composition::Inline);
+            assert!(!router.on_event(&down(key), 0), "{key:?}");
+            let ended = (vec![Queued::EndComposition], None);
+            assert_eq!(router.drain(), ended, "{key:?}");
+        }
+    }
+
+    #[test]
+    fn a_modifier_keeps_the_inline_composition() {
         let router = router();
         router.set_composition(Composition::Inline);
-        assert!(!router.on_event(&down(Key::Left), 0));
-        assert_eq!(router.drain(), (vec![Queued::EndComposition], None));
+        assert!(!router.on_event(&down(Key::Shift), 0));
+        assert_eq!(router.drain(), (vec![], None));
     }
 
     #[test]

@@ -42,6 +42,10 @@ the 2026-12-07 P1 closure unless stated.
 - "Reset all settings" asks for confirmation first.
 
 ### Fixed
+- Korean no longer deletes text it did not type: after a key could not be
+  delivered (2-Set), and after a numpad key on the real keyboard while Physical
+  Keyboard Remapping is on. Both end the open syllable now. Checked with unit
+  tests; runtime pending.
 - macOS: after hiding the keyboard and showing it again from the menu bar, the
   window stopped updating, so language, remap and theme changes were not seen
   until a restart. A redraw requested while the window was hidden was lost.

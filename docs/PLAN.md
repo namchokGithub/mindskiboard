@@ -149,11 +149,12 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
 - [ ] Both OSes: in Romaja, one click on Shift then `A` turns Shift off, also when
       the letter comes from the real keyboard with Remap on; Shift+arrows and
       the other languages keep it on.
-- [ ] 2-Set only: after a delivery fails with nothing sent, the next key can
-      send Backspace for text that never arrived. Romaja ends the syllable
-      instead.
-- [ ] Remap on, a Korean syllable open: a physical numpad key passes without
-      ending the syllable, so the next letter can delete what it typed.
+- [ ] Both OSes, Remap on: `ha`, then `1` on the real numpad, then `n` keeps the
+      1 (2-Set and Romaja).
+- [ ] Remap on, a Korean syllable open: a key outside the ANSI set (the extra
+      ISO key beside left Shift) still passes without ending the syllable, so the
+      next letter can delete what it typed. On Windows right Shift also reaches
+      the router as an unknown key and must not end it.
 - [ ] Later: offer the written form of text typed by sound (감사합니다 for
       `gamsahamnida`) in the candidate strip. Needs a Korean word list with a
       suitable license first.
