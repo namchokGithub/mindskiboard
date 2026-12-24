@@ -192,9 +192,13 @@ use defaults):
   "japanese_kana": false,
   "korean_romaja": false,
   "animations": true,
-  "show_key_presses": true
+  "show_key_presses": true,
+  "key_effect": "none",
+  "rgb_lighting": false
 }
 ```
+
+`key_effect` is `none`, `ripple`, `glow`, `particles` or `bounce`.
 
 Bounds: width 480–2560, height 220–1600 logical units, opacity 0.3–1.0,
 volume 0–1. macOS geometry uses AppKit points with a bottom-left origin;

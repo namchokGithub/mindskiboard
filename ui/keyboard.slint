@@ -139,6 +139,8 @@ export component KeyCap inherits Rectangle {
     // Shown as pressed without the mouse: a physical key, or the end of a tap.
     in property <bool> held: false;
     in property <bool> animations: true;
+    // A released key goes past its place and comes back.
+    in property <bool> bounce: false;
     // Label change: 0 shows the old label, 1 the new one.
     in property <float> blend: 1;
     in property <string> old-primary;
@@ -165,8 +167,8 @@ export component KeyCap inherits Rectangle {
     // Travel: a latched key stays down only on the mechanical keyboard.
     property <float> sink: root.pushed || (root.is-mech && root.latched) ? 1 : 0;
     animate sink {
-        duration: !root.animations ? 0ms : root.pushed ? 40ms : 90ms;
-        easing: ease-out;
+        duration: !root.animations ? 0ms : root.pushed ? 40ms : root.bounce ? 180ms : 90ms;
+        easing: root.bounce && !root.pushed ? cubic-bezier(0.3, 2.6, 0.6, 1) : ease-out;
     }
     property <float> lamp: root.latched ? 1 : 0;
     animate lamp { duration: root.animations ? 90ms : 0ms; easing: ease-out; }
@@ -331,6 +333,70 @@ export component KeyCap inherits Rectangle {
         }
         moved => {
             if self.mouse-x < 0px || self.mouse-y < 0px || self.mouse-x >= self.width || self.mouse-y >= self.height { root.release(); }
+        }
+    }
+}
+
+// A pressed key's place on the board, in key units.
+export struct Burst {
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    // Goes up by one with every press, which starts the effect.
+    shot: int,
+}
+
+// An effect that leaves the key: 1 ripple, 2 glow, 3 particles.
+export component BurstView inherits Rectangle {
+    in property <Burst> burst;
+    in property <int> effect;
+    in property <length> unit-px;
+    in property <length> key-gap;
+    in property <float> radius;
+    in property <color> tint;
+
+    property <float> phase: root.burst.shot;
+    animate phase { duration: root.effect == 1 ? 350ms : root.effect == 2 ? 300ms : 400ms; }
+    // Progress from 0 to 1. At 1 nothing is drawn.
+    property <float> t: clamp(1 - (root.burst.shot - root.phase), 0, 1);
+    // Fast at first, as something thrown.
+    property <float> spread: 1 - (1 - root.t) * (1 - root.t);
+
+    width: root.burst.w * root.unit-px;
+    height: root.burst.h * root.unit-px;
+
+    if root.effect == 1 && root.t < 1 : Rectangle {
+        width: root.unit-px * (0.6 + 1.8 * root.spread);
+        height: self.width;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: self.width / 2;
+        border-width: 2px;
+        border-color: root.tint;
+        opacity: 0.8 * (1 - root.t);
+    }
+    if root.effect == 2 && root.t < 1 : Rectangle {
+        x: root.key-gap / 2;
+        y: root.key-gap / 2;
+        width: max(parent.width - root.key-gap, 1px);
+        height: max(parent.height - root.key-gap, 1px);
+        border-radius: root.radius * 1px;
+        background: root.tint;
+        drop-shadow-blur: root.unit-px * 0.35;
+        drop-shadow-color: root.tint;
+        opacity: 1 - root.t;
+    }
+    if root.effect == 3 && root.t < 1 : Rectangle {
+        for n in 8 : Rectangle {
+            property <length> away: root.unit-px * (0.35 + 0.75 * root.spread);
+            width: root.unit-px * 0.11 * (1 - 0.5 * root.t);
+            height: self.width;
+            x: parent.width / 2 + Math.cos(n * 45deg + 22deg) * self.away - self.width / 2;
+            y: parent.height / 2 + Math.sin(n * 45deg + 22deg) * self.away - self.height / 2;
+            border-radius: self.width / 2;
+            background: root.tint;
+            opacity: 1 - root.t;
         }
     }
 }

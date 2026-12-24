@@ -50,7 +50,7 @@ cargo run --locked         # User-only: launch the app for manual testing
 Cargo.toml             # Single application package and direct dependencies
 build.rs               # Compile ui/main.slint
 src/main.rs            # Entry point; src/app/ coordinates UI, settings, and tray
-src/app/               # mod.rs wiring; state, board, actions, settings_window, quick_settings, tray_menu
+src/app/               # mod.rs wiring; state, board, key_view, bursts, actions, settings_window, quick_settings, tray_menu
 src/keyboard.rs        # Physical keys, modifier latches, and paired events
 src/layout.rs          # Proportional ANSI coordinate layout engine and Fn layer
 src/config.rs          # Versioned JSON validation, fallback, and safe persistence

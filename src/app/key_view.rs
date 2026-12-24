@@ -73,13 +73,27 @@ pub(super) fn refresh(state: &Rc<RefCell<State>>) {
     );
 }
 
-/// Writes the rows of `State::held_rows` that changed, one row a key.
+/// Writes the rows of `State::held_rows` that changed, one row a key, and
+/// starts the effects of newly pressed keys.
 pub(super) fn update_rows(state: &mut State) {
     let shown = state.presses.shown(now_ms());
+    let on_screen = state.visible && !state.collapsed;
+    let mut lit = false;
     for (row, action) in state.actions.iter().enumerate() {
         let on = shown_key(*action).is_some_and(|key| shown.contains(key));
-        if state.held_rows.row_data(row) != Some(on) {
-            state.held_rows.set_row_data(row, on);
+        if state.held_rows.row_data(row) == Some(on) {
+            continue;
         }
+        state.held_rows.set_row_data(row, on);
+        if on
+            && on_screen
+            && let Some(key) = state.key_rows.row_data(row)
+        {
+            state.bursts.add(key.x, key.y, key.w, key.h);
+            lit = true;
+        }
+    }
+    if lit {
+        (state.key_lit)();
     }
 }

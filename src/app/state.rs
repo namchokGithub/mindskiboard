@@ -1,6 +1,7 @@
 //! Coordinator state: keyboard latches, loaded config, counters and the
 //! auxiliary windows created on demand.
 
+use super::bursts::Bursts;
 use crate::config::{self, Action, FormFactor, Keymap, MAX_HEIGHT, MIN_HEIGHT, Settings, Store};
 use crate::engine::{
     self, Composition, EngineModifiers, InputEngine, Output, PanelAction, PanelView,
@@ -68,6 +69,10 @@ pub(super) struct State {
     /// Whether each of those keys is shown as pressed by `presses`.
     pub(super) held_rows: Rc<slint::VecModel<bool>>,
     pub(super) presses: Presses,
+    pub(super) bursts: Bursts,
+    /// Runs when a key starts to show as pressed. It is called while `State`
+    /// is borrowed, so it may only change what the window shows.
+    pub(super) key_lit: Box<dyn Fn()>,
     /// Runs only while `presses` can change by itself.
     pub(super) press_timer: Rc<slint::Timer>,
     pub(super) input: TimedInput,
@@ -174,6 +179,8 @@ impl State {
             key_rows: Rc::default(),
             held_rows: Rc::default(),
             presses: Presses::default(),
+            bursts: Bursts::default(),
+            key_lit: Box::new(|| {}),
             press_timer: Rc::default(),
             input: TimedInput::default(),
             clicks: 0,

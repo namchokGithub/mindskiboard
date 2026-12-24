@@ -126,6 +126,9 @@ export component SettingsWindow inherits Window {
     in property <bool> physical-remap: false;
     in property <bool> show-key-presses: true;
     in property <bool> animations: true;
+    // Index in `config::KeyEffect::ALL`.
+    in property <int> key-effect: 0;
+    in property <bool> rgb-lighting: false;
     // False when the layout uses the OS input source (Compatibility Mode, or no language pack).
     in property <bool> remap-available: true;
     // As in the main window: 0 = none, 1 = Japanese, 2 = Korean.
@@ -153,6 +156,8 @@ export component SettingsWindow inherits Window {
     callback toggle-physical-remap;
     callback toggle-key-presses;
     callback toggle-animations;
+    callback key-effect-selected(int);
+    callback toggle-rgb-lighting;
     callback toggle-always-on-top;
     callback resize-requested(float);
     callback reset-geometry-requested;
@@ -480,6 +485,29 @@ export component SettingsWindow inherits Window {
                                     label: "Animations";
                                     checked: root.animations;
                                     activated => { root.toggle-animations(); }
+                                }
+                            }
+                            Divider { }
+                            Row {
+                                title: "Key effect";
+                                description: root.animations ? "On each key press." : "Needs Animations.";
+                                SegmentGroup {
+                                    for effect[index] in ["None", "Ripple", "Glow", "Particles", "Bounce"] : Segment {
+                                        label: effect;
+                                        selected: root.key-effect == index;
+                                        activated => { root.key-effect-selected(index); }
+                                    }
+                                }
+                            }
+                            Divider { }
+                            Row {
+                                title: "RGB lighting";
+                                description: root.animations ? "Rainbow light between the keys. It moves while you type."
+                                    : "Rainbow light between the keys. It moves only with Animations on.";
+                                Switch {
+                                    label: "RGB lighting";
+                                    checked: root.rgb-lighting;
+                                    activated => { root.toggle-rgb-lighting(); }
                                 }
                             }
                             Divider { }

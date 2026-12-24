@@ -1,4 +1,4 @@
-import { ChromeButton, DropdownMenu, KeyCap, MenuItem, ToolbarChip } from "keyboard.slint";
+import { Burst, BurstView, ChromeButton, DropdownMenu, KeyCap, MenuItem, ToolbarChip } from "keyboard.slint";
 export { SettingsWindow, SettingsPalette, ThemePreview, BoardPreview, KeyPreview } from "settings.slint";
 export { QuickSettingsWindow } from "quick_settings.slint";
 import { CandidateData, CandidateView } from "candidate_panel.slint";
@@ -42,6 +42,21 @@ export component MainWindow inherits Window {
     // Keys shown as pressed besides the one under the mouse, by row of `keys`.
     in property <[bool]> held-keys;
     in property <bool> animations: true;
+    // Index in `config::KeyEffect::ALL`.
+    in property <int> key-effect: 0;
+    // Empty unless the effect leaves the key.
+    in property <[Burst]> bursts;
+    in property <color> effect-color: root.pressed-color;
+    in property <bool> rgb-lighting: false;
+    // Moves the rainbow on for two seconds after the last key press.
+    public function run-rgb() {
+        if root.rgb-lighting && root.animations {
+            root.rgb-target = root.rgb-turn + 90;
+        }
+    }
+    property <float> rgb-target: 0;
+    property <float> rgb-turn: root.rgb-target;
+    animate rgb-turn { duration: 2s; easing: ease-out; }
     // Per-language font families in LAYOUT_IDS order (english, thai, korean, japanese, chinese).
     in property <[string]> layout-fonts: ["", "", "", "", ""];
     in property <string> notice: "";
@@ -272,6 +287,29 @@ export component MainWindow inherits Window {
                 property <length> origin-x: (self.width - self.unit-px * root.board-cols) / 2;
                 property <length> origin-y: (self.height - self.unit-px * root.board-rows) / 2;
 
+                if root.rgb-lighting : Rectangle {
+                    for key in root.keys : Rectangle {
+                        x: board.origin-x + key.x * board.unit-px - board.key-gap / 2;
+                        y: board.origin-y + key.y * board.unit-px - board.key-gap / 2;
+                        width: key.w * board.unit-px + board.key-gap;
+                        height: key.h * board.unit-px + board.key-gap;
+                        border-radius: root.key-radius * 1px + board.key-gap;
+                        background: hsv(Math.mod((key.x + key.w / 2) * 20 + root.rgb-turn, 360), 0.8, 1).with-alpha(0.7);
+                    }
+                }
+                if root.key-effect == 2 : Rectangle {
+                    for burst in root.bursts : BurstView {
+                        x: board.origin-x + burst.x * board.unit-px;
+                        y: board.origin-y + burst.y * board.unit-px;
+                        burst: burst;
+                        effect: root.key-effect;
+                        unit-px: board.unit-px;
+                        key-gap: board.key-gap;
+                        radius: root.key-radius;
+                        tint: root.effect-color;
+                    }
+                }
+
                 for key in root.keys : KeyCap {
                     x: board.origin-x + key.x * board.unit-px + board.key-gap / 2;
                     y: board.origin-y + key.y * board.unit-px + board.key-gap / 2;
@@ -297,6 +335,7 @@ export component MainWindow inherits Window {
                     icon: key.icon;
                     held: root.held-keys[key.id];
                     animations: root.animations;
+                    bounce: root.key-effect == 4;
                     // `max` reads `label-blend` even while no label fades: an
                     // animation starts only from a value that was read before.
                     blend: max(key.fades ? 0 : 1, root.label-blend);
@@ -313,6 +352,17 @@ export component MainWindow inherits Window {
                         || (key.is-fn && root.fn-active);
                     press => { root.key-pressed(key.id); }
                     release => { root.key-released(); }
+                }
+
+                if root.key-effect == 1 || root.key-effect == 3 : Rectangle {
+                    for burst in root.bursts : BurstView {
+                        x: board.origin-x + burst.x * board.unit-px;
+                        y: board.origin-y + burst.y * board.unit-px;
+                        burst: burst;
+                        effect: root.key-effect;
+                        unit-px: board.unit-px;
+                        tint: root.effect-color;
+                    }
                 }
             }
         }

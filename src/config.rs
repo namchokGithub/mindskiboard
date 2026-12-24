@@ -196,6 +196,32 @@ fn default_true() -> bool {
     true
 }
 
+/// What a pressed key adds to its usual animation.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyEffect {
+    #[default]
+    None,
+    Ripple,
+    Glow,
+    Particles,
+    Bounce,
+}
+impl KeyEffect {
+    /// In the order of `key-effect` in the Slint windows.
+    pub const ALL: [KeyEffect; 5] = [
+        Self::None,
+        Self::Ripple,
+        Self::Glow,
+        Self::Particles,
+        Self::Bounce,
+    ];
+    /// Whether the effect is drawn outside the key.
+    pub fn leaves_key(self) -> bool {
+        matches!(self, Self::Ripple | Self::Glow | Self::Particles)
+    }
+}
+
 /// Light or dark look, for themes that have both.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -260,6 +286,11 @@ pub struct Settings {
     /// While remapping, the keyboard shows which physical keys are pressed.
     #[serde(default = "default_true")]
     pub show_key_presses: bool,
+    #[serde(default)]
+    pub key_effect: KeyEffect,
+    /// Rainbow light between the keys. It moves only while the user types.
+    #[serde(default)]
+    pub rgb_lighting: bool,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -281,6 +312,8 @@ impl Default for Settings {
             strip_room: false,
             animations: true,
             show_key_presses: true,
+            key_effect: KeyEffect::None,
+            rgb_lighting: false,
         }
     }
 }

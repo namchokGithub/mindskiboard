@@ -133,7 +133,9 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
 - [ ] Language change, first candidates, Settings switches; all at once with
       Animations off.
 - [ ] CPU while typing fast and while idle, compared with Animations off.
-- Later, as optional theme effects: ripple, RGB lighting, bounce, particles, glow.
+- [ ] Key effects and RGB lighting in every theme: with the mouse, with Remap on
+      and while typing fast; RGB stops about two seconds after the last key and
+      idle CPU stays below 1%.
 
 ### Japanese and Chinese engines (implemented 2026-12-23)
 

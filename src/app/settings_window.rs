@@ -1,9 +1,10 @@
 //! Separate Settings window: creation, callbacks and sync.
 
 use super::actions::{
-    cancel_ui, persist_settings, refresh_look, report, select_color_mode, select_form_factor,
-    select_keys, select_layout, select_theme, toggle_always_on_top, toggle_animations,
-    toggle_key_code_output, toggle_key_presses, toggle_mute,
+    apply_effects, cancel_ui, persist_settings, refresh_look, report, select_color_mode,
+    select_form_factor, select_key_effect, select_keys, select_layout, select_theme,
+    toggle_always_on_top, toggle_animations, toggle_key_code_output, toggle_key_presses,
+    toggle_mute, toggle_rgb_lighting,
 };
 use super::board::{
     color, fit_strip, layout_fonts, load_theme, luminance, pressed_text, rebuild_board,
@@ -112,6 +113,8 @@ pub(super) fn sync_settings_window(settings_win: &SettingsWindow, state: &State)
     settings_win.set_physical_remap(state.settings.physical_remap);
     settings_win.set_show_key_presses(state.settings.show_key_presses);
     settings_win.set_animations(state.settings.animations);
+    settings_win.set_key_effect(state.settings.key_effect as i32);
+    settings_win.set_rgb_lighting(state.settings.rgb_lighting);
     settings_win
         .global::<SettingsPalette>()
         .set_animations(state.settings.animations);
@@ -341,6 +344,30 @@ pub(super) fn create_settings_window(
             }
         }
     });
+    win.on_key_effect_selected({
+        let main_weak = main_weak.clone();
+        let settings_ui = settings_ui.clone();
+        let state = state.clone();
+        move |index| {
+            if let Some(&effect) = usize::try_from(index)
+                .ok()
+                .and_then(|i| config::KeyEffect::ALL.get(i))
+                && let Some(ui) = main_weak.upgrade()
+            {
+                select_key_effect(&ui, &settings_ui, &mut state.borrow_mut(), effect);
+            }
+        }
+    });
+    win.on_toggle_rgb_lighting({
+        let main_weak = main_weak.clone();
+        let settings_ui = settings_ui.clone();
+        let state = state.clone();
+        move || {
+            if let Some(ui) = main_weak.upgrade() {
+                toggle_rgb_lighting(&ui, &settings_ui, &mut state.borrow_mut());
+            }
+        }
+    });
     win.on_toggle_animations({
         let main_weak = main_weak.clone();
         let settings_ui = settings_ui.clone();
@@ -462,7 +489,7 @@ pub(super) fn create_settings_window(
             ui.set_collapsed(false);
             ui.set_muted(defaults.muted);
             ui.set_pinned(defaults.always_on_top);
-            ui.set_animations(defaults.animations);
+            apply_effects(&ui, &mut state);
             state.router.set_show_keys(defaults.show_key_presses);
             platform::apply_settings(&defaults);
             let _ = set_opacity(&ui, defaults.opacity);

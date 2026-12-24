@@ -277,6 +277,7 @@ pub(super) fn apply_theme(ui: &MainWindow, theme: &config::Theme) {
         None => surface.darker(0.35),
     });
     ui.set_pressed_color(color(&theme.pressed));
+    ui.set_effect_color(color(theme.accent.as_ref().unwrap_or(&theme.pressed)));
     ui.set_text_color(color(&theme.text));
     ui.set_active_text_color(pressed_text(theme));
     ui.set_key_radius(theme.radius);

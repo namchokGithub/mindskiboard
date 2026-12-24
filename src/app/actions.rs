@@ -6,7 +6,7 @@ use super::settings_window::{set_theme_previews, sync_settings_window};
 use super::state::{AuxWindows, State};
 use super::tray_menu::sync_tray_menu_window;
 use super::{candidate_panel, join_notices};
-use crate::config::ColorMode;
+use crate::config::{ColorMode, KeyEffect};
 use crate::keyboard::InputError;
 use crate::{MainWindow, config, layout, platform};
 use std::cell::RefCell;
@@ -230,13 +230,47 @@ pub(super) fn toggle_mute(ui: &MainWindow, settings_ui: &RefCell<AuxWindows>, st
     sync_if_open(settings_ui, state);
 }
 
+/// Shows the animation settings in the main window.
+pub(super) fn apply_effects(ui: &MainWindow, state: &mut State) {
+    let effect = state.settings.key_effect;
+    ui.set_animations(state.settings.animations);
+    ui.set_rgb_lighting(state.settings.rgb_lighting);
+    ui.set_key_effect(effect as i32);
+    state
+        .bursts
+        .set_on(state.settings.animations && effect.leaves_key());
+}
+
+pub(super) fn select_key_effect(
+    ui: &MainWindow,
+    settings_ui: &RefCell<AuxWindows>,
+    state: &mut State,
+    effect: KeyEffect,
+) {
+    state.settings.key_effect = effect;
+    apply_effects(ui, state);
+    persist_settings(ui, state);
+    sync_if_open(settings_ui, state);
+}
+
+pub(super) fn toggle_rgb_lighting(
+    ui: &MainWindow,
+    settings_ui: &RefCell<AuxWindows>,
+    state: &mut State,
+) {
+    state.settings.rgb_lighting = !state.settings.rgb_lighting;
+    apply_effects(ui, state);
+    persist_settings(ui, state);
+    sync_if_open(settings_ui, state);
+}
+
 pub(super) fn toggle_animations(
     ui: &MainWindow,
     settings_ui: &RefCell<AuxWindows>,
     state: &mut State,
 ) {
     state.settings.animations = !state.settings.animations;
-    ui.set_animations(state.settings.animations);
+    apply_effects(ui, state);
     persist_settings(ui, state);
     sync_if_open(settings_ui, state);
 }

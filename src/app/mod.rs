@@ -3,6 +3,7 @@
 
 mod actions;
 mod board;
+mod bursts;
 mod candidate_panel;
 mod key_view;
 mod quick_settings;
@@ -17,8 +18,9 @@ use crate::engine::Composition;
 use crate::keyboard::Key;
 use crate::platform;
 use actions::{
-    accepts_selection, cancel_ui, persist_settings, refresh_look, report, select_form_factor,
-    select_keys, select_layout, select_theme, sync_if_open, toggle_always_on_top, toggle_mute,
+    accepts_selection, apply_effects, cancel_ui, persist_settings, refresh_look, report,
+    select_form_factor, select_keys, select_layout, select_theme, sync_if_open,
+    toggle_always_on_top, toggle_mute,
 };
 use board::{apply_theme, layout_fonts, load_theme, rebuild_board};
 use quick_settings::{hide_quick_window, toggle_quick_settings};
@@ -66,7 +68,6 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     apply_theme(&ui, &theme);
     ui.set_muted(settings.muted);
     ui.set_pinned(settings.always_on_top);
-    ui.set_animations(settings.animations);
     platform::apply_settings(&settings);
     let mut initial = State::new(
         settings,
@@ -78,6 +79,16 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         theme,
     );
     rebuild_board(&ui, &mut initial);
+    ui.set_bursts(initial.bursts.rows.clone().into());
+    apply_effects(&ui, &mut initial);
+    initial.key_lit = Box::new({
+        let weak = ui.as_weak();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.invoke_run_rgb();
+            }
+        }
+    });
     let state = Rc::new(RefCell::new(initial));
     let settings_ui: Rc<RefCell<AuxWindows>> = Rc::new(RefCell::new(AuxWindows::default()));
     let repeat = Rc::new(slint::Timer::default());

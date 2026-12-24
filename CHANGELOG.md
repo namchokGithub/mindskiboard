@@ -26,6 +26,10 @@ the 2026-12-07 P1 closure unless stated.
   keys are pressed, also those that pass to the OS. Settings > Languages > Show
   physical key presses turns it off, for example before sharing the screen.
   Checked with unit tests and offscreen frames; runtime pending.
+- Optional effects for every theme, off by default, in Settings > Appearance.
+  Key effect: Ripple, Glow, Particles or Bounce. RGB lighting: a rainbow between
+  the keys that stands still, moves while you type and stops two seconds after
+  the last key, so that an idle keyboard draws nothing. Runtime pending.
 
 ### Fixed
 - macOS: animations ran only while other events arrived, so a switch in Settings
