@@ -47,9 +47,29 @@ the 2026-12-07 P1 closure unless stated.
   the last key, so that an idle keyboard draws nothing. Runtime pending.
 
 ### Fixed
+- macOS: each animation frame drew the whole window again and copied all of it,
+  so fast typing used 40-44% of one core. Now only the changed part is drawn, as
+  Slint already does on Windows, and one whole image when the animation ends.
+  Checked offscreen: 447 of 456 frames are identical to a full redraw; the others
+  differ only in pixels at moving edges. CPU in the app: to be measured again.
 - macOS: animations ran only while other events arrived, so a switch in Settings
   could stop halfway or jump. The event loop now draws each frame until the
   animation ends. Runtime pending.
+
+### Measured
+- macOS release build before the drawing fix (Apple M4, Liquid Glass; the user
+  operated the app, counters were read with `ps` and `top`). CPU 100% is one core.
+
+  | Case | CPU | Highest resident | Footprint after |
+  |---|---|---|---|
+  | Idle, visible, Korean, 1096x524 | < 0.02% | 47.7 MiB | 48 MB |
+  | Idle, hidden | 0.03% | 59.4 MiB | 33 MB |
+  | Idle after typing, RGB and Glow on, 480x255 (30 s) | 0.03% | 36.7 MiB | 36 MB |
+  | Idle, Japanese, 1114x572 | 0.53% | 40.0 MiB | 72 MB |
+  | Fast typing, effects off, 1114x506 | 40-44% | 55.6 MiB | 41 MB |
+  | Fast typing, RGB and Glow, 1114x572 | 42-49% | 112.9 MiB, once | 72 MB |
+
+  All idle cases meet the targets (CPU < 1%, 100 MiB).
 
 ### Changed
 - The tray and menu bar icon always shows the logo. While Physical Keyboard

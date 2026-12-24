@@ -22,7 +22,7 @@ use objc2_foundation::{
     NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString,
 };
 use slint::platform::software_renderer::{
-    PremultipliedRgbaColor, RepaintBufferType, SoftwareRenderer,
+    PhysicalRegion, PremultipliedRgbaColor, RepaintBufferType, SoftwareRenderer,
 };
 use slint::platform::{Platform, PointerEventButton, Renderer, WindowAdapter, WindowEvent};
 use slint::{LogicalPosition, LogicalSize, PhysicalSize, PlatformError, Window};
@@ -707,14 +707,14 @@ impl Platform for Host {
                         frame = Some(frame.map_or(wait, |frame| frame.min(wait)));
                         continue;
                     }
-                    adapter.next_frame.set(None);
+                    let was_animating = adapter.next_frame.take().is_some();
                     // A hidden panel stays dirty until it is shown: Slint asks
                     // for no further redraw until this one is drawn.
                     if adapter.panel.isVisible()
                         && adapter.dirty.replace(false)
                         && let Some(view) = adapter.view.borrow().as_ref()
                     {
-                        view.setNeedsDisplay(true);
+                        adapter.render_changes(view);
                         view.displayIfNeeded();
                         // Draw until the last frame reports no animation.
                         if adapter.window.has_active_animations() {
@@ -722,6 +722,12 @@ impl Platform for Host {
                             adapter.next_frame.set(Some(now + FRAME));
                             let wait = FRAME.saturating_sub(now.elapsed());
                             frame = Some(frame.map_or(wait, |frame| frame.min(wait)));
+                        } else if was_animating {
+                            // Drawing only the changes can leave single pixels
+                            // at moving edges: finish with a whole image.
+                            adapter.rendered.set(None);
+                            adapter.dirty.set(true);
+                            frame = Some(Duration::ZERO);
                         }
                     }
                 }
@@ -767,7 +773,10 @@ struct PanelAdapter {
     view: RefCell<Option<Retained<KeyboardView>>>,
     /// System blur behind the main keyboard; hidden unless a theme uses it.
     blur: RefCell<Option<Retained<NSVisualEffectView>>>,
+    /// The last image. Slint draws only what changed into it.
     pixels: RefCell<Vec<PremultipliedRgbaColor>>,
+    /// Size and scale of `pixels`, or none when the whole window must be drawn.
+    rendered: Cell<Option<(PhysicalSize, f32)>>,
     dirty: Cell<bool>,
     /// While an animation runs: when to draw again.
     next_frame: Cell<Option<Instant>>,
@@ -817,6 +826,7 @@ impl PanelAdapter {
             view: RefCell::new(None),
             blur: RefCell::new(None),
             pixels: RefCell::new(Vec::new()),
+            rendered: Cell::new(None),
             dirty: Cell::new(true),
             next_frame: Cell::new(None),
             size: Cell::new(PhysicalSize::new(0, 0)),
@@ -1013,16 +1023,77 @@ impl PanelAdapter {
         }
     }
 
-    fn draw(&self, view: &KeyboardView) {
-        let size = self.size.get();
-        let width = size.width as usize;
-        let height = size.height as usize;
-        if width == 0 || height == 0 {
+    /// Draws what changed since the last frame and marks only that part of the
+    /// view: a pressed key must not cost a redraw of the whole window.
+    fn render_changes(&self, view: &KeyboardView) {
+        let current = Some((self.size.get(), self.scale.get()));
+        if self.rendered.replace(current) != current {
+            self.render(RepaintBufferType::NewBuffer);
+            view.setNeedsDisplay(true);
             return;
+        }
+        let scale = f64::from(self.scale.get());
+        for (origin, size) in self.render(RepaintBufferType::ReusedBuffer).iter() {
+            view.setNeedsDisplayInRect(NSRect::new(
+                NSPoint::new(f64::from(origin.x) / scale, f64::from(origin.y) / scale),
+                NSSize::new(
+                    f64::from(size.width) / scale,
+                    f64::from(size.height) / scale,
+                ),
+            ));
+        }
+    }
+
+    fn render(&self, buffer: RepaintBufferType) -> PhysicalRegion {
+        let size = self.size.get();
+        let (width, height) = (size.width as usize, size.height as usize);
+        if width == 0 || height == 0 {
+            return PhysicalRegion::default();
         }
         let mut pixels = self.pixels.borrow_mut();
         pixels.resize(width * height, PremultipliedRgbaColor::default());
-        self.renderer.render(&mut pixels, width);
+        self.renderer.set_repaint_buffer_type(buffer);
+        self.renderer.render(&mut pixels, width)
+    }
+
+    /// Copies the parts of the image that AppKit asks for to the screen.
+    fn draw(&self, view: &KeyboardView) {
+        if self.rendered.get() != Some((self.size.get(), self.scale.get())) {
+            // AppKit draws before the event loop did, for example while
+            // resizing. The event loop then draws the whole window once more.
+            self.render(RepaintBufferType::NewBuffer);
+            self.rendered.set(None);
+            self.dirty.set(true);
+        }
+        let mut rects = std::ptr::null();
+        let mut count = 0;
+        // SAFETY: called from drawRect: with valid out pointers. AppKit owns the
+        // returned array, which stays valid until drawRect: returns.
+        let rects = unsafe {
+            view.getRectsBeingDrawn_count(&mut rects, &mut count);
+            if rects.is_null() || count <= 0 {
+                return;
+            }
+            std::slice::from_raw_parts(rects, count as usize)
+        };
+        for rect in rects {
+            self.draw_part(*rect);
+        }
+    }
+
+    fn draw_part(&self, rect: NSRect) {
+        let size = self.size.get();
+        let scale = f64::from(self.scale.get());
+        // Whole pixels around the rectangle, inside the window.
+        let left = (rect.origin.x * scale).floor().max(0.0) as usize;
+        let top = (rect.origin.y * scale).floor().max(0.0) as usize;
+        let right = ((rect.origin.x + rect.size.width) * scale).ceil() as usize;
+        let bottom = ((rect.origin.y + rect.size.height) * scale).ceil() as usize;
+        let width = right.min(size.width as usize).saturating_sub(left);
+        let height = bottom.min(size.height as usize).saturating_sub(top);
+        if width == 0 || height == 0 {
+            return;
+        }
         // SAFETY: null planes asks AppKit to allocate width*height RGBA pixels.
         // The explicit stride and sample count below match every write.
         let bitmap = unsafe {
@@ -1041,14 +1112,22 @@ impl PanelAdapter {
         // SAFETY: bitmap owns this contiguous RGBA allocation for the duration
         // of the draw; there is no other alias while bytes are being written.
         let bytes = unsafe { std::slice::from_raw_parts_mut(data, width * height * 4) };
-        for (dst, pixel) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(pixels.iter()) {
-            *dst = [pixel.red, pixel.green, pixel.blue, pixel.alpha];
+        let pixels = self.pixels.borrow();
+        let lines = pixels.chunks_exact(size.width as usize).skip(top);
+        for (to, from) in bytes.chunks_exact_mut(width * 4).zip(lines) {
+            let from = &from[left..left + width];
+            for (dst, pixel) in to.as_chunks_mut::<4>().0.iter_mut().zip(from) {
+                *dst = [pixel.red, pixel.green, pixel.blue, pixel.alpha];
+            }
         }
         // SAFETY: bitmap and rectangles are valid; no hint dictionary is passed.
         // Slint and this NSView use a top-left origin. Ask AppKit to respect it.
         unsafe {
             bitmap.drawInRect_fromRect_operation_fraction_respectFlipped_hints(
-                view.bounds(),
+                NSRect::new(
+                    NSPoint::new(left as f64 / scale, top as f64 / scale),
+                    NSSize::new(width as f64 / scale, height as f64 / scale),
+                ),
                 NSRect::new(
                     NSPoint::new(0.0, 0.0),
                     NSSize::new(width as f64, height as f64),
@@ -1157,6 +1236,7 @@ impl WindowAdapter for PanelAdapter {
             // The candidate panel's image holds typed text; the next show
             // draws the window again anyway.
             self.pixels.replace(Vec::new());
+            self.rendered.set(None);
         }
         self.dirty.set(true);
         Ok(())
