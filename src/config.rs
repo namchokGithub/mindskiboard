@@ -114,6 +114,31 @@ impl Geometry {
             ..self
         }
     }
+    /// Moves `edges` by a drag of `dx`, `dy` from this size (bottom-left
+    /// origin). The opposite edges stay, and the top stays under `ceiling`.
+    #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+    pub fn drag_edges(self, edges: Edges, dx: f64, dy: f64, ceiling: f64) -> Self {
+        let mut next = self;
+        if edges.left || edges.right {
+            let change = if edges.left { -dx } else { dx };
+            next.width = (self.width + change).clamp(MIN_WIDTH, MAX_WIDTH);
+        }
+        if edges.top || edges.bottom {
+            let change = if edges.bottom { -dy } else { dy };
+            next.height = self.height + change;
+            if edges.top {
+                next.height = next.height.min(ceiling - self.y);
+            }
+            next.height = next.height.clamp(MIN_HEIGHT, MAX_HEIGHT);
+        }
+        if edges.left {
+            next.x = self.x + self.width - next.width;
+        }
+        if edges.bottom {
+            next.y = self.y + self.height - next.height;
+        }
+        next
+    }
     pub fn fit(self, screens: &[Self]) -> Self {
         fn intersection(a: Geometry, b: Geometry) -> f64 {
             ((a.x + a.width).min(b.x + b.width) - a.x.max(b.x)).max(0.0)
@@ -134,6 +159,14 @@ impl Geometry {
             height,
         }
     }
+}
+/// Window edges held by a resize drag.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Edges {
+    pub left: bool,
+    pub right: bool,
+    pub top: bool,
+    pub bottom: bool,
 }
 impl Validate for Geometry {
     fn validate(&self) -> Result<(), String> {

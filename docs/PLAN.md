@@ -162,8 +162,12 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
 ### Window geometry
 
 - [ ] Restore window geometry safely across missing monitors and DPI changes.
-- [ ] Make the macOS panel resizable; verify resizing and monitor changes keep
-      the target focused.
+- [ ] macOS runtime of edge dragging: all edges and corners, the smallest size,
+      a collapsed keyboard (width only), under the menu bar, a second monitor,
+      Liquid Glass corners, and the target keeps focus. The resize cursor may
+      not appear: macOS can ignore cursors set by an app that is not active.
+- [ ] Windows runtime: edges still resize; a collapsed keyboard only changes its
+      width.
 - [ ] User acceptance of display changes and settings save/restore on both OSes.
 
 ### Phase 4 — Portable release and MVP gates

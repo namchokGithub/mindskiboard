@@ -272,6 +272,29 @@ pub fn set_always_on_top(always_on_top: bool) -> Result<(), String> {
     macos::set_always_on_top(always_on_top);
     Ok(())
 }
+/// Thickness of the frame that resizes the keyboard window.
+const RESIZE_EDGE: f64 = 6.0;
+/// The edges to resize when the main window is dragged from a logical point
+/// (top-left origin). A collapsed window only changes its width.
+pub(crate) fn resize_edges(
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    collapsed: bool,
+) -> Option<crate::config::Edges> {
+    if !(0.0..width).contains(&x) || !(0.0..height).contains(&y) {
+        return None;
+    }
+    let (left, top) = (x < RESIZE_EDGE, y < RESIZE_EDGE && !collapsed);
+    let edges = crate::config::Edges {
+        left,
+        right: !left && x >= width - RESIZE_EDGE,
+        top,
+        bottom: !top && !collapsed && y >= height - RESIZE_EDGE,
+    };
+    (edges != crate::config::Edges::default()).then_some(edges)
+}
 /// Logical title-bar drag region: top 36 pt/dp excluding `right_reserved`
 /// pixels occupied by right-side chrome buttons (104 for MainWindow's 3 buttons,
 /// 44 for SettingsWindow's single Close button).
@@ -293,6 +316,41 @@ pub fn set_visible(_ui: &crate::MainWindow, visible: bool) -> Result<(), String>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resize_edges_are_a_thin_frame_with_corners() {
+        let at = |x, y, collapsed| {
+            resize_edges(x, y, 820.0, 310.0, collapsed).map(|edges| {
+                let mut name = String::new();
+                for (on, letter) in [
+                    (edges.left, 'l'),
+                    (edges.right, 'r'),
+                    (edges.top, 't'),
+                    (edges.bottom, 'b'),
+                ] {
+                    if on {
+                        name.push(letter);
+                    }
+                }
+                name
+            })
+        };
+        let some = |name: &str| Some(name.to_owned());
+        assert_eq!(at(3.0, 150.0, false), some("l"));
+        assert_eq!(at(817.0, 150.0, false), some("r"));
+        assert_eq!(at(400.0, 2.0, false), some("t"));
+        assert_eq!(at(400.0, 308.0, false), some("b"));
+        assert_eq!(at(2.0, 2.0, false), some("lt"));
+        assert_eq!(at(818.0, 308.0, false), some("rb"));
+        // Keys start 10 px from the edge.
+        assert_eq!(at(6.0, 150.0, false), None);
+        assert_eq!(at(400.0, 303.0, false), None);
+        assert_eq!(at(-1.0, 150.0, false), None);
+        assert_eq!(at(820.0, 150.0, false), None);
+        // A collapsed keyboard only changes its width.
+        assert_eq!(at(400.0, 2.0, true), None);
+        assert_eq!(at(2.0, 2.0, true), some("l"));
+    }
 
     #[test]
     fn title_drag_excludes_right_chrome_buttons() {

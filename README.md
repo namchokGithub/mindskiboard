@@ -16,7 +16,8 @@ Both platforms share one Slint UI and Rust coordinator:
   Chinese type correctly whatever the OS input source is. Korean composes Hangul
   syllables inline; Japanese and Chinese convert in a candidate strip above the
   keys and need their language packs.
-- Compact main window with language/size dropdowns, collapse, Quick Settings;
+- Compact main window, resized by dragging any edge or corner, with
+  language/size dropdowns, collapse, Quick Settings;
   8-section Settings window with auto-save; System Tray (Windows) / Menu Bar
   (macOS) menu opened by left or right click, with Language and Theme
   submenus that open on hover; four themes (`neutral`, `fluent`, `liquid_glass`, `mechanical`); the

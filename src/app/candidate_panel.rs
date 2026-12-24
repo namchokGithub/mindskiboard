@@ -24,6 +24,18 @@ fn strip_units(width: f64) -> usize {
 /// Connects the panel to composition changes. The floating window is created on
 /// first use, so languages without candidates never pay for it.
 pub(super) fn install(ui: &MainWindow, state: &Rc<RefCell<State>>, aux: &Rc<RefCell<AuxWindows>>) {
+    ui.on_width_changed({
+        let state = Rc::downgrade(state);
+        move || {
+            // Another number of candidates fits in one row.
+            if let Some(state) = state.upgrade()
+                && let Ok(state) = state.try_borrow()
+                && state.panel().is_some()
+            {
+                (state.panel_changed)();
+            }
+        }
+    });
     let act = act_handler(ui, state);
     ui.on_candidate_pick(pick_handler(&act));
     ui.on_candidate_previous_page(handler(&act, PanelAction::PreviousPage));

@@ -4,13 +4,14 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 use objc2::rc::{Retained, autoreleasepool};
-use objc2::{AnyThread, DefinedClass, MainThreadOnly, define_class, msg_send, sel};
+use objc2::{AnyThread, ClassType, DefinedClass, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
     NSApplication, NSApplicationActivationPolicy,
     NSApplicationDidChangeScreenParametersNotification, NSAutoresizingMaskOptions,
-    NSBackingStoreType, NSBitmapImageRep, NSColor, NSCompositingOperation, NSDeviceRGBColorSpace,
-    NSEvent, NSEventMask, NSFloatingWindowLevel, NSImage, NSNormalWindowLevel, NSPanel, NSScreen,
+    NSBackingStoreType, NSBitmapImageRep, NSColor, NSCompositingOperation, NSCursor,
+    NSCursorFrameResizeDirections, NSCursorFrameResizePosition, NSDeviceRGBColorSpace, NSEvent,
+    NSEventMask, NSFloatingWindowLevel, NSImage, NSNormalWindowLevel, NSPanel, NSScreen,
     NSStatusBar, NSStatusItem, NSTrackingArea, NSTrackingAreaOptions, NSVariableStatusItemLength,
     NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
     NSVisualEffectView, NSWindowStyleMask,
@@ -26,7 +27,7 @@ use slint::platform::{Platform, PointerEventButton, Renderer, WindowAdapter, Win
 use slint::{LogicalPosition, LogicalSize, PhysicalSize, PlatformError, Window};
 
 use crate::config::{
-    COLLAPSED_HEIGHT, Geometry, MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, Settings,
+    COLLAPSED_HEIGHT, Edges, Geometry, MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, Settings,
 };
 use crate::platform::{Backdrop, CANDIDATE_GAP, CANDIDATE_PANEL, Rect, TrayAction, panel_origin};
 
@@ -730,6 +731,10 @@ struct PanelAdapter {
     size: Cell<PhysicalSize>,
     scale: Cell<f32>,
     observer: RefCell<Option<Retained<DisplayObserver>>>,
+    /// The edges being dragged, with the pointer and window at the start.
+    resizing: Cell<Option<(Edges, NSPoint, Geometry)>>,
+    /// Whether the pointer shows a resize cursor.
+    edge_cursor: Cell<bool>,
 }
 
 impl PanelAdapter {
@@ -741,7 +746,7 @@ impl PanelAdapter {
         };
         // SAFETY: Main-thread allocation, valid AppKit frame/style; panel ownership
         // is retained by the adapter and released normally, never by close().
-        let panel = KeyboardPanel::new_borderless(mtm, frame);
+        let panel = KeyboardPanel::new_borderless(mtm, frame, !is_main);
         unsafe {
             panel.setReleasedWhenClosed(false);
         }
@@ -768,6 +773,8 @@ impl PanelAdapter {
             size: Cell::new(PhysicalSize::new(0, 0)),
             scale: Cell::new(0.0),
             observer: RefCell::new(None),
+            resizing: Cell::new(None),
+            edge_cursor: Cell::new(false),
         });
         let bounds = NSRect::new(NSPoint::new(0.0, 0.0), frame.size);
         let fill = NSAutoresizingMaskOptions::ViewWidthSizable
@@ -859,6 +866,50 @@ impl PanelAdapter {
             self.panel.setFrame_display(frame, true);
         }
         self.sync_geometry();
+    }
+
+    /// The edges of the main keyboard under the pointer.
+    fn edges_at(&self, view: &KeyboardView, event: &NSEvent) -> Option<Edges> {
+        if !self.is_main {
+            return None;
+        }
+        let point = view.convertPoint_fromView(event.locationInWindow(), None);
+        let size = view.bounds().size;
+        let collapsed = size.height <= COLLAPSED_HEIGHT;
+        crate::platform::resize_edges(point.x, point.y, size.width, size.height, collapsed)
+    }
+
+    /// Follows the pointer in screen coordinates: the window moves under it.
+    /// Returns `false` when no edge is held.
+    fn resize_to_pointer(&self) -> bool {
+        let Some((edges, from, start)) = self.resizing.get() else {
+            return false;
+        };
+        let pointer = NSEvent::mouseLocation();
+        let ceiling = self.panel.screen().map_or(f64::MAX, |screen| {
+            let area = screen.visibleFrame();
+            area.origin.y + area.size.height
+        });
+        let next = start.drag_edges(edges, pointer.x - from.x, pointer.y - from.y, ceiling);
+        self.panel.setFrame_display(
+            NSRect::new(
+                NSPoint::new(next.x, next.y),
+                NSSize::new(next.width, next.height),
+            ),
+            true,
+        );
+        true
+    }
+
+    /// Shows a resize cursor over an edge and the arrow again after it.
+    fn update_cursor(&self, edges: Option<Edges>) {
+        if edges.is_none() && !self.edge_cursor.get() {
+            return;
+        }
+        self.edge_cursor.set(edges.is_some());
+        edges
+            .map_or_else(NSCursor::arrowCursor, resize_cursor)
+            .set();
     }
 
     fn sync_geometry(&self) {
@@ -974,6 +1025,33 @@ impl PanelAdapter {
     }
 }
 
+fn resize_cursor(edges: Edges) -> Retained<NSCursor> {
+    let position = match (edges.left, edges.right, edges.top, edges.bottom) {
+        (true, _, true, _) => NSCursorFrameResizePosition::TopLeft,
+        (_, true, true, _) => NSCursorFrameResizePosition::TopRight,
+        (true, _, _, true) => NSCursorFrameResizePosition::BottomLeft,
+        (_, true, _, true) => NSCursorFrameResizePosition::BottomRight,
+        (true, _, _, _) => NSCursorFrameResizePosition::Left,
+        (_, true, _, _) => NSCursorFrameResizePosition::Right,
+        (_, _, true, _) => NSCursorFrameResizePosition::Top,
+        _ => NSCursorFrameResizePosition::Bottom,
+    };
+    let selector = sel!(frameResizeCursorFromPosition:inDirections:);
+    if NSCursor::class().responds_to(selector) {
+        return NSCursor::frameResizeCursorFromPosition_inDirections(
+            position,
+            NSCursorFrameResizeDirections::All,
+        );
+    }
+    // Before macOS 15 there is no public diagonal cursor.
+    #[allow(deprecated)]
+    if edges.left || edges.right {
+        NSCursor::resizeLeftRightCursor()
+    } else {
+        NSCursor::resizeUpDownCursor()
+    }
+}
+
 impl WindowAdapter for PanelAdapter {
     fn window(&self) -> &Window {
         &self.window
@@ -1041,6 +1119,14 @@ define_class!(
         fn mouse_down(&self, event: &NSEvent) {
             if let Some(adapter) = self.ivars().upgrade() {
                 adapter.bring_to_front();
+                // Every press starts over: a hidden window gets no mouse up.
+                let edges = adapter.edges_at(self, event);
+                adapter.resizing.set(
+                    edges.map(|edges| (edges, NSEvent::mouseLocation(), adapter.geometry())),
+                );
+                if edges.is_some() {
+                    return;
+                }
                 let point = self.convertPoint_fromView(event.locationInWindow(), None);
                 let width = self.bounds().size.width;
                 let right_reserved = if adapter.is_main { 104.0 } else { 44.0 };
@@ -1055,15 +1141,27 @@ define_class!(
         }
         #[unsafe(method(mouseUp:))]
         fn mouse_up(&self, event: &NSEvent) {
-            if let Some(adapter) = self.ivars().upgrade() { adapter.pointer(self, event, Some(false)); }
+            if let Some(adapter) = self.ivars().upgrade() {
+                if adapter.resize_to_pointer() {
+                    adapter.resizing.set(None);
+                    adapter.panel.invalidateShadow();
+                } else {
+                    adapter.pointer(self, event, Some(false));
+                }
+            }
         }
         #[unsafe(method(mouseDragged:))]
         fn mouse_dragged(&self, event: &NSEvent) {
-            if let Some(adapter) = self.ivars().upgrade() { adapter.pointer(self, event, None); }
+            if let Some(adapter) = self.ivars().upgrade() && !adapter.resize_to_pointer() {
+                adapter.pointer(self, event, None);
+            }
         }
         #[unsafe(method(mouseMoved:))]
         fn mouse_moved(&self, event: &NSEvent) {
-            if let Some(adapter) = self.ivars().upgrade() { adapter.pointer(self, event, None); }
+            if let Some(adapter) = self.ivars().upgrade() {
+                adapter.update_cursor(adapter.edges_at(self, event));
+                adapter.pointer(self, event, None);
+            }
         }
         #[unsafe(method(scrollWheel:))]
         fn scroll_wheel(&self, event: &NSEvent) {
@@ -1072,6 +1170,9 @@ define_class!(
         #[unsafe(method(mouseExited:))]
         fn mouse_exited(&self, _event: &NSEvent) {
             if let Some(adapter) = self.ivars().upgrade() {
+                if adapter.resizing.get().is_none() {
+                    adapter.update_cursor(None);
+                }
                 adapter.window.dispatch_event(WindowEvent::PointerExited);
             }
         }
@@ -1140,11 +1241,14 @@ define_class!(
 );
 
 impl KeyboardPanel {
-    fn new_borderless(mtm: MainThreadMarker, frame: NSRect) -> Retained<Self> {
+    /// `resizable`: AppKit may resize it. The main keyboard does that itself,
+    /// with the same edges and limits as on Windows.
+    fn new_borderless(mtm: MainThreadMarker, frame: NSRect, resizable: bool) -> Retained<Self> {
         let this = Self::alloc(mtm).set_ivars(());
-        let style = NSWindowStyleMask::NonactivatingPanel
-            | NSWindowStyleMask::Borderless
-            | NSWindowStyleMask::Resizable;
+        let mut style = NSWindowStyleMask::NonactivatingPanel | NSWindowStyleMask::Borderless;
+        if resizable {
+            style |= NSWindowStyleMask::Resizable;
+        }
         // SAFETY: designated NSPanel initializer with valid frame/style on main thread.
         unsafe {
             msg_send![super(this), initWithContentRect: frame, styleMask: style,

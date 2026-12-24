@@ -8,6 +8,10 @@ the 2026-12-07 P1 closure unless stated.
 ## 2026-12-24
 
 ### Added
+- macOS: drag any edge or corner of the keyboard to resize it, as on Windows.
+  A collapsed keyboard only changes its width, now on Windows too. The number of
+  Japanese or Chinese candidates follows the width while dragging. Checked with
+  unit tests for the edges and sizes; runtime pending.
 - Korean can be typed with Latin letters: choose 2-Set or Romaja in the toolbar
   or in Settings > Languages. `hanguk` types 한국; Shift starts a new syllable
   (`johA` 좋아), and the on-screen Shift turns off after one character.

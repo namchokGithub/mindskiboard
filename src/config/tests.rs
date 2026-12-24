@@ -336,6 +336,53 @@ fn settings_without_color_mode_follow_the_system() {
 }
 
 #[test]
+fn dragging_an_edge_keeps_the_opposite_edge() {
+    let start = Geometry {
+        x: 100.0,
+        y: 200.0,
+        width: 820.0,
+        height: 310.0,
+    };
+    let drag = |edges: &str, dx, dy| {
+        let edges = Edges {
+            left: edges.contains('l'),
+            right: edges.contains('r'),
+            top: edges.contains('t'),
+            bottom: edges.contains('b'),
+        };
+        let g = start.drag_edges(edges, dx, dy, 900.0);
+        (g.x, g.y, g.width, g.height)
+    };
+    // Bottom-left origin: a positive dy moves up.
+    assert_eq!(drag("r", 50.0, 70.0), (100.0, 200.0, 870.0, 310.0));
+    assert_eq!(drag("l", 50.0, 70.0), (150.0, 200.0, 770.0, 310.0));
+    assert_eq!(drag("t", 50.0, 70.0), (100.0, 200.0, 820.0, 380.0));
+    assert_eq!(drag("b", 50.0, 70.0), (100.0, 270.0, 820.0, 240.0));
+    assert_eq!(drag("lb", -50.0, -70.0), (50.0, 130.0, 870.0, 380.0));
+    // At the smallest and largest size the opposite edge stays too.
+    assert_eq!(drag("l", 5000.0, 0.0), (440.0, 200.0, MIN_WIDTH, 310.0));
+    assert_eq!(drag("b", 0.0, 5000.0), (100.0, 290.0, 820.0, MIN_HEIGHT));
+    assert_eq!(drag("r", 5000.0, 0.0), (100.0, 200.0, MAX_WIDTH, 310.0));
+    // The title bar never goes under the menu bar.
+    assert_eq!(drag("t", 0.0, 5000.0), (100.0, 200.0, 820.0, 700.0));
+}
+
+#[test]
+fn a_collapsed_window_keeps_its_height_while_its_width_changes() {
+    let collapsed = Geometry::default().collapse_bottom_left(COLLAPSED_HEIGHT);
+    let right = Edges {
+        right: true,
+        ..Default::default()
+    };
+    let wider = collapsed.drag_edges(right, 40.0, 40.0, 900.0);
+    assert_eq!(wider.width, collapsed.width + 40.0);
+    assert_eq!(
+        (wider.x, wider.y, wider.height),
+        (collapsed.x, collapsed.y, COLLAPSED_HEIGHT)
+    );
+}
+
+#[test]
 fn settings_without_korean_romaja_use_two_set() {
     let mut value = serde_json::to_value(Settings::default()).unwrap();
     assert!(

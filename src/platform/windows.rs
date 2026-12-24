@@ -1215,30 +1215,24 @@ fn hit_test(hwnd: HWND, lparam: LPARAM) -> Option<LRESULT> {
         return None;
     }
     let scale = dpi as f64 / 96.0;
-    let edge = (6.0 * scale).ceil() as i32;
-    let left = x >= rect.left && x < rect.left + edge;
-    let right = x < rect.right && x >= rect.right - edge;
-    let top = y >= rect.top && y < rect.top + edge;
-    let bottom = y < rect.bottom && y >= rect.bottom - edge;
-    let hit = match (left, right, top, bottom) {
-        (true, _, true, _) => HTTOPLEFT,
-        (_, true, true, _) => HTTOPRIGHT,
-        (true, _, _, true) => HTBOTTOMLEFT,
-        (_, true, _, true) => HTBOTTOMRIGHT,
-        (true, _, _, _) => HTLEFT,
-        (_, true, _, _) => HTRIGHT,
-        (_, _, true, _) => HTTOP,
-        (_, _, _, true) => HTBOTTOM,
-        _ if crate::platform::is_title_drag_point(
-            (x - rect.left) as f64 / scale,
-            (y - rect.top) as f64 / scale,
-            (rect.right - rect.left) as f64 / scale,
-            104.0,
-        ) =>
-        {
-            HTCAPTION
-        }
-        _ => return None,
+    let logical = |pixels: i32| pixels as f64 / scale;
+    let (x, y) = (logical(x - rect.left), logical(y - rect.top));
+    let width = logical(rect.right - rect.left);
+    let height = logical(rect.bottom - rect.top);
+    let edges = crate::platform::resize_edges(x, y, width, height, COLLAPSED.get());
+    let hit = match edges {
+        Some(edges) => match (edges.left, edges.right, edges.top, edges.bottom) {
+            (true, _, true, _) => HTTOPLEFT,
+            (_, true, true, _) => HTTOPRIGHT,
+            (true, _, _, true) => HTBOTTOMLEFT,
+            (_, true, _, true) => HTBOTTOMRIGHT,
+            (true, _, _, _) => HTLEFT,
+            (_, true, _, _) => HTRIGHT,
+            (_, _, true, _) => HTTOP,
+            _ => HTBOTTOM,
+        },
+        None if crate::platform::is_title_drag_point(x, y, width, 104.0) => HTCAPTION,
+        None => return None,
     };
     Some(hit as LRESULT)
 }

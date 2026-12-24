@@ -78,6 +78,7 @@ export component MainWindow inherits Window {
     callback toggle-mute;
     callback toggle-always-on-top;
     callback toggle-collapse;
+    callback width-changed;
     callback open-settings;
     callback toggle-quick-settings;
     callback toggle-physical-remap;
@@ -131,6 +132,7 @@ export component MainWindow inherits Window {
     ];
 
     changed collapsed => { root.open-menu = 0; }
+    changed width => { root.width-changed(); }
 
     VerticalLayout {
         padding-left: 10px;
