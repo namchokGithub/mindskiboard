@@ -14,9 +14,13 @@ cd target/package
 ditto -c -k --norsrc --keepParent "$app" "$zip"
 shasum -a 256 "$zip" > "$zip.sha256"
 
-# What the user unpacks must still match its signature.
-rm -rf check
-ditto -x -k "$zip" check
-codesign --verify --deep --strict check/MindsKiBoard.app
-rm -rf check
+# What the user unpacks must still match its signature. macOS remembers every
+# copy of an app it sees, and a deleted copy can hide the real one in the
+# Accessibility list, so forget this one.
+check=$(mktemp -d)
+trap 'rm -rf "${check:?}"' EXIT
+ditto -x -k "$zip" "$check"
+codesign --verify --deep --strict "$check/MindsKiBoard.app"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
+  -u "$check/MindsKiBoard.app" 2>/dev/null || true
 echo "$PWD/$zip"
