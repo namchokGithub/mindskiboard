@@ -54,8 +54,8 @@ Installed (see `Cargo.toml`/`Cargo.lock`, use `--locked`): `slint`/`slint-build`
 `objc2-foundation` 0.3.2, `core-graphics` 0.23.2 (`elcapitan`). Japanese and
 Chinese: `osk-core` 0.1.1, `libloading` 0.9.1, `sha2` 0.11.3, the official
 `librime` 1.19.0 build and the packs pinned in `scripts/fetch-packs.sh`.
-Proposed only (approval required): an audio backend. Review Slint's distribution license and all
-transitive notices before shipping.
+Proposed only (approval required): an audio backend. Slint is used under its
+Royalty-free License 2.0. Run `scripts/notices.py` after a dependency change.
 
 ## Open work
 
@@ -149,8 +149,6 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
       the keys in place: the window grows from its top edge there.
 - [ ] The strip's 66 px can be taken away without having been added when the
       window was at its minimum height.
-- [ ] Before distribution: review the licenses of the libraries inside the
-      `librime` binary and complete `THIRD_PARTY_NOTICES.md`.
 - [ ] Idle memory with Japanese (its dictionary takes about 55 MB of the
       100 MiB target).
 
@@ -198,13 +196,17 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
 - [ ] Release-build resource benchmarks on both OSes: visible-idle 60 s
       average, hidden-idle, rapid typing, resizing; targets idle CPU < 1% and
       idle resident memory <= 100 MiB.
-- [ ] Validate the Windows portable folder and macOS `.app` on clean machines:
-      relocation, read-only install, writable data directory (decide on a
-      portable-data mode).
-- [ ] Stable code signing (local signing identity now; Developer ID and
-      notarization for distribution, without changing external services).
-- [ ] Document permission denial/revocation, limitations, Slint license choice
-      and third-party notices.
+- [ ] **Blocks distribution:** Slint embeds pictures of the build machine's
+      system font (San Francisco on macOS, Segoe UI on Windows) in the binary.
+      Embed a font with an open license instead.
+- [ ] Windows: run `scripts/package-windows.sh`; the `.exe` starts without a
+      console window and without the Visual C++ Redistributable.
+- [ ] Validate both packages on clean machines: relocation, a read-only folder,
+      portable mode, an update over an old copy, all five languages.
+- [ ] Code signing: Developer ID and notarization on macOS, a certificate on
+      Windows. Until then users see warnings and macOS asks for permission again
+      with every version.
+- [ ] Document permission denial/revocation and limitations.
 - [ ] Repeat input/focus/performance acceptance on packaged release builds.
 
 ### After MVP

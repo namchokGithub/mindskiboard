@@ -26,6 +26,17 @@ the 2026-12-07 P1 closure unless stated.
   keys are pressed, also those that pass to the OS. Settings > Languages > Show
   physical key presses turns it off, for example before sharing the screen.
   Checked with unit tests and offscreen frames; runtime pending.
+- Release packages: `scripts/package-windows.sh` makes a portable folder and
+  `scripts/package-macos.sh` a zipped `.app`, each with a SHA-256 file. A `data`
+  folder beside the `.exe`, or `MindsKiBoard-data` beside the `.app`, holds the
+  settings and log. The macOS package was built and its signature checked; the
+  Windows script ran only with stand-ins for the Windows tools. Runtime pending.
+- `THIRD_PARTY_NOTICES.md` covers every shipped crate and the libraries inside
+  `librime`; the About page shows the Slint badge that its royalty-free license
+  requires.
+- Windows release builds open no console window and contain the C runtime
+  (not yet built on Windows). The macOS bundle ID is now `dev.mindskiboard.app`, so permissions must
+  be granted once more.
 - Optional effects for every theme, off by default, in Settings > Appearance.
   Key effect: Ripple, Glow, Particles or Bounce. RGB lighting: a rainbow between
   the keys that stands still, moves while you type and stops two seconds after

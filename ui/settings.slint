@@ -1,3 +1,4 @@
+import { AboutSlint, Palette } from "std-widgets.slint";
 import { ChromeButton } from "keyboard.slint";
 import {
     Badge, Card, ChoiceCard, Divider, Heading, KeyCombo, NavItem, Paragraph, PushButton, Row,
@@ -625,11 +626,14 @@ export component SettingsWindow inherits Window {
                         spacing: 12px;
                         HorizontalLayout {
                             spacing: 14px;
-                            Image {
-                                width: 56px;
-                                height: 56px;
-                                source: @image-url("../src/logo-128x128.png");
-                                image-fit: contain;
+                            VerticalLayout {
+                                alignment: center;
+                                Image {
+                                    width: 56px;
+                                    height: 56px;
+                                    source: @image-url("../src/logo-128x128.png");
+                                    image-fit: contain;
+                                }
                             }
                             VerticalLayout {
                                 alignment: center;
@@ -641,6 +645,18 @@ export component SettingsWindow inherits Window {
                                     font-weight: 600;
                                 }
                                 Paragraph { text: root.os-name + " · MIT License"; }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            // Required by Slint's royalty-free license.
+                            // It has no colors to set, so it is always on white.
+                            Rectangle {
+                                // Shows the badge in its own pixels at 200%.
+                                width: 130px;
+                                border-radius: 10px;
+                                background: white;
+                                AboutSlint {
+                                    init => { Palette.color-scheme = ColorScheme.light; }
+                                }
                             }
                         }
                         Heading { text: "Made with"; }

@@ -16,7 +16,7 @@ Shared instructions for AI coding agents working in this repository, regardless 
 - **Project:** MindsKiBoard.
 - **Description:** A lightweight, customizable, portable virtual keyboard for Windows and macOS.
 - **Current implementation:** Shared Rust/Slint coordinator with proportional ANSI layout engine (`compact`, `extended`, `full` form factors), five language keymaps, local modifier and Caps Lock latches, independent input engines (Unicode `Direct` for English/Thai, inline `Hangul` (2-Set) or `Romaja` composition for Korean, `Composer` with a candidate strip for Japanese and Chinese (Windows unverified), OS `Passthrough` for Compatibility Mode and languages without their pack), opt-in Physical Keyboard Remapping (native hooks feeding the same engine; runtime unverified), compact frameless main window with language/size dropdowns, collapse/expand and Quick Settings popover, separate 8-section Settings window with auto-save, System Tray (Windows) / Menu Bar (macOS) with a themed tray menu, and four built-in themes (`neutral`, `fluent`, `liquid_glass`, `mechanical`). Both macOS P1 and Windows P1 gates are closed by user decision (English/Thai).
-- **Remaining / Planned:** Windows compile/runtime verification of all changes since 2026-12-07, macOS runtime checks of the latest changes, window geometry/resizing, release-build resource benchmarks, portable packaging, signing and licensing. Jamozy audio is After MVP. Completed work is logged in `CHANGELOG.md`.
+- **Remaining / Planned:** Windows compile/runtime verification of all changes since 2026-12-07, macOS runtime checks of the latest changes, window geometry/resizing, release-build resource benchmarks, runtime checks of the release packages, an openly licensed embedded font, and signing. Jamozy audio is After MVP. Completed work is logged in `CHANGELOG.md`.
 - **Requirements:** `docs/REQUIREMENTS.md`.
 - **Plan and architecture:** `docs/PLAN.md`.
 
@@ -27,8 +27,8 @@ Shared instructions for AI coding agents working in this repository, regardless 
 - **Platform integration:** Target-specific `windows-sys` (Win32 input, non-activating subclassing, `Shell_NotifyIconW` tray) on Windows; `objc2`/`objc2-app-kit` (`NSPanel` host, `NSStatusBar` menu bar) and `core-graphics` on macOS.
 - **Data format:** `serde`/`serde_json` typed version 1 settings, form factors, layouts/actions, and theme tokens with auto-save via guarded replacement writes. Settings live in macOS user Application Support or Windows `LOCALAPPDATA`.
 - **Audio:** Deferred to future features; no audio assets or audio dependency currently present.
-- **Distribution:** Planned Windows portable folder and macOS app bundle; no packaging or CI configured.
-- **License:** Existing project source is MIT. Dependency and asset licenses require separate review before distribution.
+- **Distribution:** Windows portable folder and macOS (arm64) app bundle, built by `scripts/package-*.sh`; unsigned, no CI.
+- **License:** Existing project source is MIT. Slint is used under its Royalty-free License 2.0 (keep the badge on the About page); other licenses are in `THIRD_PARTY_NOTICES.md`.
 
 ## Commands
 
@@ -57,6 +57,7 @@ src/config.rs          # Versioned JSON validation, fallback, and safe persisten
 src/engine/            # Input engines (Direct: English/Thai; Hangul, Romaja: Korean; Composer + osk-core: Japanese, + librime: Chinese; rime.rs is the only librime FFI)
 src/input/             # Physical Keyboard Remapping router shared by the native hooks and the UI thread
 src/log.rs             # Privacy-safe error log
+src/paths.rs           # Settings/log locations and portable mode
 src/packs.rs           # Optional language packs, checked by SHA-256
 src/platform/          # Target-specific Windows (Win32/Winit) and macOS (AppKit/CG) backends
 ui/                    # Shared Slint UI: main, keyboard, settings (+ settings_controls), quick_settings, tray_menu, icons (+ icons/*.svg)
@@ -65,14 +66,16 @@ docs/REQUIREMENTS.md   # Target features and acceptance criteria
 docs/PLAN.md           # Architecture, open work, known limitations, and risks
 CHANGELOG.md           # Completed work and user-reported verification by date
 README.md              # Status and development entry point
-scripts/bundle-macos.sh # User-run: assemble and ad-hoc sign the macOS test bundle (with icon)
+scripts/bundle-macos.sh # User-run: assemble and ad-hoc sign the macOS bundle (with icon)
+scripts/package-*.sh   # Release .zip per OS in target/package
+scripts/notices.py     # Rewrite the crate part of THIRD_PARTY_NOTICES.md
 scripts/fetch-packs.sh # Download the pinned language packs into a build folder
 packs/chinese/         # Compiled Simplified Chinese dictionary
 tools/ime-bench/       # Standalone benchmark of Japanese/Chinese conversion libraries (own Cargo.lock)
 LICENSE                # Existing MIT license
 ```
 
-Audio (`src/audio.rs`) and packaging configuration remain planned/future in `docs/PLAN.md`.
+Audio (`src/audio.rs`) remains planned/future in `docs/PLAN.md`.
 
 ## Architecture Rules
 

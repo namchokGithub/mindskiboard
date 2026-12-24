@@ -3,32 +3,15 @@
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const MAX_BYTES: u64 = 1024 * 1024;
 
-/// macOS: `~/Library/Logs/MindsKiBoard/poc.log`.
-#[cfg(target_os = "macos")]
-fn path() -> Option<PathBuf> {
-    Some(PathBuf::from(std::env::var_os("HOME")?).join("Library/Logs/MindsKiBoard/poc.log"))
-}
-
-/// Windows: `%LOCALAPPDATA%\MindsKiBoard\logs\poc.log`.
-#[cfg(target_os = "windows")]
-fn path() -> Option<PathBuf> {
-    Some(
-        PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
-            .join("MindsKiBoard")
-            .join("logs")
-            .join("poc.log"),
-    )
-}
-
 /// Appends one timestamped line. Failures are ignored so logging never
 /// affects input or produces further errors.
 pub fn error(line: &str) {
-    if let Some(path) = path() {
+    if let Some(path) = crate::paths::error_log() {
         let _ = append(&path, line, MAX_BYTES);
     }
 }

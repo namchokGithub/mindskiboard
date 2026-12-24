@@ -580,23 +580,6 @@ fn load_override<T: DeserializeOwned + Validate>(
     }
 }
 
-pub fn settings_path() -> Result<PathBuf, String> {
-    #[cfg(target_os = "macos")]
-    {
-        std::env::var_os("HOME")
-            .map(|home| {
-                PathBuf::from(home).join("Library/Application Support/MindsKiBoard/settings.json")
-            })
-            .ok_or_else(|| "HOME unavailable; settings cannot be saved".into())
-    }
-    #[cfg(target_os = "windows")]
-    {
-        std::env::var_os("LOCALAPPDATA")
-            .map(|home| PathBuf::from(home).join("MindsKiBoard/settings.json"))
-            .ok_or_else(|| "LOCALAPPDATA unavailable; settings cannot be saved".into())
-    }
-}
-
 pub struct Store {
     path: PathBuf,
     original: Option<Vec<u8>>,

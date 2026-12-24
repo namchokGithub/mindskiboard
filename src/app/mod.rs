@@ -16,7 +16,7 @@ use crate::MainWindow;
 use crate::config::{self, Action, Settings, Store};
 use crate::engine::Composition;
 use crate::keyboard::Key;
-use crate::platform;
+use crate::{paths, platform};
 use actions::{
     accepts_selection, apply_effects, cancel_ui, persist_settings, refresh_look, report,
     select_form_factor, select_keys, select_layout, select_theme, sync_if_open,
@@ -44,7 +44,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     platform::initialize()?;
     let ui = MainWindow::new()?;
     ui.set_layout_fonts(layout_fonts());
-    let (store, mut settings, notice, settings_path_display) = match config::settings_path() {
+    let (store, mut settings, notice, settings_path_display) = match paths::settings() {
         Ok(path) => {
             let display = path.display().to_string();
             let (store, settings, notice) = Store::load(path);
@@ -55,7 +55,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     // Until System Tray / Menu Bar exists, always launch pinned on top so an
     // Accessory/non-activating keyboard cannot start hidden behind other windows.
     settings.always_on_top = true;
-    let root = config::settings_path()
+    let root = paths::settings()
         .ok()
         .and_then(|path| path.parent().map(|path| path.to_path_buf()))
         .unwrap_or_default();

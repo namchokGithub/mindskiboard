@@ -3,7 +3,7 @@
 //! before use. The library is opened by its full path next to the app; on macOS
 //! it is signed with the bundle, so its hash is not fixed.
 
-use crate::config::settings_path;
+use crate::paths::{self, bundle_contents};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
@@ -65,13 +65,6 @@ impl std::fmt::Display for PackError {
     }
 }
 
-/// `Contents` of the bundle that holds `exe`, if it is in one.
-fn bundle_contents(exe: &Path) -> Option<&Path> {
-    let directory = exe.parent()?;
-    let contents = directory.parent()?;
-    (directory.file_name()? == "MacOS" && contents.file_name()? == "Contents").then_some(contents)
-}
-
 /// Where the packs, their library and its writable folder are.
 pub struct Location {
     pub root: PathBuf,
@@ -100,7 +93,9 @@ impl Location {
         Some(Self {
             root,
             library: libraries.join(library),
-            user: settings_path().ok().map(|path| path.with_file_name("rime")),
+            user: paths::settings()
+                .ok()
+                .map(|path| path.with_file_name("rime")),
         })
     }
 }

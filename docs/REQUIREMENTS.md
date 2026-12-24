@@ -62,6 +62,3 @@ its own phase 1 gate before Windows support is claimed or released.
 - Supported OS versions, CPU architectures, IME variants, and baseline hardware.
 - Final resource budgets after baseline measurements.
 - Jamozy asset location, formats, provenance, and redistribution rights.
-- Slint license choice and required third-party notices before distribution.
-- Explicit portable-data mode versus a per-user writable settings directory;
-  macOS bundle contents must not be used for mutable settings.

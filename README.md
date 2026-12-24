@@ -52,7 +52,7 @@ cargo run --locked         # User-only: launch for manual validation
 The first dependency download needs access to crates.io. Keep `Cargo.lock` and
 use `--locked`.
 
-### macOS test bundle
+### macOS bundle
 
 macOS needs Accessibility permission to type into other apps, so test with an
 app bundle. `scripts/bundle-macos.sh` builds the release binary, assembles
@@ -69,8 +69,8 @@ open target/release/MindsKiBoard.app
 An untrusted app shows the macOS Accessibility dialog at launch and appears in
 the Accessibility list switched off; enable it there. Ad-hoc signing changes
 the code identity on every build, which invalidates the previous grant. Quit
-the app, run `tccutil reset Accessibility dev.mindskiboard.poc` (and
-`tccutil reset ListenEvent dev.mindskiboard.poc` if you use Physical Keyboard
+the app, run `tccutil reset Accessibility dev.mindskiboard.app` (and
+`tccutil reset ListenEvent dev.mindskiboard.app` if you use Physical Keyboard
 Remapping), and reopen.
 Signing with a local code-signing certificate keeps the grant across builds.
 
@@ -84,6 +84,32 @@ cargo build --release --locked
 
 Elevated (administrator) targets reject input from a non-elevated keyboard
 (UIPI); this is reported as an error and is not bypassed.
+
+## Release packages
+
+| OS | Command | Result in `target/package` |
+|---|---|---|
+| Windows (Git Bash) | `scripts/package-windows.sh` | `MindsKiBoard-<version>-windows-x64.zip`: a portable folder |
+| macOS (Apple silicon) | `scripts/package-macos.sh` | `MindsKiBoard-<version>-macos-arm64.zip`: `MindsKiBoard.app` |
+
+Each has a `.sha256` file beside it. The version comes from `Cargo.toml`. After a
+dependency change run `python3 scripts/notices.py`, which rewrites the crate list
+and license texts in `THIRD_PARTY_NOTICES.md`.
+
+The packages are not signed by a known developer:
+
+- Windows SmartScreen may warn at the first start.
+- macOS blocks the first start: allow it in System Settings > Privacy & Security.
+  Move the app out of Downloads first. Every new version needs its Accessibility
+  permission again.
+
+**Portable mode:** when a `data` folder is beside `MindsKiBoard.exe`, or a
+`MindsKiBoard-data` folder is beside `MindsKiBoard.app`, the app keeps its
+settings, error log and Chinese library state there. The Windows package has the
+folder; on macOS create it yourself. To update, exit the app and unpack the new
+version over the old one. Settings are not copied between the two places. If the
+folder cannot be written, the app says so when it saves and does not use another
+place.
 
 ## Typing and languages
 
@@ -166,6 +192,7 @@ Settings locations:
 
 - macOS: `~/Library/Application Support/MindsKiBoard/settings.json`
 - Windows: `%LOCALAPPDATA%\MindsKiBoard\settings.json`
+- Portable mode: `settings.json` in the data folder beside the app
 
 The Chinese library keeps its state in `rime/` beside it, never typed text.
 
@@ -234,7 +261,8 @@ exit cancel repeat, reset latches and end any composition.
 ## Error log
 
 Errors are appended to `~/Library/Logs/MindsKiBoard/poc.log` on macOS (also in
-Console.app) and `%LOCALAPPDATA%\MindsKiBoard\logs\poc.log` on Windows. Each
+Console.app) and `%LOCALAPPDATA%\MindsKiBoard\logs\poc.log` on Windows, or to
+`logs/poc.log` in the data folder in portable mode. Each
 line has a timestamp, context, error and click/attempt/post/error counters. It
 never records typed text, key names, app or window names, or PIDs. At 1 MiB the
 file rotates to `poc.log.1`.
@@ -249,12 +277,13 @@ src/keyboard.rs        Physical keys, modifier latches, paired events, Unicode o
 src/layout.rs          Proportional ANSI layout engine and Fn layer
 src/config.rs          Versioned JSON validation, fallback, and safe persistence
 src/log.rs             Privacy-safe error log
+src/paths.rs           Where settings and logs are kept; portable mode
 src/packs.rs           Optional language packs, checked by SHA-256
 src/platform/          Native input, window, and tray/menu bar backends per OS
 ui/                    Slint UI: main, keyboard, settings, quick settings, tray menu, icons
 assets/                Embedded form factors, layouts, and themes
 packs/                 Compiled Chinese dictionary
-scripts/               macOS bundle and language pack download
+scripts/               Release packages, language pack download, license list
 tools/ime-bench/       Benchmark of Japanese/Chinese conversion libraries
 docs/                  Requirements and plan
 CHANGELOG.md           Completed work by date
@@ -266,7 +295,7 @@ MindsKiBoard is built on the work of these projects. Thank you!
 
 | Project | Used for | License |
 |---|---|---|
-| [Slint](https://github.com/slint-ui/slint) | User interface | GPL-3.0, Slint Royalty-free or Slint Software License |
+| [Slint](https://github.com/slint-ui/slint) | User interface | Slint Royalty-free License 2.0 |
 | [librime](https://github.com/rime/librime) (RIME) | Chinese conversion | BSD-3-Clause |
 | [rime-pinyin-simp](https://github.com/rime/rime-pinyin-simp) | Simplified Chinese dictionary | Apache-2.0 |
 | [osk-core](https://github.com/jjtc/ki-osk) | Japanese conversion | MIT |
@@ -280,9 +309,7 @@ MindsKiBoard is built on the work of these projects. Thank you!
 | [serde](https://github.com/serde-rs/serde) and [serde_json](https://github.com/serde-rs/json) | Settings, layouts and themes | MIT or Apache-2.0 |
 | [sha2](https://github.com/RustCrypto/hashes) (RustCrypto) | Checking language packs | MIT or Apache-2.0 |
 
-License texts for the Japanese and Chinese parts are in
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), which is not complete yet;
-`Cargo.lock` lists every crate.
+All license texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Documentation and licensing
 
@@ -290,8 +317,9 @@ Read the [requirements](docs/REQUIREMENTS.md), [plan](docs/PLAN.md),
 [changelog](CHANGELOG.md) and [agent instructions](AGENTS.md) before
 implementing features.
 
-Dependencies have separate license terms. Choose a suitable
-[Slint license](https://slint.dev/pricing) before distributing the application.
+Dependencies have separate license terms. Slint is used under its
+[Royalty-free License](https://slint.dev/pricing), which requires the badge on the
+About page: keep it there.
 
 ---
 

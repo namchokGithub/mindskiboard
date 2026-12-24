@@ -14,7 +14,7 @@ use super::state::{AuxWindows, State};
 use crate::config::{self, Settings, Theme};
 use crate::{
     BoardPreview, KeyPreview, MainWindow, SettingsPalette, SettingsWindow, ThemePreview, layout,
-    platform,
+    paths, platform,
 };
 use slint::ComponentHandle;
 use std::cell::RefCell;
@@ -147,7 +147,7 @@ pub(super) fn create_settings_window(
     win.on_open_settings_folder({
         let main_weak = main_weak.clone();
         move || {
-            let result = config::settings_path().and_then(|path| platform::reveal_file(&path));
+            let result = paths::settings().and_then(|path| platform::reveal_file(&path));
             if let Err(error) = result
                 && let Some(ui) = main_weak.upgrade()
             {
