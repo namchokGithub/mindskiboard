@@ -46,6 +46,13 @@ the 2026-12-07 P1 closure unless stated.
 - "Reset all settings" asks for confirmation first.
 
 ### Fixed
+- The keyboard returns to its place and size when a screen is plugged in again
+  or its resolution or scale changes back. A missing or smaller screen no longer
+  overwrites them, also not in the saved settings. If its screen is missing, the
+  keyboard goes to the nearest one (macOS took the last one). Checked with unit
+  tests; runtime pending.
+- The keyboard as tall as the screen no longer loses 66 px after Japanese or
+  Chinese was selected.
 - Korean no longer deletes text it did not type: after a key could not be
   delivered (2-Set), and after a numpad key on the real keyboard while Physical
   Keyboard Remapping is on. Both end the open syllable now. Checked with unit

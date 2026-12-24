@@ -432,7 +432,7 @@ fn wire_collapse(
             }
             state.end_composition();
             if !state.collapsed {
-                if let Some(geometry) = platform::geometry() {
+                if let Some(geometry) = platform::wanted_geometry() {
                     state.settings.geometry = geometry.for_settings();
                     state.expanded_height = state.settings.geometry.height;
                 }

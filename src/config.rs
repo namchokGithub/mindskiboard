@@ -144,10 +144,18 @@ impl Geometry {
             ((a.x + a.width).min(b.x + b.width) - a.x.max(b.x)).max(0.0)
                 * ((a.y + a.height).min(b.y + b.height) - a.y.max(b.y)).max(0.0)
         }
-        let Some(screen) = screens
-            .iter()
-            .max_by(|a, b| intersection(self, **a).total_cmp(&intersection(self, **b)))
-        else {
+        /// Squared distance between two rectangles.
+        fn distance(a: Geometry, b: Geometry) -> f64 {
+            let gap = |a: f64, a_len: f64, b: f64, b_len: f64| {
+                (b - (a + a_len)).max(a - (b + b_len)).max(0.0)
+            };
+            gap(a.x, a.width, b.x, b.width).powi(2) + gap(a.y, a.height, b.y, b.height).powi(2)
+        }
+        let Some(screen) = screens.iter().max_by(|a, b| {
+            intersection(self, **a)
+                .total_cmp(&intersection(self, **b))
+                .then(distance(self, **b).total_cmp(&distance(self, **a)))
+        }) else {
             return self;
         };
         let width = self.width.min(screen.width);

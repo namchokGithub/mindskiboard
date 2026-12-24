@@ -5,6 +5,7 @@ use crate::config::{
     COLLAPSED_HEIGHT, Geometry, MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, Settings,
 };
 use crate::keyboard::{Input, InputError, KeyEvent, Modifiers};
+use crate::platform::placement::Placement;
 use crate::platform::{Backdrop, CANDIDATE_GAP, CANDIDATE_PANEL, Rect, TrayAction, panel_origin};
 use crate::{
     CandidatePanelWindow, MainWindow, QuickSettingsWindow, SettingsWindow, TrayMenuWindow,
@@ -51,9 +52,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     LR_DEFAULTCOLOR, LWA_ALPHA, LoadIconW, MA_NOACTIVATE, MINMAXINFO, STYLESTRUCT, SW_HIDE,
     SW_SHOWNOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
     SendMessageW, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_APP,
-    WM_CONTEXTMENU, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_GETMINMAXINFO, WM_LBUTTONUP,
-    WM_MOUSEACTIVATE, WM_NCACTIVATE, WM_NCDESTROY, WM_NCHITTEST, WM_NCPAINT, WM_RBUTTONUP,
-    WM_SETICON, WM_SETTINGCHANGE, WM_STYLECHANGING, WM_WINDOWPOSCHANGED, WS_EX_LAYERED,
+    WM_CONTEXTMENU, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE,
+    WM_GETMINMAXINFO, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_NCACTIVATE, WM_NCDESTROY, WM_NCHITTEST,
+    WM_NCPAINT, WM_RBUTTONUP, WM_SETICON, WM_SETTINGCHANGE, WM_STYLECHANGING, WS_EX_LAYERED,
     WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 
@@ -81,6 +82,10 @@ thread_local! {
     static CANDIDATE_HANDLE: Cell<HWND> = const { Cell::new(std::ptr::null_mut()) };
     static SETTINGS: RefCell<Settings> = RefCell::new(Settings::default());
     static APPLYING: Cell<bool> = const { Cell::new(false) };
+    /// Where the user put the main keyboard; `None` before settings are read.
+    static PLACEMENT: Cell<Option<Placement>> = const { Cell::new(None) };
+    /// The user is moving or resizing the main keyboard.
+    static DRAGGING: Cell<bool> = const { Cell::new(false) };
     static COLLAPSED: Cell<bool> = const { Cell::new(false) };
     static TRAY_INSTALLED: Cell<bool> = const { Cell::new(false) };
     static TRAY_ICON: Cell<HICON> = const { Cell::new(std::ptr::null_mut()) };
@@ -158,6 +163,7 @@ pub fn initialize() -> Result<(), Box<dyn std::error::Error>> {
 pub fn apply_settings(settings: &Settings) {
     // configure_window applies these after Winit creates its HWND.
     SETTINGS.with_borrow_mut(|current| *current = settings.clone());
+    PLACEMENT.set(Some(Placement::new(settings.geometry)));
 }
 
 pub fn configure_window(ui: &MainWindow) -> Result<(), Box<dyn std::error::Error>> {
@@ -713,7 +719,7 @@ fn configure_native(window: &winit::window::Window) -> Result<(), String> {
             return Err(last_error("Cannot make window topmost"));
         }
     }
-    apply_geometry(hwnd, settings.geometry)?;
+    restore_placement(hwnd)?;
     set_opacity(settings.opacity)?;
     if let Err(error) = add_tray_icon(hwnd) {
         crate::log::error(&format!("tray {error}"));
@@ -924,12 +930,35 @@ pub fn geometry() -> Option<Geometry> {
         })
     }
 }
-fn remember_geometry() {
-    if !APPLYING.get()
-        && let Some(geometry) = geometry()
-    {
-        SETTINGS.with_borrow_mut(|settings| settings.geometry = geometry);
+/// The place and size the user chose; differs from `geometry` while a screen
+/// is missing or too small.
+pub fn wanted_geometry() -> Option<Geometry> {
+    if HANDLE.get().is_null() {
+        return None;
     }
+    PLACEMENT.get().map(|placement| placement.wanted())
+}
+fn update_placement(update: impl FnOnce(&mut Placement, Geometry)) {
+    if let (Some(mut placement), Some(now)) = (PLACEMENT.get(), geometry()) {
+        update(&mut placement, now);
+        PLACEMENT.set(Some(placement));
+    }
+}
+/// Puts the main keyboard where the user wants it, as far as the screens allow.
+fn restore_placement(hwnd: HWND) -> Result<(), String> {
+    let wanted = PLACEMENT.get().map(|placement| placement.wanted());
+    apply_geometry(hwnd, wanted.unwrap_or_default())?;
+    update_placement(Placement::shown);
+    Ok(())
+}
+/// Runs a command that moves or resizes the main keyboard.
+fn change_geometry(change: impl Fn(Geometry) -> Geometry) -> Result<(), String> {
+    let now = geometry().ok_or("Native window is not ready")?;
+    let mut placement = PLACEMENT.get().unwrap_or(Placement::new(now));
+    apply_geometry(HANDLE.get(), placement.change(now, change))?;
+    PLACEMENT.set(Some(placement));
+    update_placement(Placement::shown);
+    Ok(())
 }
 fn apply_geometry(hwnd: HWND, desired: Geometry) -> Result<(), String> {
     let previous = APPLYING.replace(true);
@@ -1004,9 +1033,6 @@ fn apply_geometry(hwnd: HWND, desired: Geometry) -> Result<(), String> {
         Ok(())
     })();
     APPLYING.set(previous);
-    if result.is_ok() {
-        remember_geometry();
-    }
     result
 }
 
@@ -1039,34 +1065,36 @@ pub fn set_always_on_top(always_on_top: bool) -> Result<(), String> {
     Ok(())
 }
 pub fn set_collapsed(collapsed: bool, expanded_height: f64) -> Result<(), String> {
-    let current = geometry().ok_or("Native window is not ready")?;
     let previous = COLLAPSED.replace(collapsed);
-    let target = if collapsed {
-        current.collapse_top_left(COLLAPSED_HEIGHT)
-    } else {
-        current.expand_top_left(expanded_height.clamp(MIN_HEIGHT, MAX_HEIGHT))
-    };
-    let result = apply_geometry(HANDLE.get(), target);
+    let result = change_geometry(|current| {
+        if collapsed {
+            current.collapse_top_left(COLLAPSED_HEIGHT)
+        } else {
+            current.expand_top_left(expanded_height.clamp(MIN_HEIGHT, MAX_HEIGHT))
+        }
+    });
     if result.is_err() {
         COLLAPSED.set(previous);
     }
     result
 }
 pub fn resize_by(factor: f64) -> Result<(), String> {
-    let mut desired = geometry().ok_or("Native window is not ready")?;
-    desired.width = (desired.width * factor).clamp(MIN_WIDTH, MAX_WIDTH);
-    desired.height = (desired.height * factor).clamp(MIN_HEIGHT, MAX_HEIGHT);
-    apply_geometry(HANDLE.get(), desired)
+    change_geometry(|current| Geometry {
+        width: (current.width * factor).clamp(MIN_WIDTH, MAX_WIDTH),
+        height: (current.height * factor).clamp(MIN_HEIGHT, MAX_HEIGHT),
+        ..current
+    })
 }
 pub fn set_window_size(width: f64, height: f64) -> Result<(), String> {
-    let mut desired = geometry().ok_or("Native window is not ready")?;
-    desired.width = width.clamp(MIN_WIDTH, MAX_WIDTH);
-    desired.height = height.clamp(MIN_HEIGHT, MAX_HEIGHT);
-    apply_geometry(HANDLE.get(), desired)
+    change_geometry(|current| Geometry {
+        width: width.clamp(MIN_WIDTH, MAX_WIDTH),
+        height: height.clamp(MIN_HEIGHT, MAX_HEIGHT),
+        ..current
+    })
 }
 pub fn reset_geometry() -> Result<(), String> {
     COLLAPSED.set(false);
-    apply_geometry(HANDLE.get(), Geometry::default())
+    change_geometry(|_| Geometry::default())
 }
 /// Extended styles the main window always keeps.
 fn required_ex_style() -> u32 {
@@ -1307,25 +1335,31 @@ unsafe extern "system" fn nonactivating_window(
             return 0;
         }
         if message == WM_NCDESTROY {
-            remember_geometry();
             remove_tray_icon(hwnd);
             HANDLE.set(std::ptr::null_mut());
             RemoveWindowSubclass(hwnd, Some(nonactivating_window), id);
         }
         let result = DefSubclassProc(hwnd, message, wparam, lparam);
-        if message == WM_WINDOWPOSCHANGED {
-            remember_geometry();
+        if message == WM_ENTERSIZEMOVE {
+            DRAGGING.set(true);
+        }
+        if message == WM_EXITSIZEMOVE {
+            DRAGGING.set(false);
+            update_placement(Placement::dragged);
         }
         // Sent for many settings, among them the light or dark app mode.
         if message == WM_SETTINGCHANGE {
             crate::platform::system_look_changed();
         }
-        if (message == WM_DISPLAYCHANGE || message == WM_DPICHANGED)
-            && !APPLYING.get()
-            && let Some(current) = geometry()
-            && let Err(error) = apply_geometry(hwnd, current)
-        {
-            crate::log::error(&format!("window-geometry {error}"));
+        if (message == WM_DISPLAYCHANGE || message == WM_DPICHANGED) && !APPLYING.get() {
+            // A drag to a screen with another scale must not jump back.
+            let result = match geometry() {
+                Some(current) if DRAGGING.get() => apply_geometry(hwnd, current),
+                _ => restore_placement(hwnd),
+            };
+            if let Err(error) = result {
+                crate::log::error(&format!("window-geometry {error}"));
+            }
         }
         result
     }

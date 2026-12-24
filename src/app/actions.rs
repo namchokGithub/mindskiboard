@@ -67,7 +67,7 @@ pub(super) fn report(
 
 pub(super) fn persist_settings(ui: &MainWindow, state: &mut State) {
     if !state.collapsed
-        && let Some(geometry) = platform::geometry()
+        && let Some(geometry) = platform::wanted_geometry()
     {
         state.settings.geometry = geometry.for_settings();
         state.expanded_height = state.settings.geometry.height;

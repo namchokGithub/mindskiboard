@@ -298,6 +298,25 @@ fn geometry_recovers_missing_displays_and_small_screens() {
 }
 
 #[test]
+fn a_window_outside_every_screen_goes_to_the_nearest() {
+    let screen = |x| Geometry {
+        x,
+        y: 0.0,
+        width: 1000.0,
+        height: 800.0,
+    };
+    let lost = Geometry {
+        x: 2100.0,
+        y: 100.0,
+        width: 820.0,
+        height: 310.0,
+    };
+    for screens in [[screen(0.0), screen(1000.0)], [screen(1000.0), screen(0.0)]] {
+        assert_eq!(lost.fit(&screens).x, 1180.0);
+    }
+}
+
+#[test]
 fn recovered_small_screen_can_still_save_settings() {
     let scratch = Scratch::new();
     let (mut store, mut settings, _) = Store::load(scratch.0.join("settings.json"));

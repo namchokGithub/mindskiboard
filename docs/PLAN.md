@@ -132,7 +132,7 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
       switching between Chinese and Japanese (macOS: user-reported working). A language change must keep
       the keys in place: the window grows from its top edge there.
 - [ ] The strip's 66 px can be taken away without having been added when the
-      window was at its minimum height or as tall as the screen.
+      window was at its minimum height.
 - [ ] Before distribution: review the licenses of the libraries inside the
       `librime` binary and complete `THIRD_PARTY_NOTICES.md`.
 - [ ] Idle memory with Japanese (its dictionary takes about 55 MB of the
@@ -161,7 +161,12 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
 
 ### Window geometry
 
-- [ ] Restore window geometry safely across missing monitors and DPI changes.
+- [ ] Both OSes, with a second screen: unplug it while the keyboard is there,
+      plug it in again, and the keyboard returns; the same with the keyboard
+      collapsed or hidden, and with a restart in between. Change the resolution
+      and the scale. Move the keyboard to the other screen while unplugged: it
+      stays where it was put. Windows: drag it between screens with different
+      scales; it must not jump back.
 - [ ] macOS runtime of edge dragging: all edges and corners, the smallest size,
       a collapsed keyboard (width only), under the menu bar, a second monitor,
       Liquid Glass corners, and the target keeps focus. The resize cursor may

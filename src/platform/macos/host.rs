@@ -29,6 +29,7 @@ use slint::{LogicalPosition, LogicalSize, PhysicalSize, PlatformError, Window};
 use crate::config::{
     COLLAPSED_HEIGHT, Edges, Geometry, MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, Settings,
 };
+use crate::platform::placement::Placement;
 use crate::platform::{Backdrop, CANDIDATE_GAP, CANDIDATE_PANEL, Rect, TrayAction, panel_origin};
 
 /// Corner radius of the keyboard window while the blur is shown.
@@ -56,7 +57,8 @@ thread_local! {
 pub fn apply_settings(settings: &Settings) {
     PANEL.with_borrow(|weak| {
         if let Some(adapter) = weak.upgrade() {
-            adapter.set_geometry(settings.geometry);
+            adapter.placement.set(Placement::new(settings.geometry));
+            adapter.restore_placement();
             adapter.panel.setAlphaValue(settings.opacity);
             adapter.panel.setFloatingPanel(settings.always_on_top);
             adapter.panel.setLevel(if settings.always_on_top {
@@ -88,18 +90,28 @@ pub fn set_always_on_top(always_on_top: bool) {
 pub fn set_collapsed(collapsed: bool, expanded_height: f64) {
     PANEL.with_borrow(|weak| {
         if let Some(adapter) = weak.upgrade() {
-            let current = adapter.geometry();
-            let target = if collapsed {
-                current.collapse_bottom_left(COLLAPSED_HEIGHT)
-            } else {
-                current.expand_bottom_left(expanded_height.clamp(MIN_HEIGHT, MAX_HEIGHT))
-            };
-            adapter.set_geometry(target);
+            adapter.change_geometry(|current| {
+                if collapsed {
+                    current.collapse_bottom_left(COLLAPSED_HEIGHT)
+                } else {
+                    current.expand_bottom_left(expanded_height.clamp(MIN_HEIGHT, MAX_HEIGHT))
+                }
+            });
         }
     });
 }
 pub fn geometry() -> Option<Geometry> {
     PANEL.with_borrow(|weak| weak.upgrade().map(|adapter| adapter.geometry()))
+}
+/// The place and size the user chose; differs from `geometry` while a screen
+/// is missing or too small.
+pub fn wanted_geometry() -> Option<Geometry> {
+    PANEL.with_borrow(|weak| {
+        weak.upgrade().map(|adapter| {
+            adapter.finish_drag();
+            adapter.placement.get().wanted()
+        })
+    })
 }
 pub fn set_opacity(opacity: f64) {
     PANEL.with_borrow(|weak| {
@@ -111,20 +123,22 @@ pub fn set_opacity(opacity: f64) {
 pub fn resize_by(factor: f64) {
     PANEL.with_borrow(|weak| {
         if let Some(adapter) = weak.upgrade() {
-            let mut geometry = adapter.geometry();
-            geometry.width = (geometry.width * factor).clamp(MIN_WIDTH, MAX_WIDTH);
-            geometry.height = (geometry.height * factor).clamp(MIN_HEIGHT, MAX_HEIGHT);
-            adapter.set_geometry(geometry);
+            adapter.change_geometry(|current| Geometry {
+                width: (current.width * factor).clamp(MIN_WIDTH, MAX_WIDTH),
+                height: (current.height * factor).clamp(MIN_HEIGHT, MAX_HEIGHT),
+                ..current
+            });
         }
     });
 }
 pub fn set_window_size(width: f64, height: f64) {
     PANEL.with_borrow(|weak| {
         if let Some(adapter) = weak.upgrade() {
-            let mut geometry = adapter.geometry();
-            geometry.width = width.clamp(MIN_WIDTH, MAX_WIDTH);
-            geometry.height = height.clamp(MIN_HEIGHT, MAX_HEIGHT);
-            adapter.set_geometry(geometry);
+            adapter.change_geometry(|current| Geometry {
+                width: width.clamp(MIN_WIDTH, MAX_WIDTH),
+                height: height.clamp(MIN_HEIGHT, MAX_HEIGHT),
+                ..current
+            });
         }
     });
 }
@@ -470,7 +484,7 @@ pub fn is_click_outside_popovers() -> bool {
 pub fn reset_geometry() {
     PANEL.with_borrow(|weak| {
         if let Some(adapter) = weak.upgrade() {
-            adapter.set_geometry(Geometry::default());
+            adapter.change_geometry(|_| Geometry::default());
         }
     });
 }
@@ -682,6 +696,7 @@ impl Platform for Host {
                 let adapters: Vec<_> = self.adapters.borrow().clone();
                 for adapter in adapters {
                     adapter.sync_geometry();
+                    adapter.finish_drag();
                     // A hidden panel stays dirty until it is shown: Slint asks
                     // for no further redraw until this one is drawn.
                     if adapter.panel.isVisible()
@@ -733,6 +748,11 @@ struct PanelAdapter {
     observer: RefCell<Option<Retained<DisplayObserver>>>,
     /// The edges being dragged, with the pointer and window at the start.
     resizing: Cell<Option<(Edges, NSPoint, Geometry)>>,
+    /// Where the user put the main keyboard.
+    placement: Cell<Placement>,
+    /// The user holds the title bar or an edge. AppKit reports no mouse up
+    /// after a title bar drag.
+    dragging: Cell<bool>,
     /// Whether the pointer shows a resize cursor.
     edge_cursor: Cell<bool>,
 }
@@ -774,6 +794,8 @@ impl PanelAdapter {
             scale: Cell::new(0.0),
             observer: RefCell::new(None),
             resizing: Cell::new(None),
+            placement: Cell::new(Placement::new(Geometry::default())),
+            dragging: Cell::new(false),
             edge_cursor: Cell::new(false),
         });
         let bounds = NSRect::new(NSPoint::new(0.0, 0.0), frame.size);
@@ -866,6 +888,35 @@ impl PanelAdapter {
             self.panel.setFrame_display(frame, true);
         }
         self.sync_geometry();
+    }
+
+    /// Runs a command that moves or resizes the main keyboard.
+    fn change_geometry(&self, change: impl Fn(Geometry) -> Geometry) {
+        self.finish_drag();
+        let mut placement = self.placement.get();
+        self.set_geometry(placement.change(self.geometry(), change));
+        placement.shown(self.geometry());
+        self.placement.set(placement);
+    }
+
+    /// Puts the main keyboard where the user wants it, as far as the screens
+    /// allow. macOS may have moved it when a screen went away.
+    fn restore_placement(&self) {
+        self.finish_drag();
+        let mut placement = self.placement.get();
+        self.set_geometry(placement.wanted());
+        placement.shown(self.geometry());
+        self.placement.set(placement);
+    }
+
+    /// Takes over the place of the window once a drag has ended.
+    fn finish_drag(&self) {
+        if self.dragging.get() && !is_mouse_button_down() {
+            self.dragging.set(false);
+            let mut placement = self.placement.get();
+            placement.dragged(self.geometry());
+            self.placement.set(placement);
+        }
     }
 
     /// The edges of the main keyboard under the pointer.
@@ -1125,6 +1176,7 @@ define_class!(
                     edges.map(|edges| (edges, NSEvent::mouseLocation(), adapter.geometry())),
                 );
                 if edges.is_some() {
+                    adapter.dragging.set(true);
                     return;
                 }
                 let point = self.convertPoint_fromView(event.locationInWindow(), None);
@@ -1133,6 +1185,7 @@ define_class!(
                 if adapter.title_drag.get()
                     && crate::platform::is_title_drag_point(point.x, point.y, width, right_reserved)
                 {
+                    adapter.dragging.set(true);
                     adapter.panel.performWindowDragWithEvent(event);
                 } else {
                     adapter.pointer(self, event, Some(true));
@@ -1267,7 +1320,7 @@ define_class!(
     impl DisplayObserver {
         #[unsafe(method(screenParametersChanged:))]
         fn screens_changed(&self, _notification: &NSNotification) {
-            if let Some(adapter) = self.ivars().upgrade() { adapter.set_geometry(adapter.geometry()); }
+            if let Some(adapter) = self.ivars().upgrade() { adapter.restore_placement(); }
         }
     }
     unsafe impl NSObjectProtocol for DisplayObserver {}

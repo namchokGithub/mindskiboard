@@ -195,6 +195,10 @@ volume 0–1. macOS geometry uses AppKit points with a bottom-left origin;
 Windows stores the outer top-left position in physical pixels and the client
 size in 96-DPI units. Do not copy geometry between OSes.
 
+`geometry` is the place and size you chose. While its screen is missing or too
+small, the keyboard moves to the nearest screen or shrinks, and it returns when
+the screen is back. Moving or resizing it by hand sets a new place.
+
 An invalid or newer settings file is left untouched: defaults are used and
 saving is refused until the file is repaired and the app restarted. Saving
 refuses symlinks and files changed externally, and replaces the file through a

@@ -266,7 +266,7 @@ pub(super) fn theme_display_name(id: &str) -> &'static str {
 /// Makes the window taller for the candidate strip, or shorter without it.
 pub(super) fn fit_strip(state: &mut State) {
     // Before the window exists there is nothing to resize.
-    let Some(window) = platform::geometry() else {
+    let Some(window) = platform::wanted_geometry() else {
         return;
     };
     let before = (

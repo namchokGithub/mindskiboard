@@ -17,7 +17,7 @@ pub use host::{
     configure_tray_menu_window, configure_tray_submenu_window, geometry, initialize, install_tray,
     is_click_outside_keyboard, is_click_outside_popovers, is_mouse_button_down, quit,
     reset_geometry, resize_by, set_always_on_top, set_backdrop, set_collapsed, set_opacity,
-    set_remap_indicator, set_visible, set_window_size, system_is_dark,
+    set_remap_indicator, set_visible, set_window_size, system_is_dark, wanted_geometry,
 };
 pub use tap::{RemapHook, foreground_target_ok, start_remap_hook};
 
