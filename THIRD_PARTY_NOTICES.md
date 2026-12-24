@@ -11,6 +11,7 @@ each under its own license.
 | Rust standard library | [rust-lang/rust](https://github.com/rust-lang/rust) | MIT OR Apache-2.0, used under MIT |
 | Japanese dictionary (`packs/japanese`) | Mozc open-source dictionary, converted by [ki-osk-lang-content](https://github.com/jjtc/ki-osk-lang-content) 0.1.1 | BSD-3-Clause, NAIST/ICOT, public domain |
 | Chinese dictionary (`packs/chinese`) | [rime-pinyin-simp](https://github.com/rime/rime-pinyin-simp), compiled by MindsKiBoard | Apache-2.0, text in `packs/chinese/LICENSE` |
+| Korean word list (`packs/korean`) | [FrequencyWords](https://github.com/hermitdave/FrequencyWords) by Hermit Dave, from [OpenSubtitles 2018](http://opus.nlpl.eu/OpenSubtitles2018.php) of [OpenSubtitles](http://www.opensubtitles.org/); filtered by MindsKiBoard with nouns of [mecab-ko-dic](https://bitbucket.org/eunjeon/mecab-ko-dic) (Apache-2.0) | CC BY-SA 4.0, text in `packs/korean/LICENSE`; the changes are in `packs/korean/README.md` |
 | `librime` 1.19.0 | [rime/librime](https://github.com/rime/librime), official build | BSD-3-Clause |
 
 The official `librime` build contains LevelDB, marisa-trie, OpenCC, yaml-cpp,

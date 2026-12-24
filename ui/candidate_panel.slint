@@ -84,7 +84,8 @@ export struct CandidateData {
     can-resize: bool,
 }
 
-// Unfinished Japanese or Chinese text above its candidates.
+// Unfinished Japanese or Chinese text above its candidates, or only words for
+// Korean, whose text is in the target.
 export component CandidateView inherits Rectangle {
     in property <CandidateData> view;
     // Lower rows for the strip inside the keyboard (60px instead of 76px).
@@ -109,6 +110,7 @@ export component CandidateView inherits Rectangle {
     animate shown-phase { duration: 130ms; easing: ease-out; }
     property <float> appear: clamp(1 - (root.shown-count - root.shown-phase), 0, 1);
 
+    property <bool> words-only: root.view.picked == "" && root.view.active == "" && root.view.rest == "";
     property <length> reading-height: root.dense ? 27px : 30px;
 
     reading := Rectangle {
@@ -188,7 +190,7 @@ export component CandidateView inherits Rectangle {
 
     Rectangle {
         x: 6px;
-        y: root.dense ? 30px : 38px;
+        y: root.words-only ? (parent.height - self.height) / 2 : root.dense ? 30px : 38px;
         width: parent.width - 12px - 64px;
         height: root.dense ? 28px : 32px;
         clip: true;

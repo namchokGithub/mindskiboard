@@ -80,7 +80,7 @@ fn units(text: &str) -> usize {
 
 /// End of the page that starts at `start`: what fits a row, at least one
 /// candidate and at most nine.
-fn page_end(candidates: &[String], start: usize, units_per_row: usize) -> usize {
+pub(super) fn page_end(candidates: &[String], start: usize, units_per_row: usize) -> usize {
     let mut used = 0;
     let mut end = start;
     while end < candidates.len() && end - start < PAGE_LIMIT {
@@ -93,7 +93,7 @@ fn page_end(candidates: &[String], start: usize, units_per_row: usize) -> usize 
     end
 }
 
-fn digit(key: Key) -> Option<usize> {
+pub(super) fn digit(key: Key) -> Option<usize> {
     use Key::*;
     [
         Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9,
@@ -104,7 +104,7 @@ fn digit(key: Key) -> Option<usize> {
 
 /// Keys that would edit the target or type into it: they do nothing while the
 /// target cannot show the composition.
-fn unused(key: Key) -> bool {
+pub(super) fn unused(key: Key) -> bool {
     use Key::*;
     matches!(
         key,

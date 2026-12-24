@@ -194,13 +194,24 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
       the other languages keep it on.
 - [ ] Both OSes, Remap on: `ha`, then `1` on the real numpad, then `n` keeps the
       1 (2-Set and Romaja).
-- [ ] Remap on, a Korean syllable open: a key outside the ANSI set (the extra
-      ISO key beside left Shift) still passes without ending the syllable, so the
-      next letter can delete what it typed. On Windows right Shift also reaches
-      the router as an unknown key and must not end it.
-- [ ] Later: offer the written form of text typed by sound (감사합니다 for
-      `gamsahamnida`) in the candidate strip. Needs a Korean word list with a
-      suitable license first.
+- [ ] Remap on, a Korean syllable open: a key outside the ANSI set (the extra ISO
+      key beside left Shift) ends it. On Windows right Shift must not end it.
+
+### Korean word suggestions (implemented 2026-12-24)
+
+[Spec](superpowers/specs/2026-12-24-korean-suggestions-design.md).
+
+- [ ] Both OSes, in a native app and a browser, with the mouse and with Remap on:
+      `gamsahamnida` and a choice give 감사합니다 with nothing else changed; also
+      after some Backspaces, and with Enter held down on the choice.
+- [ ] Both OSes: type a word, click elsewhere or switch apps, then type and choose:
+      the text before the click stays. Also with a quick trackpad or touch tap.
+- [ ] Both OSes: a browser address bar that completes text by itself. A choice
+      sends Backspaces, and the first may only remove the completion.
+- [ ] Both OSes: the strip after a restart with Romaja saved, for 2-Set (none), and
+      the floating panel while the keyboard is hidden.
+- [ ] CPU while typing Romaja with suggestions, and memory, against the values of
+      2026-12-24 in the changelog.
 
 ### Window geometry
 
@@ -265,7 +276,8 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
 - Apps without an AX focused element (Chromium) are tracked by PID: a field
   change inside the app does not end a held-key repeat or a composition, but a
   click outside the keyboard or a hardware key press does end a composition.
-- The composition watcher may miss a hardware key tap shorter than 40 ms.
+- The composition watcher may miss a hardware key tap shorter than 40 ms while
+  Remap is off. A Romaja suggestion chosen after it can delete the typed character.
 - Inline Hangul replacement may look odd in fields with autocomplete (for
   example a browser address bar); not yet evaluated.
 - Ad-hoc signed macOS builds lose the Accessibility grant on rebuild.

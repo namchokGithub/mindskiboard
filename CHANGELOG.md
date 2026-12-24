@@ -18,6 +18,20 @@ the 2026-12-07 P1 closure unless stated.
   2-Set stays the default. The rules are our own, with no new dependency. Checked with unit tests, including every modern syllable, and
   offscreen renders. Runtime on both OSes: pending.
 
+- Romaja suggests words in a strip above the keys, or in the floating panel while
+  the keyboard is hidden or collapsed: the written form of text typed
+  by sound (`gamsahamnida` offers 감사합니다) and longer words. A click, or Down
+  and then a digit or Enter, chooses one; nothing changes without a choice.
+  Settings > Languages > Word suggestions turns it off. The list has 64,558 words
+  (CC BY-SA 4.0). Measured on an Apple M4 in a release build: loading takes 35 ms,
+  the slowest search 0.03 ms, and the list about 2.4 MB. For 38 words spelled as
+  learners hear them, the right word came first for at least 33. Checked with
+  unit tests and offscreen renders; runtime on both OSes: pending.
+- An open Korean syllable or word also ends on a mouse tap shorter than 40 ms, on
+  a key outside the ANSI set with Remap on, on a hardware key while Secure Input
+  hides it from Remap, and when only a part of the text was sent. Before, the next
+  letter could delete text it did not type. Checked with unit tests except the
+  native mouse and Secure Input queries; runtime pending.
 - Animations: a pressed key sinks and changes color (40 ms) and comes back
   (90 ms), hover and latched keys fade, labels cross-fade on a language change
   (120 ms), and the first candidates fade and slide in (130 ms). Nothing is drawn

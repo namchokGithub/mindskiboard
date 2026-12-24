@@ -54,7 +54,7 @@ pub fn classify(key: Key) -> KeyClass {
 
 /// Keys an open candidate panel uses although they normally pass: the target
 /// must not move its caret or receive a keypad character meanwhile.
-pub fn captured_by_panel(key: Key) -> bool {
+fn captured_by_panel(key: Key) -> bool {
     use Key::*;
     classify(key) == KeyClass::Editing
         || matches!(
@@ -76,6 +76,12 @@ pub fn captured_by_panel(key: Key) -> bool {
                 | Numpad8
                 | Numpad9
         )
+}
+
+/// Whether the panel uses `key` now, although it is not typed.
+pub fn taken_by_panel(key: Key, shift: bool, kind: Composition) -> bool {
+    (kind.takes_keys() && captured_by_panel(key))
+        || (kind == Composition::Suggested && key == Key::Down && !shift)
 }
 
 /// Chords the OS reserves; they cannot be re-injected (Win+L on Windows;
@@ -227,8 +233,17 @@ impl Router {
     pub fn set_composition(&self, kind: Composition) {
         self.composition.store(kind as u8, Ordering::SeqCst);
     }
-    fn composition_is(&self, kind: Composition) -> bool {
-        self.composition.load(Ordering::SeqCst) == kind as u8
+    fn composition(&self) -> Composition {
+        let stored = self.composition.load(Ordering::SeqCst);
+        [
+            Composition::Inline,
+            Composition::Panel,
+            Composition::Suggested,
+            Composition::Choosing,
+        ]
+        .into_iter()
+        .find(|kind| *kind as u8 == stored)
+        .unwrap_or_default()
     }
     /// Drops further repeats of `key` until it is released, if it is held.
     pub fn mute_repeats(&self, key: Key) {
@@ -274,6 +289,13 @@ impl Router {
             return false;
         }
         let Some(key) = event.key else {
+            // It passes, and may type in the target or move the caret there.
+            let mut queue = self.lock_queue();
+            let open = self.composition().in_target() || !queue.items.is_empty();
+            let ended = matches!(queue.items.back(), Some((_, Queued::EndComposition)));
+            if event.down && self.enabled() && open && !ended {
+                queue.items.push_back((now_ms, Queued::EndComposition));
+            }
             return false;
         };
         let slot = key as usize;
@@ -302,7 +324,7 @@ impl Router {
             && self.target_ok.load(Ordering::SeqCst);
         let shortcut = event.modifiers.control || event.modifiers.alt || event.modifiers.meta;
         let typed = classify(key) == KeyClass::Remappable
-            || (self.composition_is(Composition::Panel) && captured_by_panel(key));
+            || taken_by_panel(key, event.modifiers.shift, self.composition());
         let press = Queued::Press {
             key,
             modifiers: event.modifiers,
@@ -329,7 +351,7 @@ impl Router {
                 false
             } else if queue.items.is_empty() && (shortcut || !typed) {
                 // It may type in the target or move the caret there.
-                if self.composition_is(Composition::Inline) {
+                if self.composition().in_target() {
                     queue.items.push_back((now_ms, Queued::EndComposition));
                 }
                 false
@@ -599,6 +621,46 @@ mod tests {
     }
 
     #[test]
+    fn choosing_takes_the_editing_keys() {
+        for key in [Key::Left, Key::Escape, Key::Down, Key::Delete, Key::Numpad1] {
+            let router = router();
+            router.set_composition(Composition::Choosing);
+            assert!(router.on_event(&down(key), 0), "{key:?}");
+            assert_eq!(router.drain(), (vec![press(key, true)], None), "{key:?}");
+        }
+        // A shortcut may change the target, which has the word already.
+        let router = router();
+        router.set_composition(Composition::Choosing);
+        let control = Modifiers {
+            control: true,
+            ..Modifiers::default()
+        };
+        assert!(!router.on_event(&with(down(Key::A), control), 0));
+        assert_eq!(router.drain(), (vec![Queued::EndComposition], None));
+    }
+
+    #[test]
+    fn suggestions_keep_only_down() {
+        let router = router();
+        router.set_composition(Composition::Suggested);
+        assert!(router.on_event(&down(Key::Down), 0));
+        assert_eq!(router.drain(), (vec![press(Key::Down, true)], None));
+        let ended = || (vec![Queued::EndComposition], None);
+        for key in [Key::Up, Key::Left, Key::Escape, Key::Delete, Key::Numpad1] {
+            assert!(!router.on_event(&down(key), 1), "{key:?}");
+            assert_eq!(router.drain(), ended(), "{key:?}");
+        }
+        router.on_event(&up(Key::Down), 2);
+        // Shift+Down selects text in the target.
+        let shift = Modifiers {
+            shift: true,
+            ..Modifiers::default()
+        };
+        assert!(!router.on_event(&with(down(Key::Down), shift), 3));
+        assert_eq!(router.drain(), ended());
+    }
+
+    #[test]
     fn panel_composition_passes_shortcuts_and_function_keys() {
         let router = router();
         router.set_composition(Composition::Panel);
@@ -669,6 +731,38 @@ mod tests {
             let ended = (vec![Queued::EndComposition], None);
             assert_eq!(router.drain(), ended, "{key:?}");
         }
+    }
+
+    #[test]
+    fn a_key_outside_the_ansi_set_ends_a_composition_in_the_target() {
+        let unmapped = HookEvent {
+            key: None,
+            ..down(Key::A)
+        };
+        let ended = || (vec![Queued::EndComposition], None);
+        for kind in [
+            Composition::Inline,
+            Composition::Suggested,
+            Composition::Choosing,
+        ] {
+            let router = router();
+            router.set_composition(kind);
+            // Held down: one end is enough.
+            assert!(!router.on_event(&unmapped, 0));
+            assert!(!router.on_event(&unmapped, 1));
+            assert_eq!(router.drain(), ended());
+            let released = HookEvent {
+                down: false,
+                ..unmapped
+            };
+            assert!(!router.on_event(&released, 2));
+            assert_eq!(router.drain(), (vec![], None));
+        }
+        // A letter still queued may open a composition.
+        let router = router();
+        router.on_event(&down(Key::A), 0);
+        router.on_event(&unmapped, 1);
+        assert_eq!(router.drain().0.last(), Some(&Queued::EndComposition));
     }
 
     #[test]

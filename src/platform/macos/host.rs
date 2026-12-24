@@ -418,9 +418,11 @@ pub fn is_mouse_button_down() -> bool {
     NSEvent::pressedMouseButtons() != 0
 }
 
-/// Whether a mouse button is down outside the keyboard and candidate panels.
+/// Whether a mouse button is down, or was pressed since the last call, outside
+/// the keyboard and candidate panels.
 pub fn is_click_outside_keyboard() -> bool {
-    if !is_mouse_button_down() {
+    let pressed = crate::platform::take_mouse_press();
+    if !pressed && !is_mouse_button_down() {
         return false;
     }
     let pt = NSEvent::mouseLocation();

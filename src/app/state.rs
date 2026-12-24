@@ -129,6 +129,21 @@ fn starts_over(kind: Composition, current: Option<Place>, owner: Option<Place>) 
     }
 }
 
+/// Whether a click may choose a word now. The choice replaces text in the
+/// target with Backspace, which deletes more with a shortcut modifier.
+fn may_choose(kind: Composition, modifiers: EngineModifiers) -> bool {
+    !(kind.in_target() && modifiers.shortcut)
+}
+
+/// Whether the engine may rely on its last output. Text in the target is only
+/// known when all of it arrived; `kind` is the composition after the press.
+fn arrived(kind: Composition, result: &Result<u64, InputError>) -> bool {
+    match result {
+        Ok(_) => true,
+        Err(error) => !kind.in_target() && !nothing_sent(error),
+    }
+}
+
 /// Whether a failed delivery left the target unchanged.
 fn nothing_sent(error: &InputError) -> bool {
     !matches!(error, InputError::DeliveryFailed { accepted, .. } if *accepted > 0)
@@ -145,8 +160,9 @@ impl State {
         theme: config::Theme,
     ) -> Self {
         let expanded_height = settings.geometry.height.clamp(MIN_HEIGHT, MAX_HEIGHT);
-        let engine_pending = engine::needs_pack(&keymap.id, settings.key_code_output);
-        let engine = if engine_pending {
+        let needs_pack = engine::needs_pack(&keymap.id, settings.key_code_output);
+        let engine_pending = needs_pack || engine::offers_words(&keymap.id, &settings);
+        let engine = if needs_pack {
             engine::passthrough()
         } else {
             engine::for_layout(&keymap, &settings, None).0
@@ -271,7 +287,13 @@ impl State {
             _ => {}
         }
     }
-    /// Whether the active engine shows unfinished text in the panel.
+    /// Offers Korean words while typing Romaja. Hangul in the target stays.
+    pub(super) fn set_korean_suggestions(&mut self, on: bool) {
+        self.settings.korean_suggestions = on;
+        self.end_composition();
+        self.create_engine();
+    }
+    /// Whether the active engine shows text or words in the panel.
     pub(super) fn uses_panel(&self) -> bool {
         self.engine.uses_panel()
     }
@@ -362,7 +384,7 @@ impl State {
     fn composition_changed(&mut self) {
         let kind = self.composition();
         self.router.set_composition(kind);
-        let open = kind == Composition::Panel;
+        let open = self.panel().is_some();
         if open || std::mem::replace(&mut self.panel_open, open) {
             (self.panel_changed)();
         }
@@ -383,6 +405,15 @@ impl State {
     pub(super) fn act(&mut self, action: PanelAction) -> Result<u64, InputError> {
         self.attempts += 1;
         self.end_composition_if_moved();
+        let modifiers = stroke_modifiers(
+            self.keyboard.modifiers(),
+            self.input.physical_modifiers(),
+            None,
+            self.caps_lock,
+        );
+        if !may_choose(self.composition(), modifiers) {
+            return self.input.target();
+        }
         let outputs = self.engine.act(action);
         self.deliver(outputs, None, None)
     }
@@ -471,7 +502,7 @@ impl State {
             self.errors += 1;
         }
         self.engine
-            .settle(!matches!(&result, Err(error) if nothing_sent(error)));
+            .settle(arrived(self.engine.composition(), &result));
         self.composition_changed();
         result
     }
@@ -533,8 +564,11 @@ pub(super) struct AuxWindows {
 
 #[cfg(test)]
 mod tests {
-    use super::{KeyChoice, STRIP_ROOM, State, engine_modifiers, nothing_sent, starts_over};
-    use crate::engine::{Composition, EngineModifiers, InputEngine, Output};
+    use super::{
+        KeyChoice, STRIP_ROOM, State, arrived, engine_modifiers, may_choose, nothing_sent,
+        starts_over,
+    };
+    use crate::engine::{Composition, EngineModifiers, InputEngine, Output, PanelView};
     use crate::keyboard::{InputError, Key, Modifiers, Place};
     use std::path::{Path, PathBuf};
 
@@ -600,6 +634,70 @@ mod tests {
         state.set_key_code_output(true);
         assert_eq!(state.take_strip_change(), Some(-STRIP_ROOM));
         assert_eq!(state.expanded_height, height);
+    }
+
+    #[test]
+    fn strip_room_follows_the_korean_choice() {
+        let mut state = state("korean");
+        // Neither 2-Set nor Romaja without its word list needs room.
+        for turn_off in [
+            (|state| state.set_second_keys(false)) as fn(&mut State),
+            |state| state.set_korean_suggestions(false),
+        ] {
+            state.engine = Box::new(Open(true));
+            assert_eq!(state.take_strip_change(), Some(STRIP_ROOM));
+            turn_off(&mut state);
+            assert_eq!(state.take_strip_change(), Some(-STRIP_ROOM));
+        }
+    }
+
+    #[test]
+    fn a_saved_romaja_choice_loads_its_words_after_launch() {
+        let launch = |change: fn(&mut crate::config::Settings)| {
+            let mut settings = crate::config::Settings {
+                korean_romaja: true,
+                ..Default::default()
+            };
+            change(&mut settings);
+            let root = Path::new("");
+            State::new(
+                settings,
+                None,
+                PathBuf::new(),
+                String::new(),
+                crate::config::load_form_factor(root, "compact").0,
+                crate::config::load_keymap(root, "korean").0,
+                crate::config::load_theme(root, "neutral").0,
+            )
+        };
+        let mut state = launch(|_| {});
+        assert!(state.engine_pending());
+        // Romaja types from the start, without the words.
+        assert!(!state.uses_os_source());
+        assert_eq!(press(&mut state, Key::H), [Output::Text("ㅎ".into())]);
+        assert!(state.load_engine());
+        assert!(!state.engine_pending());
+        for without in [
+            (|settings| settings.korean_romaja = false) as fn(&mut crate::config::Settings),
+            |settings| settings.korean_suggestions = false,
+            |settings| settings.key_code_output = true,
+        ] {
+            assert!(!launch(without).engine_pending());
+        }
+    }
+
+    #[test]
+    fn a_held_shortcut_key_never_deletes_with_a_choice() {
+        let held = |shortcut| EngineModifiers {
+            shortcut,
+            ..Default::default()
+        };
+        for kind in [Composition::Suggested, Composition::Choosing] {
+            assert!(!may_choose(kind, held(true)));
+            assert!(may_choose(kind, held(false)));
+        }
+        // Nothing of it is in the target yet.
+        assert!(may_choose(Composition::Panel, held(true)));
     }
 
     #[test]
@@ -754,6 +852,68 @@ mod tests {
     }
 
     #[test]
+    fn a_moved_target_drops_the_word() {
+        let owner = place(1, 7, Some(1));
+        for kind in [Composition::Suggested, Composition::Choosing] {
+            assert!(starts_over(kind, None, owner));
+            assert!(starts_over(kind, place(2, 7, Some(2)), owner));
+            assert!(!starts_over(kind, owner, owner));
+        }
+    }
+
+    /// Types in the target and offers a word until it is reset.
+    struct Offers(bool);
+    impl InputEngine for Offers {
+        fn press(&mut self, _: Key, _: EngineModifiers) -> Vec<Output> {
+            Vec::new()
+        }
+        fn composition(&self) -> Composition {
+            if self.0 {
+                Composition::Suggested
+            } else {
+                Composition::Inline
+            }
+        }
+        fn panel(&self) -> Option<PanelView> {
+            self.0.then(PanelView::default)
+        }
+        fn reset(&mut self) {
+            self.0 = false;
+        }
+    }
+
+    #[test]
+    fn suggestions_open_and_close_the_strip() {
+        let mut state = state("korean");
+        let changes = std::rc::Rc::new(std::cell::Cell::new(0));
+        let count = changes.clone();
+        state.panel_changed = Box::new(move || count.set(count.get() + 1));
+        state.engine = Box::new(Offers(false));
+        state.composition_changed();
+        assert_eq!(changes.get(), 0);
+        state.engine = Box::new(Offers(true));
+        state.composition_changed();
+        state.composition_changed();
+        assert_eq!(changes.get(), 2);
+        state.end_composition();
+        assert_eq!(changes.get(), 3);
+        state.end_composition();
+        assert_eq!(changes.get(), 3);
+    }
+
+    #[test]
+    fn suggestions_can_be_turned_off() {
+        let mut state = state("korean");
+        state.set_second_keys(true);
+        press(&mut state, Key::H);
+        state.set_korean_suggestions(false);
+        assert!(!state.settings.korean_suggestions);
+        // The shown letter stays in the target.
+        assert_eq!(state.composition(), Composition::None);
+        assert_eq!(press(&mut state, Key::A), [Output::Text("아".into())]);
+    }
+
+    #[test]
     fn only_an_unsent_failure_restores_the_composition() {
         assert!(nothing_sent(&InputError::NoTarget));
         assert!(nothing_sent(&InputError::PermissionDenied));
@@ -763,6 +923,21 @@ mod tests {
             message: "x".into(),
             accepted: 2,
         }));
+    }
+
+    #[test]
+    fn a_partly_sent_change_ends_a_composition_in_the_target() {
+        let partly = Err(InputError::DeliveryFailed {
+            message: "x".into(),
+            accepted: 2,
+        });
+        for kind in [Composition::Inline, Composition::Suggested] {
+            assert!(!arrived(kind, &partly));
+            assert!(arrived(kind, &Ok(1)));
+        }
+        // The panel must not commit the same text twice.
+        assert!(arrived(Composition::None, &partly));
+        assert!(!arrived(Composition::None, &Err(InputError::NoTarget)));
     }
 
     #[test]

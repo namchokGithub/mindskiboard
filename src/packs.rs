@@ -47,6 +47,12 @@ pub const CHINESE: &[PackFile] = &[
     },
 ];
 
+/// Written by `scripts/korean-words.py`.
+pub const KOREAN: &[PackFile] = &[PackFile {
+    path: "korean/words.txt",
+    sha256: "ddd380d88a11cc019fb53a5cbf24d50978f43e544f8be124936e7dfb9b568bc2",
+}];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PackError {
     Missing,

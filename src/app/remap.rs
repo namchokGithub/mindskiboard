@@ -6,7 +6,7 @@ use super::state::{AuxWindows, State};
 use super::{key_view, should_repeat, watch_composition};
 use crate::MainWindow;
 use crate::engine::Composition;
-use crate::input::{KeyClass, Notice, Queued, captured_by_panel, classify};
+use crate::input::{KeyClass, Notice, Queued, classify, taken_by_panel};
 use crate::keyboard::{InputError, Key, Modifiers};
 use crate::platform;
 use slint::ComponentHandle;
@@ -187,12 +187,14 @@ enum Route {
 /// which ends text shown in the target but not text shown in the panel.
 fn route((key, modifiers, remap): (Key, Modifiers, bool), kind: Composition) -> Route {
     let shortcut = modifiers.control || modifiers.alt || modifiers.meta;
-    let panel = kind == Composition::Panel;
-    let used = classify(key) == KeyClass::Remappable || captured_by_panel(key);
-    if remap || (panel && !shortcut && used) {
+    let typed = kind.takes_keys() && classify(key) == KeyClass::Remappable;
+    let used = typed || taken_by_panel(key, modifiers.shift, kind);
+    if remap || (!shortcut && used) {
         Route::Engine
     } else {
-        Route::Physical { end: !panel }
+        Route::Physical {
+            end: kind != Composition::Panel,
+        }
     }
 }
 
@@ -326,6 +328,25 @@ mod tests {
         assert_eq!(route(press, Composition::Panel), Route::Engine);
         assert_eq!(
             route(press, Composition::Inline),
+            Route::Physical { end: true }
+        );
+    }
+
+    #[test]
+    fn late_down_enters_the_suggestions() {
+        let kind = Composition::Suggested;
+        assert_eq!(route((Key::Down, NONE, false), kind), Route::Engine);
+        let shift = Modifiers {
+            shift: true,
+            ..NONE
+        };
+        for press in [(Key::Left, NONE, false), (Key::Down, shift, false)] {
+            assert_eq!(route(press, kind), Route::Physical { end: true });
+        }
+        let kind = Composition::Choosing;
+        assert_eq!(route((Key::Left, NONE, false), kind), Route::Engine);
+        assert_eq!(
+            route((Key::C, CONTROL, false), kind),
             Route::Physical { end: true }
         );
     }

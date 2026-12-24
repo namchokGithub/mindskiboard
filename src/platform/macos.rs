@@ -60,6 +60,22 @@ unsafe extern "C" {
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
     fn CGEventSourceKeyState(state_id: i32, key: u16) -> bool;
+    fn CGEventSourceCounterForEventType(state_id: i32, event_type: u32) -> u32;
+}
+
+/// Whether a hardware mouse button went down since the last call. A quick tap
+/// can start and end between two checks of the button state.
+pub fn take_mouse_press() -> bool {
+    thread_local! {
+        static SEEN: Cell<u32> = const { Cell::new(0) };
+    }
+    // Left, right and other buttons down, counted by the HID system state.
+    let presses = [1, 3, 25]
+        .into_iter()
+        // SAFETY: public synchronous query of an event count.
+        .map(|kind| unsafe { CGEventSourceCounterForEventType(1, kind) })
+        .fold(0, u32::wrapping_add);
+    SEEN.replace(presses) != presses
 }
 
 /// Whether any non-modifier key is down on a hardware keyboard. Reads only a

@@ -1,11 +1,15 @@
 //! Romaja engine for Korean: Latin letters spell Hangul, by the Revised
 //! Romanization of the written form. The Hangul is shown inline in the target,
 //! as for 2-Set. A capital letter starts a new syllable.
-//! The letters are typed text: never log them.
+//! With a word list, the panel offers the written form and longer words. The
+//! target changes only when one is chosen.
+//! The letters and the word are typed text: never log them.
 
+use super::composer::{PAGE_UNITS, digit, page_end, unused};
 use super::direct::label_text;
 use super::hangul::syllable;
-use super::{Composition, EngineModifiers, InputEngine, Output};
+use super::korean_words::Words;
+use super::{Composition, EngineModifiers, InputEngine, Output, PanelAction, PanelView};
 use crate::keyboard::Key;
 use crate::layout::{KeyLabel, Keymap};
 use std::collections::BTreeMap;
@@ -196,14 +200,28 @@ pub struct Romaja {
     letters: String,
     /// What the target shows for `letters`.
     shown: String,
+    /// For suggestions; without them the fields below stay empty.
+    words: Option<Words>,
+    /// The syllables before `shown` since the last space or other end of a
+    /// word. A choice replaces them too.
+    word: String,
+    suggestions: Vec<String>,
+    /// The chosen suggestion while the keys work in the strip.
+    highlighted: Option<usize>,
+    page_units: usize,
 }
 
 impl Romaja {
-    pub fn new(keymap: &Keymap) -> Self {
+    pub fn new(keymap: &Keymap, words: Option<Words>) -> Self {
         Self {
             keys: keymap.keys.clone(),
             letters: String::new(),
             shown: String::new(),
+            words,
+            word: String::new(),
+            suggestions: Vec::new(),
+            highlighted: None,
+            page_units: PAGE_UNITS,
         }
     }
 
@@ -232,26 +250,101 @@ impl Romaja {
         let settled = units.len().saturating_sub(open);
         self.shown = text.chars().skip(settled).collect();
         if settled > 0 {
+            if self.words.is_some() {
+                self.word.extend(text.chars().take(settled));
+            }
             self.letters.drain(..units[settled].start);
         }
+        self.refresh();
         outputs
+    }
+
+    /// Finds the suggestions for the changed word.
+    fn refresh(&mut self) {
+        self.highlighted = None;
+        if let Some(words) = &self.words {
+            self.suggestions = words.suggest(&self.typed());
+        }
+    }
+
+    /// What a choice replaces in the target.
+    fn typed(&self) -> String {
+        format!("{}{}", self.word, self.shown)
+    }
+
+    /// The suggestions that fit in the panel: there is only one page.
+    fn offered(&self) -> &[String] {
+        &self.suggestions[..page_end(&self.suggestions, 0, self.page_units)]
+    }
+
+    fn choose(&mut self, index: usize) -> Vec<Output> {
+        let Some(choice) = self.offered().get(index).cloned() else {
+            return Vec::new();
+        };
+        let typed = self.typed();
+        let same = typed
+            .chars()
+            .zip(choice.chars())
+            .take_while(|(old, new)| old == new)
+            .count();
+        let mut outputs = vec![Output::Key(Key::Backspace); typed.chars().count() - same];
+        outputs.push(Output::Text(choice.chars().skip(same).collect()));
+        self.commit();
+        outputs
+    }
+
+    /// Keys with a meaning in the panel. `None` leaves it and lets `key` type.
+    fn choosing_key(&mut self, key: Key, shift: bool, at: usize) -> Option<Vec<Output>> {
+        if let Some(index) = digit(key).filter(|_| !shift) {
+            return Some(self.choose(index));
+        }
+        match key {
+            Key::Enter => return Some(self.choose(at)),
+            Key::Left => self.highlighted = Some(at.saturating_sub(1)),
+            Key::Right => self.highlighted = Some((at + 1).min(self.offered().len() - 1)),
+            Key::Escape | Key::Up => self.highlighted = None,
+            Key::Down | Key::PageUp | Key::PageDown => {}
+            key if unused(key) => {}
+            _ => {
+                self.highlighted = None;
+                return None;
+            }
+        }
+        Some(Vec::new())
     }
 
     /// Ends composition, leaving the shown text in the target.
     fn commit(&mut self) {
         self.letters.clear();
         self.shown.clear();
+        self.word.clear();
+        self.suggestions.clear();
+        self.highlighted = None;
     }
 }
 
 impl InputEngine for Romaja {
     fn press(&mut self, key: Key, modifiers: EngineModifiers) -> Vec<Output> {
-        if key == Key::Backspace
-            && !modifiers.shortcut
-            && let Some(unit) = hangul(&self.letters).last()
+        if let Some(at) = self.highlighted.filter(|_| !modifiers.shortcut)
+            && let Some(outputs) = self.choosing_key(key, modifiers.shift, at)
         {
-            self.letters.truncate(unit.last_jamo);
-            return self.update();
+            return outputs;
+        }
+        let plain = !modifiers.shortcut && !modifiers.shift;
+        if key == Key::Down && plain && !self.suggestions.is_empty() {
+            self.highlighted = Some(0);
+            return Vec::new();
+        }
+        if key == Key::Backspace && !modifiers.shortcut {
+            if let Some(unit) = hangul(&self.letters).last() {
+                self.letters.truncate(unit.last_jamo);
+                return self.update();
+            }
+            // A finished syllable: the target removes it, and so does the word.
+            if self.word.pop().is_some() {
+                self.refresh();
+                return vec![Output::Key(key)];
+            }
         }
         let label = self.keys.get(&key).filter(|_| !modifiers.shortcut);
         let Some(label) = label else {
@@ -283,7 +376,11 @@ impl InputEngine for Romaja {
     }
 
     fn composition(&self) -> Composition {
-        if self.letters.is_empty() {
+        if self.highlighted.is_some() {
+            Composition::Choosing
+        } else if !self.suggestions.is_empty() {
+            Composition::Suggested
+        } else if self.letters.is_empty() && self.word.is_empty() {
             Composition::None
         } else {
             Composition::Inline
@@ -301,6 +398,31 @@ impl InputEngine for Romaja {
 
     fn set_keys(&mut self, keymap: &Keymap) {
         self.keys = keymap.keys.clone();
+    }
+
+    fn uses_panel(&self) -> bool {
+        self.words.is_some()
+    }
+
+    fn panel(&self) -> Option<PanelView> {
+        (!self.suggestions.is_empty()).then(|| PanelView {
+            candidates: self.offered().to_vec(),
+            highlighted: self.highlighted,
+            ..Default::default()
+        })
+    }
+
+    fn act(&mut self, action: PanelAction) -> Vec<Output> {
+        match action {
+            PanelAction::Pick(index) => self.choose(index),
+            _ => Vec::new(),
+        }
+    }
+
+    fn set_page_units(&mut self, units: usize) {
+        self.page_units = units;
+        let last = self.offered().len().saturating_sub(1);
+        self.highlighted = self.highlighted.map(|at| at.min(last));
     }
 }
 
@@ -352,7 +474,7 @@ mod tests {
     }
 
     fn engine() -> Romaja {
-        Romaja::new(&load_keymap(Path::new(""), "english").0)
+        Romaja::new(&load_keymap(Path::new(""), "english").0, None)
     }
 
     /// Presses the key for `c` (a capital holds Shift, `<` is Backspace) and
@@ -524,5 +646,238 @@ mod tests {
         }
         press(&mut engine, &mut target, 'a', false);
         assert_eq!(target, "하A나");
+    }
+
+    const PLAIN: EngineModifiers = EngineModifiers {
+        shift: false,
+        caps_lock: false,
+        shortcut: false,
+    };
+
+    /// An engine with a word list, after typing `input`.
+    fn suggesting(input: &str) -> (Romaja, String) {
+        let words = "안녕하세요 감사합니다 안녕히 감사를 안녕들 안녕";
+        let words = Words::load(words.replace(' ', "\n").into_bytes()).unwrap();
+        let keymap = load_keymap(Path::new(""), "english").0;
+        let (mut engine, mut target) = (Romaja::new(&keymap, Some(words)), String::new());
+        for c in input.chars() {
+            press(&mut engine, &mut target, c, false);
+            engine.settle(true);
+        }
+        (engine, target)
+    }
+
+    fn apply(target: &mut String, outputs: Vec<Output>) {
+        for output in outputs {
+            match output {
+                Output::Text(text) => target.push_str(&text),
+                Output::Key(Key::Backspace) => drop(target.pop()),
+                Output::Key(other) => panic!("unexpected key {other:?}"),
+            }
+        }
+    }
+
+    fn offered(engine: &Romaja) -> Vec<String> {
+        engine.panel().map_or(Vec::new(), |view| view.candidates)
+    }
+
+    #[test]
+    fn suggests_while_typing() {
+        assert!(!engine().uses_panel());
+        let (engine, target) = suggesting("gamsahamnida");
+        assert_eq!(target, "감사함니다");
+        assert!(engine.uses_panel());
+        assert_eq!(engine.composition(), Composition::Suggested);
+        let view = engine.panel().unwrap();
+        assert_eq!(
+            view,
+            PanelView {
+                candidates: vec!["감사합니다".into()],
+                ..Default::default()
+            }
+        );
+        let (engine, _) = suggesting("gam");
+        assert_eq!(engine.panel(), None);
+        assert_eq!(engine.composition(), Composition::Inline);
+    }
+
+    #[test]
+    fn typing_is_the_same_with_suggestions() {
+        for (letters, hangul) in WORDS {
+            assert_eq!(suggesting(letters).1, hangul, "{letters}");
+        }
+        for input in ["annyeong gamsa1", "annyeong<<<<<<<<<", "hafa,ha"] {
+            assert_eq!(suggesting(input).1, typed(input), "{input}");
+        }
+    }
+
+    #[test]
+    fn a_choice_replaces_the_word() {
+        let (mut engine, mut target) = suggesting("annyeong gamsahamnida");
+        let outputs = engine.act(PanelAction::Pick(0));
+        assert_eq!(outputs.len(), 4);
+        assert_eq!(outputs[3], Output::Text("합니다".into()));
+        apply(&mut target, outputs);
+        assert_eq!(target, "안녕 감사합니다");
+        assert_eq!(engine.composition(), Composition::None);
+        assert_eq!(engine.panel(), None);
+        assert_eq!(engine.act(PanelAction::Pick(0)), []);
+        // The next syllable is a new word.
+        press(&mut engine, &mut target, 'm', false);
+        press(&mut engine, &mut target, 'a', false);
+        assert_eq!(target, "안녕 감사합니다마");
+    }
+
+    #[test]
+    fn a_choice_after_backspace_replaces_what_is_left() {
+        // `yo` is one jamo; finished syllables go at once.
+        for (input, left) in [
+            ("annyeonghaseyo<<", "안녕하"),
+            ("annyeonghaseyo<", "안녕하세"),
+            ("annyeongdeul<<<", "안녕"),
+        ] {
+            let (mut engine, mut target) = suggesting(input);
+            assert_eq!(target, left, "{input}");
+            assert_eq!(offered(&engine)[0], "안녕하세요", "{input}");
+            let outputs = engine.act(PanelAction::Pick(0));
+            apply(&mut target, outputs);
+            assert_eq!(target, "안녕하세요", "{input}");
+        }
+        // Everything removed, and one Backspace more.
+        let (mut engine, _) = suggesting("annyeong<<<<<<<<");
+        assert_eq!(engine.composition(), Composition::None);
+        assert_eq!(
+            engine.press(Key::Backspace, PLAIN),
+            [Output::Key(Key::Backspace)]
+        );
+    }
+
+    #[test]
+    fn nothing_before_a_boundary_is_deleted() {
+        let shortcut = EngineModifiers {
+            shortcut: true,
+            ..PLAIN
+        };
+        let caps_lock = EngineModifiers {
+            caps_lock: true,
+            ..PLAIN
+        };
+        let ends: [&dyn Fn(&mut Romaja); 11] = [
+            &|engine| drop(engine.press(Key::Space, PLAIN)),
+            &|engine| drop(engine.press(Key::Digit1, PLAIN)),
+            &|engine| drop(engine.press(Key::Comma, PLAIN)),
+            &|engine| drop(engine.press(Key::Enter, PLAIN)),
+            &|engine| drop(engine.press(Key::Tab, PLAIN)),
+            &|engine| drop(engine.press(Key::Left, PLAIN)),
+            &|engine| drop(engine.press(Key::Down, shortcut)),
+            &|engine| drop(engine.press(Key::A, caps_lock)),
+            &|engine| drop(engine.press(Key::F, PLAIN)),
+            &|engine| engine.reset(),
+            &|engine| engine.settle(false),
+        ];
+        for (index, end) in ends.iter().enumerate() {
+            let (mut engine, _) = suggesting("annyeong");
+            assert!(!offered(&engine).is_empty());
+            end(&mut engine);
+            assert_eq!(engine.composition(), Composition::None, "{index}");
+            assert_eq!(engine.panel(), None, "{index}");
+            assert_eq!(engine.act(PanelAction::Pick(0)), [], "{index}");
+            assert_eq!(
+                engine.press(Key::Backspace, PLAIN),
+                [Output::Key(Key::Backspace)],
+                "{index}"
+            );
+            assert_eq!(engine.composition(), Composition::None, "{index}");
+        }
+    }
+
+    #[test]
+    fn digits_type_until_the_strip_is_entered() {
+        let (mut engine, _) = suggesting("annyeong");
+        assert_eq!(engine.press(Key::Digit1, PLAIN), [Output::Text("1".into())]);
+        let (mut engine, mut target) = suggesting("annyeong");
+        assert_eq!(engine.press(Key::Down, PLAIN), []);
+        assert_eq!(engine.composition(), Composition::Choosing);
+        assert_eq!(engine.panel().unwrap().highlighted, Some(0));
+        assert_eq!(engine.press(Key::Digit9, PLAIN), []);
+        assert_eq!(engine.composition(), Composition::Choosing);
+        let outputs = engine.press(Key::Digit2, PLAIN);
+        apply(&mut target, outputs);
+        assert_eq!(target, "안녕히");
+        assert_eq!(engine.composition(), Composition::None);
+    }
+
+    #[test]
+    fn keys_in_the_strip() {
+        let inside = || {
+            let (mut engine, target) = suggesting("annyeong");
+            engine.press(Key::Down, PLAIN);
+            (engine, target)
+        };
+        let (mut engine, mut target) = inside();
+        for (key, highlighted) in [
+            (Key::Left, 0),
+            (Key::Right, 1),
+            (Key::Right, 2),
+            (Key::Right, 2),
+            (Key::Left, 1),
+            (Key::Down, 1),
+            (Key::Tab, 1),
+            (Key::Delete, 1),
+            (Key::Numpad1, 1),
+        ] {
+            assert_eq!(engine.press(key, PLAIN), [], "{key:?}");
+            assert_eq!(engine.panel().unwrap().highlighted, Some(highlighted));
+        }
+        let outputs = engine.press(Key::Enter, PLAIN);
+        apply(&mut target, outputs);
+        assert_eq!(target, "안녕히");
+
+        for key in [Key::Escape, Key::Up] {
+            let (mut engine, _) = inside();
+            assert_eq!(engine.press(key, PLAIN), []);
+            assert_eq!(engine.composition(), Composition::Suggested);
+            assert_eq!(engine.panel().unwrap().highlighted, None);
+        }
+        for (c, result) in [('h', "안녕ㅎ"), (' ', "안녕 "), ('<', "안녀")] {
+            let (mut engine, mut target) = inside();
+            press(&mut engine, &mut target, c, false);
+            assert_eq!(target, result);
+            assert_ne!(engine.composition(), Composition::Choosing);
+        }
+    }
+
+    #[test]
+    fn down_passes_without_suggestions() {
+        for input in ["", "gam", "annyeong "] {
+            let (mut engine, _) = suggesting(input);
+            assert_eq!(
+                engine.press(Key::Down, PLAIN),
+                [Output::Key(Key::Down)],
+                "{input}"
+            );
+        }
+        // Shift+Down selects text in the target.
+        let (mut engine, _) = suggesting("annyeong");
+        let shift = EngineModifiers {
+            shift: true,
+            ..PLAIN
+        };
+        assert_eq!(engine.press(Key::Down, shift), [Output::Key(Key::Down)]);
+    }
+
+    #[test]
+    fn only_words_that_fit_are_shown() {
+        let (mut engine, _) = suggesting("annyeong");
+        assert_eq!(offered(&engine), ["안녕하세요", "안녕히", "안녕들"]);
+        engine.press(Key::Down, PLAIN);
+        engine.press(Key::Right, PLAIN);
+        engine.press(Key::Right, PLAIN);
+        engine.set_page_units(26);
+        assert_eq!(offered(&engine), ["안녕하세요", "안녕히"]);
+        assert_eq!(engine.panel().unwrap().highlighted, Some(1));
+        assert_eq!(engine.act(PanelAction::Pick(2)), []);
+        engine.set_page_units(1);
+        assert_eq!(offered(&engine), ["안녕하세요"]);
     }
 }

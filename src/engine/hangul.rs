@@ -10,16 +10,16 @@ use crate::keyboard::Key;
 use crate::layout::{KeyLabel, Keymap};
 use std::collections::BTreeMap;
 
-const CHOSEONG: [char; 19] = [
+pub(super) const CHOSEONG: [char; 19] = [
     'ㄱ', 'ㄲ', 'ㄴ', 'ㄷ', 'ㄸ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅃ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅉ', 'ㅊ', 'ㅋ',
     'ㅌ', 'ㅍ', 'ㅎ',
 ];
-const JUNGSEONG: [char; 21] = [
+pub(super) const JUNGSEONG: [char; 21] = [
     'ㅏ', 'ㅐ', 'ㅑ', 'ㅒ', 'ㅓ', 'ㅔ', 'ㅕ', 'ㅖ', 'ㅗ', 'ㅘ', 'ㅙ', 'ㅚ', 'ㅛ', 'ㅜ', 'ㅝ', 'ㅞ',
     'ㅟ', 'ㅠ', 'ㅡ', 'ㅢ', 'ㅣ',
 ];
 /// Final consonants; index + 1 is the syllable's jongseong index (0 = none).
-const JONGSEONG: [char; 27] = [
+pub(super) const JONGSEONG: [char; 27] = [
     'ㄱ', 'ㄲ', 'ㄳ', 'ㄴ', 'ㄵ', 'ㄶ', 'ㄷ', 'ㄹ', 'ㄺ', 'ㄻ', 'ㄼ', 'ㄽ', 'ㄾ', 'ㄿ', 'ㅀ', 'ㅁ',
     'ㅂ', 'ㅄ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ',
 ];
@@ -32,7 +32,7 @@ const COMPOUND_VOWELS: [(char, char, char); 7] = [
     ('ㅜ', 'ㅣ', 'ㅟ'),
     ('ㅡ', 'ㅣ', 'ㅢ'),
 ];
-const COMPOUND_FINALS: [(char, char, char); 11] = [
+pub(super) const COMPOUND_FINALS: [(char, char, char); 11] = [
     ('ㄱ', 'ㅅ', 'ㄳ'),
     ('ㄴ', 'ㅈ', 'ㄵ'),
     ('ㄴ', 'ㅎ', 'ㄶ'),

@@ -589,9 +589,23 @@ pub fn is_mouse_button_down() -> bool {
     unsafe { GetAsyncKeyState(VK_LBUTTON as i32) < 0 || GetAsyncKeyState(VK_RBUTTON as i32) < 0 }
 }
 
-/// Whether a mouse button is down outside the keyboard and candidate windows.
+/// Whether a mouse button went down since the last call. A quick tap can start
+/// and end between two checks of the button state. The low bit is only a help:
+/// another caller of `GetAsyncKeyState` may have taken it.
+pub fn take_mouse_press() -> bool {
+    [VK_LBUTTON, VK_RBUTTON]
+        .map(|button| {
+            // SAFETY: GetAsyncKeyState is safe to call on any thread.
+            unsafe { GetAsyncKeyState(button as i32) & 1 != 0 }
+        })
+        .contains(&true)
+}
+
+/// Whether a mouse button is down, or was pressed since the last call, outside
+/// the keyboard and candidate windows.
 pub fn is_click_outside_keyboard() -> bool {
-    if !is_mouse_button_down() {
+    let pressed = take_mouse_press();
+    if !pressed && !is_mouse_button_down() {
         return false;
     }
     let mut pt = POINT::default();

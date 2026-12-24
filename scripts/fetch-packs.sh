@@ -39,6 +39,10 @@ cp "$work"/kana/*.bin "$destination/packs/japanese/"
 mkdir -p "$destination/packs/chinese"
 cp -R packs/chinese/build packs/chinese/LICENSE "$destination/packs/chinese/"
 
+# Korean: word list kept in this repository.
+mkdir -p "$destination/packs/korean"
+cp packs/korean/words.txt packs/korean/LICENSE packs/korean/README.md "$destination/packs/korean/"
+
 # Chinese: official librime build, without its plugins.
 rime=https://github.com/rime/librime/releases/download/1.19.0
 case "$(uname -s)" in

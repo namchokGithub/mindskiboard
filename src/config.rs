@@ -279,6 +279,9 @@ pub struct Settings {
     /// Korean is spelled with Latin letters (Romaja) instead of 2-Set jamo.
     #[serde(default)]
     pub korean_romaja: bool,
+    /// Romaja offers the written form and longer words in the candidate strip.
+    #[serde(default = "default_true")]
+    pub korean_suggestions: bool,
     /// `geometry` includes the room for the candidate strip above the keys.
     #[serde(default)]
     pub strip_room: bool,
@@ -311,6 +314,7 @@ impl Default for Settings {
             physical_remap: false,
             japanese_kana: false,
             korean_romaja: false,
+            korean_suggestions: true,
             strip_room: false,
             animations: true,
             show_key_presses: true,

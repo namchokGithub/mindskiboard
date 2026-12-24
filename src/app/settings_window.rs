@@ -4,7 +4,7 @@ use super::actions::{
     apply_effects, cancel_ui, persist_settings, refresh_look, report, select_color_mode,
     select_form_factor, select_key_effect, select_keys, select_layout, select_theme,
     toggle_always_on_top, toggle_animations, toggle_key_code_output, toggle_key_presses,
-    toggle_mute, toggle_rgb_lighting,
+    toggle_korean_suggestions, toggle_mute, toggle_rgb_lighting,
 };
 use super::board::{
     color, fit_strip, layout_fonts, layout_names, load_theme, luminance, pressed_text,
@@ -122,6 +122,10 @@ pub(super) fn sync_settings_window(settings_win: &SettingsWindow, state: &State)
     settings_win.set_pack_status(state.pack_status().into());
     settings_win.set_key_choice(state.key_choice().map_or(0, |choice| choice as i32));
     settings_win.set_second_keys(state.second_keys());
+    settings_win.set_korean_suggestions(state.settings.korean_suggestions);
+    settings_win.set_korean_words_ready(
+        !state.settings.korean_suggestions || state.uses_panel() || state.engine_pending(),
+    );
     settings_win.set_settings_path(shorten_path(&state.settings_path_display).into());
     settings_win.set_os_name(platform::OS_NAME.into());
     settings_win.set_app_version(env!("CARGO_PKG_VERSION").into());
@@ -386,6 +390,16 @@ pub(super) fn create_settings_window(
         move || {
             if let Some(ui) = main_weak.upgrade() {
                 toggle_key_presses(&ui, &settings_ui, &mut state.borrow_mut());
+            }
+        }
+    });
+    win.on_toggle_korean_suggestions({
+        let main_weak = main_weak.clone();
+        let settings_ui = settings_ui.clone();
+        let state = state.clone();
+        move || {
+            if let Some(ui) = main_weak.upgrade() {
+                toggle_korean_suggestions(&ui, &settings_ui, &mut state.borrow_mut());
             }
         }
     });

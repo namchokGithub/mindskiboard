@@ -247,10 +247,10 @@ fn wire_keys(
 }
 
 /// Whether a held key may repeat after a press. The press that closes a
-/// candidate panel must not: a held Enter would commit the text and then send
-/// Enter to the target.
+/// candidate panel, or leaves it, must not: a held Enter would commit the text
+/// and then send Enter to the target.
 fn should_repeat(before: Composition, after: Composition) -> bool {
-    before != Composition::Panel || after == Composition::Panel
+    !before.takes_keys() || after.takes_keys()
 }
 
 /// While a composition is open, reacts to a click outside the keyboard or a
@@ -264,6 +264,8 @@ fn watch_composition(state: &Rc<RefCell<State>>, timer: &Rc<slint::Timer>) {
     let state = state.clone();
     let weak_timer = Rc::downgrade(timer);
     let mut check_focus = false;
+    // Clicks before the composition do not count.
+    platform::take_mouse_press();
     timer.start(
         slint::TimerMode::Repeated,
         Duration::from_millis(40),
@@ -272,9 +274,11 @@ fn watch_composition(state: &Rc<RefCell<State>>, timer: &Rc<slint::Timer>) {
                 return;
             };
             // With Physical Keyboard Remapping on, hardware keys are input:
-            // only an outside click (or the hook's editing keys) ends it.
+            // only an outside click (or the hook's editing keys) ends it. While
+            // Secure Input hides the keys from the hook, they type by themselves.
+            let hook_sees_keys = state.router.enabled() && !platform::physical_keys_hidden();
             let external = platform::is_click_outside_keyboard()
-                || (!state.router.enabled() && platform::is_physical_key_down());
+                || (!hook_sees_keys && platform::is_physical_key_down());
             if state.composition() == Composition::Panel {
                 if !external && std::mem::take(&mut check_focus) {
                     state.end_composition_if_moved();
@@ -689,6 +693,18 @@ mod tests {
         assert!(should_repeat(Composition::Panel, Composition::Panel));
         assert!(should_repeat(Composition::None, Composition::None));
         assert!(should_repeat(Composition::Inline, Composition::None));
+        assert!(should_repeat(Composition::Suggested, Composition::None));
+    }
+
+    #[test]
+    fn a_held_enter_chooses_once() {
+        assert!(!should_repeat(Composition::Choosing, Composition::None));
+        // A held Up would leave the strip and then move the caret.
+        assert!(!should_repeat(
+            Composition::Choosing,
+            Composition::Suggested
+        ));
+        assert!(should_repeat(Composition::Choosing, Composition::Choosing));
     }
 
     #[test]

@@ -46,7 +46,7 @@ Checked with Rust/Cargo 1.100.0; minimum supported versions are not established.
 cargo fmt --all -- --check  # Check Rust formatting
 cargo check --locked       # Compile-check Rust and the Slint UI
 cargo test --locked        # Unit tests (config, keyboard, layout, engines, log)
-scripts/fetch-packs.sh target/debug  # Once: language packs (Japanese, Chinese)
+scripts/fetch-packs.sh target/debug  # Once: language packs (Korean, Japanese, Chinese)
 cargo run --locked         # User-only: launch for manual validation
 ```
 
@@ -81,7 +81,7 @@ In Git Bash:
 
 ```sh
 cargo build --release --locked
-scripts/fetch-packs.sh target/release  # Once: language packs (Japanese, Chinese)
+scripts/fetch-packs.sh target/release  # Once: language packs (Korean, Japanese, Chinese)
 ./target/release/mindskiboard.exe
 ```
 
@@ -153,6 +153,13 @@ app and records no keys. Targets while idle: CPU below 1% of one core and at mos
   after one character in Romaja; other languages keep it on. 있습니다 is
   `issseubnida`. Final `k` and `p` are ㄱ and ㅂ; ㅋ and ㅍ are `kh` and `ph`; ㅅ is `s` (`mas` 맛). Space ends the syllable and types a
   space. With Caps Lock on, letters type Latin text.
+- In Romaja a strip above the keys (or the floating panel, as for Japanese) offers up to five words from two syllables on:
+  the written form of what you typed by sound (`gamsahamnida` offers 감사합니다)
+  and longer words that start with it. Click one, or press Down (on screen, or on the real keyboard with Remap on), then a digit, or
+  Left/Right and Enter; Esc or Up leaves the strip. Before Down, digits and all
+  other keys type as usual, and nothing changes without a choice. Turn it off in
+  Settings -> Languages -> Word suggestions. Nothing you type is stored. The word
+  list is a pack (`packs/korean`); without it Romaja types as before.
 - Japanese is typed by MindsKiBoard when its language pack is installed: type
   romaji, Space converts, digits or a click pick, Enter commits. The text and
   its candidates show in a strip above the keys, or in a floating panel at the
@@ -303,7 +310,7 @@ src/packs.rs           Optional language packs, checked by SHA-256
 src/platform/          Native input, window, and tray/menu bar backends per OS
 ui/                    Slint UI: main, keyboard, settings, quick settings, tray menu, icons
 assets/                Embedded form factors, layouts, themes, and the UI font
-packs/                 Compiled Chinese dictionary
+packs/                 Compiled Chinese dictionary, Korean word list
 scripts/               Release packages, CPU/memory measurement, language pack download, license list
 tools/ime-bench/       Benchmark of Japanese/Chinese conversion libraries
 docs/                  Requirements and plan
@@ -320,6 +327,8 @@ MindsKiBoard is built on the work of these projects. Thank you!
 | [librime](https://github.com/rime/librime) (RIME) | Chinese conversion | BSD-3-Clause |
 | [rime-pinyin-simp](https://github.com/rime/rime-pinyin-simp) | Simplified Chinese dictionary | Apache-2.0 |
 | [osk-core](https://github.com/jjtc/ki-osk) | Japanese conversion | MIT |
+| [FrequencyWords](https://github.com/hermitdave/FrequencyWords) by Hermit Dave | Korean word list, counted in [OpenSubtitles 2018](http://opus.nlpl.eu/OpenSubtitles2018.php) from [OpenSubtitles](http://www.opensubtitles.org/); changed as `packs/korean/README.md` says | CC BY-SA 4.0 |
+| [mecab-ko-dic](https://bitbucket.org/eunjeon/mecab-ko-dic) | Chooses the nouns of the Korean word list | Apache-2.0 |
 | [Mozc](https://github.com/google/mozc) | Japanese dictionary data, including IPAdic (NAIST/ICOT) and the Okinawa dictionary; packaged by [ki-osk-lang-content](https://github.com/jjtc/ki-osk-lang-content) | BSD-3-Clause, NAIST/ICOT terms, public domain |
 | [Lucide](https://github.com/lucide-icons/lucide) | Icons | ISC |
 | [Inter](https://github.com/rsms/inter) | Font | OFL-1.1 |

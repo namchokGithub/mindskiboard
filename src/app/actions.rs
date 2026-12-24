@@ -286,6 +286,18 @@ pub(super) fn toggle_key_presses(
     sync_if_open(settings_ui, state);
 }
 
+pub(super) fn toggle_korean_suggestions(
+    ui: &MainWindow,
+    settings_ui: &RefCell<AuxWindows>,
+    state: &mut State,
+) {
+    state.set_korean_suggestions(!state.settings.korean_suggestions);
+    // The strip comes or goes with the window height.
+    rebuild_board(ui, state);
+    persist_settings(ui, state);
+    sync_if_open(settings_ui, state);
+}
+
 pub(super) fn toggle_key_code_output(
     ui: &MainWindow,
     settings_ui: &RefCell<AuxWindows>,

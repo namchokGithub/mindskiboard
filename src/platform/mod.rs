@@ -106,7 +106,7 @@ pub use macos::{
     initialize, install_tray, is_click_outside_keyboard, is_click_outside_popovers,
     is_mouse_button_down, is_physical_key_down, physical_keys_hidden, quit, secure_input_active,
     secure_input_warning, set_backdrop, set_remap_indicator, start_remap_hook, system_is_dark,
-    wanted_geometry,
+    take_mouse_press, wanted_geometry,
 };
 #[cfg(target_os = "windows")]
 pub use windows::{
@@ -117,7 +117,7 @@ pub use windows::{
     is_physical_key_down, physical_keys_hidden, quit, reset_geometry, resize_by,
     secure_input_active, secure_input_warning, set_always_on_top, set_backdrop, set_collapsed,
     set_opacity, set_remap_indicator, set_visible, set_window_size, start_remap_hook,
-    system_is_dark, wanted_geometry,
+    system_is_dark, take_mouse_press, wanted_geometry,
 };
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]

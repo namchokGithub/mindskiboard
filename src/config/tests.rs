@@ -416,6 +416,15 @@ fn settings_without_korean_romaja_use_two_set() {
 }
 
 #[test]
+fn settings_without_korean_suggestions_turn_them_on() {
+    let mut value = serde_json::to_value(Settings::default()).unwrap();
+    let fields = value.as_object_mut().unwrap();
+    assert!(fields.remove("korean_suggestions").is_some());
+    let legacy = parse::<Settings>(value.to_string().as_bytes()).unwrap();
+    assert!(legacy.korean_suggestions);
+}
+
+#[test]
 fn settings_without_effects_have_none() {
     let mut value = serde_json::to_value(Settings::default()).unwrap();
     let fields = value.as_object_mut().unwrap();

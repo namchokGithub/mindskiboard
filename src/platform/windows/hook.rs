@@ -71,7 +71,9 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
         let info = unsafe { &*(lparam as *const KBDLLHOOKSTRUCT) };
         let message = wparam as u32;
         let event = HookEvent {
-            key: Key::from_scan_code(info.scanCode as u16, info.flags & LLKHF_EXTENDED != 0),
+            // Right Shift has no scan code of its own in `Key`.
+            key: Key::from_scan_code(info.scanCode as u16, info.flags & LLKHF_EXTENDED != 0)
+                .or_else(|| modifier_key(info.vkCode as u16).map(|(key, _)| key)),
             down: message == WM_KEYDOWN || message == WM_SYSKEYDOWN,
             modifiers: Modifiers {
                 shift: is_down(VK_SHIFT),

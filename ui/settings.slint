@@ -137,6 +137,9 @@ export component SettingsWindow inherits Window {
     // As in the main window: 0 = none, 1 = Japanese, 2 = Korean.
     in property <int> key-choice: 0;
     in property <bool> second-keys: false;
+    in property <bool> korean-suggestions: true;
+    // False when they are on but the word list cannot be used.
+    in property <bool> korean-words-ready: true;
     in property <bool> pinned: true;
     // The active theme has a light and a dark look.
     in property <bool> theme-has-modes: true;
@@ -158,6 +161,7 @@ export component SettingsWindow inherits Window {
     callback toggle-key-code-output;
     callback toggle-physical-remap;
     callback toggle-key-presses;
+    callback toggle-korean-suggestions;
     callback toggle-animations;
     callback key-effect-selected(int);
     callback toggle-rgb-lighting;
@@ -392,6 +396,18 @@ export component SettingsWindow inherits Window {
                                 }
                             }
                             if root.key-choice != 0 : Divider { }
+                            if root.key-choice == 2 && root.second-keys : Row {
+                                title: "Word suggestions";
+                                description: root.korean-words-ready
+                                    ? "Offers the written form and longer words. Nothing is saved."
+                                    : "Not available: the word list is not installed or damaged.";
+                                Switch {
+                                    label: "Word suggestions";
+                                    checked: root.korean-suggestions;
+                                    activated => { root.toggle-korean-suggestions(); }
+                                }
+                            }
+                            if root.key-choice == 2 && root.second-keys : Divider { }
                             if root.pack-status != "" : Row {
                                 title: "Language pack";
                                 description: root.pack-status == "unavailable"

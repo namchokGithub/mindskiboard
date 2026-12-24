@@ -7,6 +7,7 @@ mod composer;
 mod direct;
 mod hangul;
 mod japanese;
+mod korean_words;
 mod rime;
 mod romaja;
 
@@ -19,6 +20,7 @@ use composer::{Composer, Converter, Style};
 use direct::Direct;
 use hangul::Hangul;
 use japanese::Japanese;
+use korean_words::Words;
 use rime::Rime;
 use romaja::Romaja;
 
@@ -50,6 +52,22 @@ pub enum Composition {
     Inline,
     /// Only in the candidate panel: the target has received nothing.
     Panel,
+    /// As `Inline`, and the panel offers words. Only Down belongs to it.
+    Suggested,
+    /// As `Suggested`, while the keys choose a word in the panel.
+    Choosing,
+}
+
+impl Composition {
+    /// Whether the open text is in the target, where it may be replaced.
+    pub fn in_target(self) -> bool {
+        matches!(self, Self::Inline | Self::Suggested | Self::Choosing)
+    }
+
+    /// Whether the panel takes the keys that otherwise edit the target.
+    pub fn takes_keys(self) -> bool {
+        matches!(self, Self::Panel | Self::Choosing)
+    }
 }
 
 /// What the candidate panel shows. Never log it.
@@ -132,6 +150,15 @@ pub fn needs_pack(layout_id: &str, key_code_output: bool) -> bool {
     !key_code_output && ["japanese", "chinese"].contains(&layout_id)
 }
 
+/// Whether the engine for this layout works alone, but offers words when their
+/// pack is installed. They load after the launch too.
+pub fn offers_words(layout_id: &str, settings: &Settings) -> bool {
+    !settings.key_code_output
+        && layout_id == "korean"
+        && settings.korean_romaja
+        && settings.korean_suggestions
+}
+
 /// Stands in for an engine that is not loaded: physical keys go to the OS
 /// input source and IME.
 pub fn passthrough() -> Box<dyn InputEngine> {
@@ -153,7 +180,9 @@ pub fn for_layout(
     match keymap.id.as_str() {
         "english" | "thai" => (Box::new(Direct::new(keymap)), None),
         "korean" if settings.korean_romaja => {
-            (Box::new(Romaja::new(&config::latin_keymap())), None)
+            let words = settings.korean_suggestions.then(|| load_korean(packs));
+            let words = words.and_then(Result::ok);
+            (Box::new(Romaja::new(&config::latin_keymap(), words)), None)
         }
         "korean" => (Box::new(Hangul::new(keymap)), None),
         "japanese" => composer(keymap, Style::Japanese, "Japanese", load_japanese(packs)),
@@ -192,6 +221,12 @@ fn load_chinese(packs: Option<&Location>) -> Result<Box<dyn Converter>, PackErro
     let user = packs.user.as_deref().ok_or(PackError::Failed)?;
     let rime = Rime::open(&packs.library, &packs.root.join("chinese"), user)?;
     Ok(Box::new(Chinese::new(rime)))
+}
+
+fn load_korean(packs: Option<&Location>) -> Result<Words, PackError> {
+    let packs = packs.ok_or(PackError::Missing)?;
+    let mut files = packs::read(&packs.root, packs::KOREAN)?;
+    Words::load(files.swap_remove(0))
 }
 
 struct Passthrough;
