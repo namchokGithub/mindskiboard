@@ -103,10 +103,12 @@ pub(super) fn select_layout(
     state: &mut State,
     id: &str,
 ) {
-    let result = cancel_ui(ui, state);
+    // Rebuilds the board once: a rebuild for Fn first would fade its labels too.
+    let result = state.cancel();
     let failed = result.is_err();
     report(ui, "layout", state, result);
     if failed {
+        rebuild_board(ui, state);
         return;
     }
     state.end_composition();
@@ -224,6 +226,28 @@ pub(super) fn toggle_mute(ui: &MainWindow, settings_ui: &RefCell<AuxWindows>, st
     }
     state.settings.muted = !state.settings.muted;
     ui.set_muted(state.settings.muted);
+    persist_settings(ui, state);
+    sync_if_open(settings_ui, state);
+}
+
+pub(super) fn toggle_animations(
+    ui: &MainWindow,
+    settings_ui: &RefCell<AuxWindows>,
+    state: &mut State,
+) {
+    state.settings.animations = !state.settings.animations;
+    ui.set_animations(state.settings.animations);
+    persist_settings(ui, state);
+    sync_if_open(settings_ui, state);
+}
+
+pub(super) fn toggle_key_presses(
+    ui: &MainWindow,
+    settings_ui: &RefCell<AuxWindows>,
+    state: &mut State,
+) {
+    state.settings.show_key_presses = !state.settings.show_key_presses;
+    state.router.set_show_keys(state.settings.show_key_presses);
     persist_settings(ui, state);
     sync_if_open(settings_ui, state);
 }

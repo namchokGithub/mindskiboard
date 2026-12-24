@@ -18,6 +18,20 @@ the 2026-12-07 P1 closure unless stated.
   2-Set stays the default. The rules are our own, with no new dependency. Checked with unit tests, including every modern syllable, and
   offscreen renders. Runtime on both OSes: pending.
 
+- Animations: a pressed key sinks and changes color (40 ms) and comes back
+  (90 ms), hover and latched keys fade, labels cross-fade on a language change
+  (120 ms), and the first candidates fade and slide in (130 ms). Nothing is drawn
+  while the keyboard is idle. Settings > Appearance > Animations turns them off.
+- While Physical Keyboard Remapping is on, the keyboard shows which physical
+  keys are pressed, also those that pass to the OS. Settings > Languages > Show
+  physical key presses turns it off, for example before sharing the screen.
+  Checked with unit tests and offscreen frames; runtime pending.
+
+### Fixed
+- macOS: animations ran only while other events arrived, so a switch in Settings
+  could stop halfway or jump. The event loop now draws each frame until the
+  animation ends. Runtime pending.
+
 ### Changed
 - The tray and menu bar icon always shows the logo. While Physical Keyboard
   Remapping is on, the language code is in its corner (Windows) or beside it

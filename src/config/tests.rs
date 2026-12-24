@@ -416,6 +416,16 @@ fn settings_without_korean_romaja_use_two_set() {
 }
 
 #[test]
+fn settings_without_animation_choices_turn_them_on() {
+    let mut value = serde_json::to_value(Settings::default()).unwrap();
+    let fields = value.as_object_mut().unwrap();
+    assert!(fields.remove("animations").is_some());
+    assert!(fields.remove("show_key_presses").is_some());
+    let legacy = parse::<Settings>(value.to_string().as_bytes()).unwrap();
+    assert!(legacy.animations && legacy.show_key_presses);
+}
+
+#[test]
 fn neutral_and_fluent_have_a_light_and_a_dark_look() {
     for id in ["neutral", "fluent"] {
         let light = load_theme(Path::new(""), id).0.for_mode(false);

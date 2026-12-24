@@ -4,6 +4,7 @@
 mod actions;
 mod board;
 mod candidate_panel;
+mod key_view;
 mod quick_settings;
 mod remap;
 mod settings_window;
@@ -65,6 +66,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     apply_theme(&ui, &theme);
     ui.set_muted(settings.muted);
     ui.set_pinned(settings.always_on_top);
+    ui.set_animations(settings.animations);
     platform::apply_settings(&settings);
     let mut initial = State::new(
         settings,
@@ -151,15 +153,15 @@ fn wire_keys(
             let Some(ui) = weak.upgrade() else {
                 return;
             };
-            let mut state_mut = state.borrow_mut();
-            state_mut.repeat = None;
-            let Some(action) = usize::try_from(id)
+            state.borrow_mut().repeat = None;
+            let action = usize::try_from(id)
                 .ok()
-                .and_then(|id| state_mut.actions.get(id))
-                .copied()
-            else {
+                .and_then(|id| state.borrow().actions.get(id).copied());
+            let Some(action) = action else {
                 return;
             };
+            key_view::tap(&state, action);
+            let mut state_mut = state.borrow_mut();
             let key = match action {
                 Action::Key { key: Key::CapsLock } if state_mut.local_caps_lock() => {
                     state_mut.caps_lock = !state_mut.caps_lock;

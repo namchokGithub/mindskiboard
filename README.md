@@ -140,6 +140,10 @@ it is on, including when the keyboard is hidden.
   pass through unchanged, except keys that open Japanese or Chinese
   candidates use. Compatibility Mode, and Japanese or Chinese without its pack,
   pass every key to the OS input source.
+- The keyboard shows which physical keys are pressed. Both Shift keys light up
+  for either one. Anyone who sees your screen can read what you type from it, and
+  on Windows that includes passwords. Turn off Settings -> Languages -> Show
+  physical key presses before sharing your screen.
 - **Emergency off:** hold both Shift keys and press Esc.
 - Keys reach the target unchanged in MindsKiBoard's own windows, under macOS
   Secure Input (password fields) and in apps running at a higher privilege
@@ -186,7 +190,9 @@ use defaults):
   "key_code_output": false,
   "physical_remap": false,
   "japanese_kana": false,
-  "korean_romaja": false
+  "korean_romaja": false,
+  "animations": true,
+  "show_key_presses": true
 }
 ```
 

@@ -19,7 +19,8 @@ export global SettingsPalette {
     out property <color> hover: root.text.with-alpha(root.light ? 0.10 : 0.15);
     out property <color> muted: root.text.with-alpha(0.74);
     out property <color> outline: root.text.with-alpha(0.55);
-    out property <duration> motion: 130ms;
+    in property <bool> animations: true;
+    out property <duration> motion: root.animations ? 130ms : 0ms;
 }
 
 // Clickable area that also takes keyboard focus and shows it.

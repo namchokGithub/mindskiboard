@@ -470,7 +470,7 @@ pub enum Modifier {
     Meta,
 }
 impl Modifier {
-    fn key(self) -> Key {
+    pub fn key(self) -> Key {
         match self {
             Self::Shift => Key::Shift,
             Self::Control => Key::Control,

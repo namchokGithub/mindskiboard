@@ -2,6 +2,7 @@
 //! All AppKit objects and Slint callbacks stay on the main thread.
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
+use std::time::{Duration, Instant};
 
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::{AnyThread, ClassType, DefinedClass, MainThreadOnly, define_class, msg_send, sel};
@@ -691,9 +692,22 @@ impl Platform for Host {
                     return;
                 }
                 let adapters: Vec<_> = self.adapters.borrow().clone();
+                let mut frame: Option<Duration> = None;
                 for adapter in adapters {
                     adapter.sync_geometry();
                     adapter.finish_drag();
+                    // Events during an animation do not add frames to it.
+                    let now = Instant::now();
+                    if let Some(wait) = adapter
+                        .next_frame
+                        .get()
+                        .and_then(|next| next.checked_duration_since(now))
+                        .filter(|wait| !wait.is_zero() && adapter.panel.isVisible())
+                    {
+                        frame = Some(frame.map_or(wait, |frame| frame.min(wait)));
+                        continue;
+                    }
+                    adapter.next_frame.set(None);
                     // A hidden panel stays dirty until it is shown: Slint asks
                     // for no further redraw until this one is drawn.
                     if adapter.panel.isVisible()
@@ -702,11 +716,20 @@ impl Platform for Host {
                     {
                         view.setNeedsDisplay(true);
                         view.displayIfNeeded();
+                        // Draw until the last frame reports no animation.
+                        if adapter.window.has_active_animations() {
+                            adapter.dirty.set(true);
+                            adapter.next_frame.set(Some(now + FRAME));
+                            let wait = FRAME.saturating_sub(now.elapsed());
+                            frame = Some(frame.map_or(wait, |frame| frame.min(wait)));
+                        }
                     }
                 }
-                // Sleep in AppKit until an OS event or the next actual Slint timer.
-                // No recurring timer is installed for an idle or hidden panel.
-                let deadline = match slint::platform::duration_until_next_timer_update() {
+                // Sleep in AppKit until an OS event, the next actual Slint timer
+                // or the next frame of a running animation. No recurring timer is
+                // installed for an idle or hidden panel.
+                let timer = slint::platform::duration_until_next_timer_update();
+                let deadline = match timer.into_iter().chain(frame).min() {
                     Some(delay) => NSDate::dateWithTimeIntervalSinceNow(delay.as_secs_f64()),
                     None => NSDate::distantFuture(),
                 };
@@ -717,6 +740,9 @@ impl Platform for Host {
                     unsafe { NSDefaultRunLoopMode },
                     true,
                 );
+                // An animation starts at Slint's current time, which stood still
+                // during the sleep.
+                slint::platform::update_timers_and_animations();
                 if let Some(event) = event {
                     self.app.sendEvent(&event);
                 }
@@ -726,6 +752,9 @@ impl Platform for Host {
         Ok(())
     }
 }
+
+/// Time between two frames of an animation.
+const FRAME: Duration = Duration::from_millis(16);
 
 struct PanelAdapter {
     is_main: bool,
@@ -740,6 +769,8 @@ struct PanelAdapter {
     blur: RefCell<Option<Retained<NSVisualEffectView>>>,
     pixels: RefCell<Vec<PremultipliedRgbaColor>>,
     dirty: Cell<bool>,
+    /// While an animation runs: when to draw again.
+    next_frame: Cell<Option<Instant>>,
     size: Cell<PhysicalSize>,
     scale: Cell<f32>,
     observer: RefCell<Option<Retained<DisplayObserver>>>,
@@ -787,6 +818,7 @@ impl PanelAdapter {
             blur: RefCell::new(None),
             pixels: RefCell::new(Vec::new()),
             dirty: Cell::new(true),
+            next_frame: Cell::new(None),
             size: Cell::new(PhysicalSize::new(0, 0)),
             scale: Cell::new(0.0),
             observer: RefCell::new(None),

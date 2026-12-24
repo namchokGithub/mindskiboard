@@ -124,6 +124,8 @@ export component SettingsWindow inherits Window {
     in property <bool> muted: false;
     in property <bool> key-code-output: false;
     in property <bool> physical-remap: false;
+    in property <bool> show-key-presses: true;
+    in property <bool> animations: true;
     // False when the layout uses the OS input source (Compatibility Mode, or no language pack).
     in property <bool> remap-available: true;
     // As in the main window: 0 = none, 1 = Japanese, 2 = Korean.
@@ -149,6 +151,8 @@ export component SettingsWindow inherits Window {
     callback toggle-mute;
     callback toggle-key-code-output;
     callback toggle-physical-remap;
+    callback toggle-key-presses;
+    callback toggle-animations;
     callback toggle-always-on-top;
     callback resize-requested(float);
     callback reset-geometry-requested;
@@ -410,6 +414,16 @@ export component SettingsWindow inherits Window {
                             }
                             Divider { }
                             Row {
+                                title: "Show physical key presses";
+                                description: "While remapping. Turn off before you share your screen: passwords can show.";
+                                Switch {
+                                    label: "Show physical key presses";
+                                    checked: root.show-key-presses;
+                                    activated => { root.toggle-key-presses(); }
+                                }
+                            }
+                            Divider { }
+                            Row {
                                 title: "Compatibility Mode";
                                 description: "Turn on only for apps that ignore MindsKiBoard's typing.";
                                 Switch {
@@ -459,6 +473,16 @@ export component SettingsWindow inherits Window {
                                 }
                             }
                             if root.theme-has-modes : Divider { }
+                            Row {
+                                title: "Animations";
+                                description: "Keys, labels and candidates move and fade.";
+                                Switch {
+                                    label: "Animations";
+                                    checked: root.animations;
+                                    activated => { root.toggle-animations(); }
+                                }
+                            }
+                            Divider { }
                             Row {
                                 title: "Keyboard opacity";
                                 description: Math.round(root.opacity-value * 100) + "%";

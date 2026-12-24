@@ -348,6 +348,11 @@ pub fn secure_input_warning() -> Option<&'static str> {
         .then_some(super::SECURE_INPUT_ELSEWHERE)
 }
 
+/// Whether the OS hides physical keys from the hook, whoever asked for it.
+pub fn physical_keys_hidden() -> bool {
+    secure_input_for(frontmost_pid()) != SecureInput::Off
+}
+
 /// Whether the frontmost app owns Secure Input; remapped output is dropped.
 pub fn secure_input_active() -> bool {
     secure_input_for(frontmost_pid()) == SecureInput::Target

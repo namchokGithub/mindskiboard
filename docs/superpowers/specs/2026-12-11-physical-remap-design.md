@@ -320,3 +320,11 @@ User runtime tests (agent never launches the app):
 
 - Exact module placement, emergency chord, fail-open threshold value (≈250 ms),
   notice wording, whether to highlight physically pressed keys.
+
+## Shown keys (2026-12-24)
+
+`Router::track` records pressed hardware keys for display, apart from the typing
+queue and its decisions. It records nothing while remapping or "Show physical
+key presses" is off or the foreground target is not OK. The set is kept in
+memory only and is cleared on an app switch, when the hook stops or restarts,
+and when Secure Input starts, because releases can be missed then.

@@ -4,6 +4,10 @@
 //! and holds the queue lock only to push. Queue items hold a key, modifiers
 //! and a timestamp only; nothing here is ever logged.
 
+mod shown;
+
+pub use shown::{Held, KeySet, Presses};
+
 use crate::engine::Composition;
 use crate::keyboard::{Key, Modifiers};
 use std::collections::VecDeque;
@@ -127,6 +131,14 @@ struct Queue {
     items: VecDeque<(u64, Queued)>,
 }
 
+/// Physical keys to show as pressed.
+#[derive(Default)]
+struct Shown {
+    held: Held,
+    /// The UI thread has not seen the last change yet.
+    changed: bool,
+}
+
 /// Shared between the hook thread and the UI thread (`Arc<Router>`).
 pub struct Router {
     enabled: AtomicBool,
@@ -138,6 +150,8 @@ pub struct Router {
     queue: Mutex<Queue>,
     /// Decision of each key's current down, so its repeats and up follow it.
     pairing: Mutex<[u8; KEY_SLOTS]>,
+    show_keys: AtomicBool,
+    shown: Mutex<Shown>,
 }
 
 impl Router {
@@ -152,10 +166,54 @@ impl Router {
                 items: VecDeque::with_capacity(QUEUE_LIMIT),
             }),
             pairing: Mutex::new([PAIR_NONE; KEY_SLOTS]),
+            show_keys: AtomicBool::new(true),
+            shown: Mutex::new(Shown::default()),
         }
     }
     pub fn set_enabled(&self, on: bool) {
         self.enabled.store(on, Ordering::SeqCst);
+        if !on {
+            self.release_shown();
+        }
+    }
+    /// Whether the keyboard shows which physical keys are pressed.
+    pub fn set_show_keys(&self, on: bool) {
+        self.show_keys.store(on, Ordering::SeqCst);
+        if !on {
+            self.release_shown();
+        }
+    }
+    /// Hook thread. Records a hardware key for display, whether it is typed
+    /// here or passed. Shows nothing while a protected window is active.
+    pub fn track(&self, key: Key, down: bool) {
+        let mut shown = self.lock_shown();
+        if !down {
+            shown.changed |= shown.held.down.contains(key);
+            shown.held.down.remove(key);
+        } else if self.enabled()
+            && self.show_keys.load(Ordering::SeqCst)
+            && self.target_ok.load(Ordering::SeqCst)
+            && !shown.held.down.contains(key)
+        {
+            shown.held.down.insert(key);
+            shown.held.tapped.insert(key);
+            shown.changed = true;
+        }
+    }
+    /// Shows every physical key as released. Needed when releases can be
+    /// missed: after an app switch, or when the hook stops seeing keys.
+    pub fn release_shown(&self) {
+        let mut shown = self.lock_shown();
+        shown.changed |= shown.held != Held::default();
+        shown.held = Held::default();
+    }
+    /// UI thread. Takes the keys to show; taps are reported once.
+    pub fn take_shown(&self) -> Held {
+        let mut shown = self.lock_shown();
+        shown.changed = false;
+        let held = shown.held;
+        shown.held.tapped = KeySet::default();
+        held
     }
     pub fn enabled(&self) -> bool {
         self.enabled.load(Ordering::SeqCst)
@@ -181,6 +239,7 @@ impl Router {
     }
     /// The foreground target changed: end any composition.
     pub fn target_changed(&self, now_ms: u64) {
+        self.release_shown();
         let mut queue = self.lock_queue();
         // One pending marker is enough: repeated switches while the UI thread
         // is busy must not grow the queue past its bound.
@@ -191,16 +250,22 @@ impl Router {
         }
     }
 
-    /// Whether work is queued; the hook wakes the UI thread when it is, even
-    /// for a passed key that only queued a composition end.
+    /// Whether work is queued or a shown key changed; the hook wakes the UI
+    /// thread when it is, even for a passed key.
     pub fn pending(&self) -> bool {
-        !self.lock_queue().items.is_empty()
+        !self.lock_queue().items.is_empty() || self.lock_shown().changed
+    }
+
+    /// Whether `drain` has something to do, not only shown keys to update.
+    pub fn has_work(&self) -> bool {
+        !self.lock_queue().items.is_empty() || self.notice.load(Ordering::SeqCst) != NO_NOTICE
     }
 
     /// Forgets every key's down decision. Call when the hook is installed:
     /// ups that arrived after the previous hook was removed never cleared it.
     pub fn reset_pairing(&self) {
         *self.pairing.lock().unwrap_or_else(|e| e.into_inner()) = [PAIR_NONE; KEY_SLOTS];
+        self.release_shown();
     }
 
     /// Hook thread. Returns `true` to swallow the event.
@@ -318,6 +383,10 @@ impl Router {
         self.notice.store(code, Ordering::SeqCst);
     }
 
+    fn lock_shown(&self) -> std::sync::MutexGuard<'_, Shown> {
+        self.shown.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     fn lock_queue(&self) -> std::sync::MutexGuard<'_, Queue> {
         self.queue.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -371,6 +440,70 @@ mod tests {
             modifiers: Modifiers::default(),
             remap,
             repeat: false,
+        }
+    }
+
+    #[test]
+    fn shown_keys_follow_several_physical_keys() {
+        let router = router();
+        router.track(Key::Shift, true);
+        router.track(Key::F1, true);
+        assert!(router.pending());
+        assert!(!router.has_work());
+        let shown = router.take_shown();
+        assert!(shown.down.contains(Key::Shift) && shown.down.contains(Key::F1));
+        assert!(!router.pending());
+        // Auto-repeat is not another press.
+        router.track(Key::F1, true);
+        assert!(!router.pending());
+        router.track(Key::F1, false);
+        assert!(router.pending());
+        let shown = router.take_shown();
+        assert!(shown.down.contains(Key::Shift) && !shown.down.contains(Key::F1));
+        assert!(shown.tapped.is_empty());
+    }
+
+    #[test]
+    fn a_fast_tap_is_reported_once() {
+        let router = router();
+        router.track(Key::A, true);
+        router.track(Key::A, false);
+        let shown = router.take_shown();
+        assert!(shown.down.is_empty() && shown.tapped.contains(Key::A));
+        assert_eq!(router.take_shown(), Held::default());
+    }
+
+    #[test]
+    fn protected_window_or_setting_hides_physical_keys() {
+        for setting in 0..3 {
+            let router = router();
+            match setting {
+                0 => router.set_enabled(false),
+                1 => router.set_target_ok(false),
+                _ => router.set_show_keys(false),
+            }
+            router.track(Key::A, true);
+            assert_eq!(router.take_shown(), Held::default());
+            assert!(!router.pending());
+        }
+    }
+
+    #[test]
+    fn shown_keys_are_released_when_releases_can_be_missed() {
+        let releases: [fn(&Router); 5] = [
+            |router| router.target_changed(1),
+            |router| router.set_enabled(false),
+            |router| router.set_show_keys(false),
+            |router| router.reset_pairing(),
+            |router| router.fail_open(),
+        ];
+        for release in releases {
+            let router = router();
+            router.track(Key::A, true);
+            router.take_shown();
+            release(&router);
+            assert!(router.pending());
+            assert_eq!(router.take_shown(), Held::default());
         }
     }
 

@@ -103,6 +103,12 @@ export component CandidateView inherits Rectangle {
     callback shorten;
     callback lengthen;
 
+    // Goes up by one when candidates appear, which fades and slides them in.
+    in property <int> shown-count;
+    property <float> shown-phase: root.shown-count;
+    animate shown-phase { duration: 130ms; easing: ease-out; }
+    property <float> appear: clamp(1 - (root.shown-count - root.shown-phase), 0, 1);
+
     property <length> reading-height: root.dense ? 27px : 30px;
 
     reading := Rectangle {
@@ -189,8 +195,10 @@ export component CandidateView inherits Rectangle {
 
         HorizontalLayout {
             x: 0px;
+            y: 4px * (1 - root.appear);
             height: parent.height;
             alignment: start;
+            opacity: root.appear;
 
             for candidate[index] in root.view.candidates : Candidate {
                 number: index + 1;
@@ -240,6 +248,8 @@ export component CandidatePanelWindow inherits Window {
     in property <color> key-color: #394351;
     in property <color> pressed-color: #5277b0;
     in property <color> text-color: #f1f3f5;
+
+    in property <int> candidates-shown <=> content.shown-count;
 
     callback pick <=> content.pick;
     callback previous-page <=> content.previous-page;

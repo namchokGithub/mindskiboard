@@ -124,6 +124,17 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
       on-screen keyboard types into Notes (posted events still delivered?) and
       the Secure Input notice shows while remapping is on.
 
+### Animations (implemented 2026-12-24)
+
+- [ ] Both OSes, with the mouse and with Remap on: a fast tap, a held key,
+      several keys at once, left and right modifiers, Caps Lock; no key stays
+      lit after Alt/Cmd+Tab, Tab into a password field, locking the screen, or
+      turning Remap off; nothing lights up in an administrator app (Windows).
+- [ ] Language change, first candidates, Settings switches; all at once with
+      Animations off.
+- [ ] CPU while typing fast and while idle, compared with Animations off.
+- Later, as optional theme effects: ripple, RGB lighting, bounce, particles, glow.
+
 ### Japanese and Chinese engines (implemented 2026-12-23)
 
 [Spec](superpowers/specs/2026-12-23-cjk-ime-design.md),

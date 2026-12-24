@@ -7,7 +7,7 @@ use super::board::{color, key_font_family};
 use super::state::{AuxWindows, State};
 use crate::engine::{PAGE_UNITS, PanelAction, PanelView};
 use crate::{CandidateData, CandidatePanelWindow, MainWindow, platform};
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -72,7 +72,11 @@ fn sync(ui: &MainWindow, aux: &Rc<RefCell<AuxWindows>>, state: &Rc<RefCell<State
         (state.panel(), in_strip)
     };
     let (strip, floating) = if in_strip { (view, None) } else { (None, view) };
-    ui.set_candidate_view(data(strip.unwrap_or_default()));
+    let strip = data(strip.unwrap_or_default());
+    if appears(&ui.get_candidate_view(), &strip) && ui.get_animations() {
+        ui.set_candidates_shown(ui.get_candidates_shown() + 1);
+    }
+    ui.set_candidate_view(strip);
     let Some(view) = floating else {
         if let Some(win) = aux.borrow().candidates.as_ref() {
             win.set_view(data(PanelView::default()));
@@ -95,10 +99,19 @@ fn sync(ui: &MainWindow, aux: &Rc<RefCell<AuxWindows>>, state: &Rc<RefCell<State
         return;
     };
     apply_theme(win, &state.borrow());
-    win.set_view(data(view));
+    let view = data(view);
+    if appears(&win.get_view(), &view) && ui.get_animations() {
+        win.set_candidates_shown(win.get_candidates_shown() + 1);
+    }
+    win.set_view(view);
     if win.show().is_ok() {
         platform::configure_candidate_window(win);
     }
+}
+
+/// Whether the first candidates appear, not only other ones.
+fn appears(old: &CandidateData, new: &CandidateData) -> bool {
+    old.candidates.row_count() == 0 && new.candidates.row_count() > 0
 }
 
 fn data(view: PanelView) -> CandidateData {

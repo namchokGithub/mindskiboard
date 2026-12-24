@@ -12,7 +12,8 @@ use crate::{
     TraySubmenuWindow,
 };
 pub use hook::{
-    RemapHook, foreground_target_ok, secure_input_active, secure_input_warning, start_remap_hook,
+    RemapHook, foreground_target_ok, physical_keys_hidden, secure_input_active,
+    secure_input_warning, start_remap_hook,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::ComponentHandle;

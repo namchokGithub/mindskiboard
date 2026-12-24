@@ -104,8 +104,9 @@ mod windows;
 pub use macos::{
     NativeInput, RemapHook, apply_settings, backdrop_tint, foreground_target_ok, geometry,
     initialize, install_tray, is_click_outside_keyboard, is_click_outside_popovers,
-    is_mouse_button_down, is_physical_key_down, quit, secure_input_active, secure_input_warning,
-    set_backdrop, set_remap_indicator, start_remap_hook, system_is_dark, wanted_geometry,
+    is_mouse_button_down, is_physical_key_down, physical_keys_hidden, quit, secure_input_active,
+    secure_input_warning, set_backdrop, set_remap_indicator, start_remap_hook, system_is_dark,
+    wanted_geometry,
 };
 #[cfg(target_os = "windows")]
 pub use windows::{
@@ -113,10 +114,10 @@ pub use windows::{
     configure_quick_settings_window, configure_settings_window, configure_tray_menu_window,
     configure_tray_submenu_window, configure_window, foreground_target_ok, geometry, initialize,
     install_tray, is_click_outside_keyboard, is_click_outside_popovers, is_mouse_button_down,
-    is_physical_key_down, quit, reset_geometry, resize_by, secure_input_active,
-    secure_input_warning, set_always_on_top, set_backdrop, set_collapsed, set_opacity,
-    set_remap_indicator, set_visible, set_window_size, start_remap_hook, system_is_dark,
-    wanted_geometry,
+    is_physical_key_down, physical_keys_hidden, quit, reset_geometry, resize_by,
+    secure_input_active, secure_input_warning, set_always_on_top, set_backdrop, set_collapsed,
+    set_opacity, set_remap_indicator, set_visible, set_window_size, start_remap_hook,
+    system_is_dark, wanted_geometry,
 };
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]

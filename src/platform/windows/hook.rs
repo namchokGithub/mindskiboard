@@ -20,13 +20,13 @@ use windows_sys::Win32::System::Threading::{
 };
 use windows_sys::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, VK_CONTROL, VK_LSHIFT, VK_LWIN, VK_MENU, VK_PACKET, VK_RSHIFT, VK_RWIN,
-    VK_SHIFT,
+    GetAsyncKeyState, VK_CONTROL, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_PACKET,
+    VK_RCONTROL, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, EVENT_SYSTEM_FOREGROUND, GetForegroundWindow, GetMessageW,
-    GetWindowThreadProcessId, HHOOK, KBDLLHOOKSTRUCT, LLKHF_EXTENDED, LLKHF_INJECTED, MSG,
-    PostThreadMessageW, SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL,
+    CallNextHookEx, EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_FOREGROUND, GetForegroundWindow,
+    GetMessageW, GetWindowThreadProcessId, HHOOK, KBDLLHOOKSTRUCT, LLKHF_EXTENDED, LLKHF_INJECTED,
+    MSG, PostThreadMessageW, SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL,
     WINEVENT_OUTOFCONTEXT, WM_KEYDOWN, WM_QUIT, WM_SYSKEYDOWN,
 };
 
@@ -47,6 +47,21 @@ thread_local! {
 fn is_down(vk: u16) -> bool {
     // SAFETY: GetAsyncKeyState is safe to call on any thread.
     (unsafe { GetAsyncKeyState(vk as i32) }) < 0
+}
+
+/// The modifier at a virtual key code, and the key on the other side.
+fn modifier_key(vk: u16) -> Option<(Key, u16)> {
+    Some(match vk {
+        VK_LSHIFT => (Key::Shift, VK_RSHIFT),
+        VK_RSHIFT => (Key::Shift, VK_LSHIFT),
+        VK_LCONTROL => (Key::Control, VK_RCONTROL),
+        VK_RCONTROL => (Key::Control, VK_LCONTROL),
+        VK_LMENU => (Key::Alt, VK_RMENU),
+        VK_RMENU => (Key::Alt, VK_LMENU),
+        VK_LWIN => (Key::Meta, VK_RWIN),
+        VK_RWIN => (Key::Meta, VK_LWIN),
+        _ => return None,
+    })
 }
 
 unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -74,8 +89,16 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
         };
         let swallow = CONTEXT.with_borrow(|context| {
             context.as_ref().is_some_and(|context| {
+                if !event.injected {
+                    if let Some((key, other_side)) = modifier_key(info.vkCode as u16) {
+                        context.router.track(key, event.down || is_down(other_side));
+                    } else if let Some(key) = event.key {
+                        context.router.track(key, event.down);
+                    }
+                }
                 let swallow = context.router.on_event(&event, now_ms());
-                // Wake also for a passed key that only queued a composition end.
+                // Wake also for a passed key: it may be shown as pressed or
+                // have queued a composition end.
                 if swallow || context.router.pending() {
                     (context.wake)();
                 }
@@ -105,6 +128,27 @@ unsafe extern "system" fn foreground_proc(
             context.router.set_target_ok(target_ok);
             context.router.target_changed(now_ms());
             (context.wake)();
+        }
+    });
+}
+
+/// The secure desktop (Ctrl+Alt+Del, UAC, lock screen) receives the releases of
+/// keys that were pressed here.
+unsafe extern "system" fn desktop_switch_proc(
+    _hook: HWINEVENTHOOK,
+    _event: u32,
+    _hwnd: HWND,
+    _object: i32,
+    _child: i32,
+    _thread: u32,
+    _time: u32,
+) {
+    CONTEXT.with_borrow(|context| {
+        if let Some(context) = context {
+            context.router.release_shown();
+            if context.router.pending() {
+                (context.wake)();
+            }
         }
     });
 }
@@ -180,6 +224,11 @@ pub fn foreground_target_ok() -> bool {
 /// Windows has no Secure Input equivalent that blocks SendInput; elevated
 /// targets are covered by `foreground_target_ok`.
 pub fn secure_input_active() -> bool {
+    false
+}
+
+/// No Secure Input on Windows; `desktop_switch_proc` covers the secure desktop.
+pub fn physical_keys_hidden() -> bool {
     false
 }
 
@@ -261,9 +310,21 @@ fn run_hooks(router: Arc<Router>, wake: Wake, ready: mpsc::Sender<Result<u32, St
             0,
             WINEVENT_OUTOFCONTEXT,
         );
+        let desktop = SetWinEventHook(
+            EVENT_SYSTEM_DESKTOPSWITCH,
+            EVENT_SYSTEM_DESKTOPSWITCH,
+            std::ptr::null_mut(),
+            Some(desktop_switch_proc),
+            0,
+            0,
+            WINEVENT_OUTOFCONTEXT,
+        );
         let _ = ready.send(Ok(GetCurrentThreadId()));
         let mut message: MSG = std::mem::zeroed();
         while GetMessageW(&mut message, std::ptr::null_mut(), 0, 0) > 0 {}
+        if !desktop.is_null() {
+            UnhookWinEvent(desktop);
+        }
         if !foreground.is_null() {
             UnhookWinEvent(foreground);
         }

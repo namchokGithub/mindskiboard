@@ -254,6 +254,12 @@ pub struct Settings {
     /// `geometry` includes the room for the candidate strip above the keys.
     #[serde(default)]
     pub strip_room: bool,
+    /// Keys, labels and candidates move and fade instead of changing at once.
+    #[serde(default = "default_true")]
+    pub animations: bool,
+    /// While remapping, the keyboard shows which physical keys are pressed.
+    #[serde(default = "default_true")]
+    pub show_key_presses: bool,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -273,6 +279,8 @@ impl Default for Settings {
             japanese_kana: false,
             korean_romaja: false,
             strip_room: false,
+            animations: true,
+            show_key_presses: true,
         }
     }
 }

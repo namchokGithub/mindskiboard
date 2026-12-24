@@ -3,7 +3,7 @@
 
 use super::actions::{persist_settings, report, sync_if_open};
 use super::state::{AuxWindows, State};
-use super::{should_repeat, watch_composition};
+use super::{key_view, should_repeat, watch_composition};
 use crate::MainWindow;
 use crate::engine::Composition;
 use crate::input::{KeyClass, Notice, Queued, captured_by_panel, classify};
@@ -81,12 +81,17 @@ pub(super) fn install(
                 slint::Timer::single_shot(std::time::Duration::ZERO, run_drain);
                 return;
             };
-            drain(&ui, &drain_aux, &mut state);
-            let composing = state.composition() != Composition::None;
-            drop(state);
-            if composing {
-                watch_composition(&drain_state, &timer);
+            if state.router.has_work() {
+                drain(&ui, &drain_aux, &mut state);
+                let composing = state.composition() != Composition::None;
+                drop(state);
+                if composing {
+                    watch_composition(&drain_state, &timer);
+                }
+            } else {
+                drop(state);
             }
+            key_view::refresh(&drain_state);
         }));
     });
     let mut state = state.borrow_mut();

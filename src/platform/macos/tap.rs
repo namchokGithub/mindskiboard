@@ -75,6 +75,17 @@ const DEVICE_RIGHT_SHIFT: u64 = 0x04;
 /// A second OS disable within this window means the tap cannot keep up.
 const REPEATED_DISABLE_MS: u64 = 1000;
 
+/// The modifier at a virtual key code of either side, and its flag.
+fn modifier_key(code: i64) -> Option<(Key, u64)> {
+    Some(match code {
+        0x38 | 0x3c => (Key::Shift, FLAG_SHIFT),
+        0x3b | 0x3e => (Key::Control, FLAG_CONTROL),
+        0x3a | 0x3d => (Key::Alt, FLAG_ALTERNATE),
+        0x37 | 0x36 => (Key::Meta, FLAG_COMMAND),
+        _ => return None,
+    })
+}
+
 struct TapContext {
     router: Arc<Router>,
     wake: Wake,
@@ -100,6 +111,11 @@ extern "C" fn tap_callback(
         } else {
             // SAFETY: `port` is the live tap created on this thread.
             unsafe { CGEventTapEnable(context.port, true) };
+            // A key may have been released while the tap was off.
+            context.router.release_shown();
+            if context.router.pending() {
+                (context.wake)();
+            }
         }
         return event;
     }
@@ -115,10 +131,18 @@ extern "C" fn tap_callback(
             CGEventGetIntegerValueField(event, FIELD_SOURCE_STATE),
         )
     };
+    // Ours, or posted by another app (text expanders): never remapped.
+    let injected = tag == INJECTED_TAG || source_state != HID_SYSTEM_STATE;
     // Modifier changes always pass; Caps Lock (one flagsChanged per press)
     // becomes a down+up pair so it can toggle the local latch. Dropping it
     // cannot stop the OS Caps Lock state or light from toggling.
     if kind == FLAGS_CHANGED && code != CAPS_LOCK_KEYCODE {
+        if !injected && let Some((key, flag)) = modifier_key(code) {
+            context.router.track(key, flags & flag != 0);
+            if context.router.pending() {
+                (context.wake)();
+            }
+        }
         return event;
     }
     let hook_event = HookEvent {
@@ -130,11 +154,16 @@ extern "C" fn tap_callback(
             alt: flags & FLAG_ALTERNATE != 0,
             meta: flags & FLAG_COMMAND != 0,
         },
-        // Ours, or posted by another app (text expanders): never remapped.
-        injected: tag == INJECTED_TAG || source_state != HID_SYSTEM_STATE,
+        injected,
         left_shift: flags & DEVICE_LEFT_SHIFT != 0,
         right_shift: flags & DEVICE_RIGHT_SHIFT != 0,
     };
+    if !injected && let Some(key) = hook_event.key {
+        context.router.track(key, hook_event.down);
+        if kind == FLAGS_CHANGED {
+            context.router.track(key, false);
+        }
+    }
     let now = now_ms();
     let mut swallow = context.router.on_event(&hook_event, now);
     if kind == FLAGS_CHANGED {
@@ -144,7 +173,8 @@ extern "C" fn tap_callback(
         };
         swallow = context.router.on_event(&up, now) || swallow;
     }
-    // Wake also for a passed key that only queued a composition end.
+    // Wake also for a passed key: it may be shown as pressed or have queued a
+    // composition end.
     if swallow || context.router.pending() {
         (context.wake)();
     }

@@ -1,9 +1,11 @@
 //! Board, theme and font presentation pushed to the Slint windows.
 
+use super::key_view;
 use super::state::State;
 use crate::config::{self, Action, Modifier};
 use crate::keyboard::Key;
 use crate::{KeyItem, MainWindow, layout, platform};
+use slint::{ComponentHandle, Model};
 use std::path::Path;
 use std::rc::Rc;
 
@@ -48,13 +50,17 @@ fn key_group(action: Action) -> i32 {
 
 pub(super) fn rebuild_board(ui: &MainWindow, state: &mut State) {
     state.actions.clear();
+    let font = key_font_family(&state.keymap.id);
+    let old_font = ui.get_key_font_family();
+    let same_font = old_font == font;
+    let old_keys = state.key_rows.clone();
     let board = layout::resolve_board(
         &state.form_factor,
         state.labels(),
         state.fn_active,
         |action, label| platform::key_label(action, label).to_owned(),
     );
-    let keys: Vec<_> = board
+    let mut keys: Vec<KeyItem> = board
         .keys
         .into_iter()
         .map(|key| {
@@ -94,15 +100,53 @@ pub(super) fn rebuild_board(ui: &MainWindow, state: &mut State) {
                 } else {
                     Default::default()
                 },
+                ..Default::default()
             }
         })
         .collect();
     ui.set_board_cols(board.cols);
     ui.set_board_rows(board.rows);
-    ui.set_keys(Rc::new(slint::VecModel::from(keys)).into());
+    // The same board with other labels keeps its keys, so that the labels can
+    // cross-fade and a pressed key stays pressed.
+    let same_board = keys.len() == old_keys.row_count()
+        && keys
+            .iter()
+            .zip(old_keys.iter())
+            .all(|(new, old)| (new.x, new.y, new.w, new.h) == (old.x, old.y, old.w, old.h));
+    if same_board {
+        let mut fades = false;
+        for (row, (key, old)) in keys.iter_mut().zip(old_keys.iter()).enumerate() {
+            let same_label = (&key.primary, &key.secondary, key.dual, &key.icon)
+                == (&old.primary, &old.secondary, old.dual, &old.icon);
+            key.fades = !same_label || (!same_font && key.icon.is_empty());
+            key.old_primary = old.primary;
+            key.old_secondary = old.secondary;
+            key.old_dual = old.dual;
+            key.old_icon = old.icon;
+            fades |= key.fades;
+            old_keys.set_row_data(row, key.clone());
+        }
+        if fades && state.settings.animations {
+            ui.set_old_key_font_family(old_font);
+            // An animation counts from the start of the current callback, and
+            // loading a language in it can take longer than the fade.
+            let weak = ui.as_weak();
+            slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                if let Some(ui) = weak.upgrade() {
+                    ui.set_label_change(ui.get_label_change() + 1);
+                }
+            });
+        }
+    } else {
+        state.held_rows = Rc::new(slint::VecModel::from(vec![false; keys.len()]));
+        state.key_rows = Rc::new(slint::VecModel::from(keys));
+        ui.set_held_keys(state.held_rows.clone().into());
+        ui.set_keys(state.key_rows.clone().into());
+    }
+    key_view::update_rows(state);
     ui.set_current_layout(state.keymap.id.clone().into());
     ui.set_current_layout_name(state.keymap.name.clone().into());
-    ui.set_key_font_family(key_font_family(&state.keymap.id).into());
+    ui.set_key_font_family(font.into());
     ui.set_current_form_factor(state.form_factor.id.clone().into());
     ui.set_current_form_factor_name(state.form_factor.name.clone().into());
     ui.set_fn_active(state.fn_active);

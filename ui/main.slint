@@ -18,6 +18,12 @@ export struct KeyItem {
     group: int, // color group: 0 types a character, 1 does not, 2 Esc and Enter
     is-fn: bool,
     icon: string, // vector icon instead of the label ("command", "windows"), or ""
+    // The label before the last change, which cross-fades into the new one.
+    fades: bool,
+    old-primary: string,
+    old-secondary: string,
+    old-dual: bool,
+    old-icon: string,
 }
 
 export component MainWindow inherits Window {
@@ -30,6 +36,12 @@ export component MainWindow inherits Window {
     in property <string> current-form-factor-name: "Compact";
     in property <string> current-theme: "neutral";
     in property <string> key-font-family: "";
+    in property <string> old-key-font-family: "";
+    // Goes up by one when labels change, which cross-fades them.
+    in property <int> label-change;
+    // Keys shown as pressed besides the one under the mouse, by row of `keys`.
+    in property <[bool]> held-keys;
+    in property <bool> animations: true;
     // Per-language font families in LAYOUT_IDS order (english, thai, korean, japanese, chinese).
     in property <[string]> layout-fonts: ["", "", "", "", ""];
     in property <string> notice: "";
@@ -52,6 +64,7 @@ export component MainWindow inherits Window {
     // while empty so that the keys do not move during typing.
     in property <bool> candidate-strip;
     in property <CandidateData> candidate-view;
+    in property <int> candidates-shown;
     // Two ways to type: 0 = none, 1 = Japanese (romaji, kana), 2 = Korean
     // (2-Set, Romaja). `second-keys` is on for kana and Romaja.
     in property <int> key-choice;
@@ -112,6 +125,10 @@ export component MainWindow inherits Window {
     property <color> tray-color: root.is-glass ? transparent : root.plate-color;
     property <color> hover-color: root.is-glass ? root.key-color.with-alpha(0.45)
         : root.is-mech ? root.modifier-key-color : root.text-color.with-alpha(0.08);
+
+    property <float> label-phase: root.label-change;
+    animate label-phase { duration: 120ms; }
+    property <float> label-blend: clamp(1 - (root.label-change - root.label-phase), 0, 1);
 
     // Toolbar dropdowns: 0 = closed, 1 = language, 2 = keyboard size.
     property <int> open-menu: 0;
@@ -221,6 +238,7 @@ export component MainWindow inherits Window {
                 : root.is-mech ? root.key-color : root.tray-color;
             dense: true;
             view: root.candidate-view;
+            shown-count: root.candidates-shown;
             cjk-font: root.key-font-family;
             is-light: root.is-light;
             selected-color: root.is-mech ? root.key-color.darker(0.15)
@@ -277,6 +295,16 @@ export component MainWindow inherits Window {
                     theme-style: root.current-theme;
                     font-family: root.key-font-family;
                     icon: key.icon;
+                    held: root.held-keys[key.id];
+                    animations: root.animations;
+                    // `max` reads `label-blend` even while no label fades: an
+                    // animation starts only from a value that was read before.
+                    blend: max(key.fades ? 0 : 1, root.label-blend);
+                    old-primary: key.old-primary;
+                    old-secondary: key.old-secondary;
+                    old-dual: key.old-dual;
+                    old-icon: key.old-icon;
+                    old-font-family: root.old-key-font-family;
                     latched: (key.modifier == 1 && root.shift-active)
                         || (key.modifier == 2 && root.control-active)
                         || (key.modifier == 3 && root.alt-active)

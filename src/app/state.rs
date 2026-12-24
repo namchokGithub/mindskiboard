@@ -5,11 +5,12 @@ use crate::config::{self, Action, FormFactor, Keymap, MAX_HEIGHT, MIN_HEIGHT, Se
 use crate::engine::{
     self, Composition, EngineModifiers, InputEngine, Output, PanelAction, PanelView,
 };
-use crate::input::Router;
+use crate::input::{Presses, Router};
 use crate::keyboard::{Input, InputError, Key, KeyEvent, Keyboard, Modifier, Modifiers, Place};
 use crate::platform::{NativeInput, RemapHook};
 use crate::{
-    CandidatePanelWindow, QuickSettingsWindow, SettingsWindow, TrayMenuWindow, TraySubmenuWindow,
+    CandidatePanelWindow, KeyItem, QuickSettingsWindow, SettingsWindow, TrayMenuWindow,
+    TraySubmenuWindow,
 };
 use std::cell::Cell;
 use std::path::PathBuf;
@@ -62,6 +63,13 @@ pub(super) struct State {
     pub(super) visible: bool,
     pub(super) expanded_height: f64,
     pub(super) actions: Vec<Action>,
+    /// Keys of the board on screen; rows match `actions`.
+    pub(super) key_rows: Rc<slint::VecModel<KeyItem>>,
+    /// Whether each of those keys is shown as pressed by `presses`.
+    pub(super) held_rows: Rc<slint::VecModel<bool>>,
+    pub(super) presses: Presses,
+    /// Runs only while `presses` can change by itself.
+    pub(super) press_timer: Rc<slint::Timer>,
     pub(super) input: TimedInput,
     pub(super) clicks: u64,
     pub(super) attempts: u64,
@@ -140,6 +148,7 @@ impl State {
         };
         let router = Arc::new(Router::new());
         router.set_remappable(!engine.uses_os_source());
+        router.set_show_keys(settings.show_key_presses);
         let mut state = Self {
             keyboard: Keyboard::default(),
             settings,
@@ -162,6 +171,10 @@ impl State {
             visible: true,
             expanded_height,
             actions: Vec::new(),
+            key_rows: Rc::default(),
+            held_rows: Rc::default(),
+            presses: Presses::default(),
+            press_timer: Rc::default(),
             input: TimedInput::default(),
             clicks: 0,
             attempts: 0,
