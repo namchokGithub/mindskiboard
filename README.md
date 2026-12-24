@@ -117,19 +117,20 @@ version over the old one. Settings are not copied between the two places. If the
 folder cannot be written, the app says so when it saves and does not use another
 place.
 
-## Measuring CPU and memory (macOS)
+## Measuring CPU and memory
 
-Build with `scripts/bundle-macos.sh`, open the app, then run this in Terminal:
+Build a release, open the app, then run the script for your OS:
 
 ```sh
-scripts/measure-macos.sh
+scripts/measure-macos.sh                                                  # macOS
+powershell -ExecutionPolicy Bypass -File scripts/measure-windows.ps1      # Windows
 ```
 
 It asks you to set up six cases (idle, hidden, typing, effects, Japanese), about
 five minutes in all, and prints a table. It only reads counters of the running
 app and records no keys. Targets while idle: CPU below 1% of one core and at most
-100 MiB. The work of macOS to put the window on the screen (`WindowServer`) is
-not included. There is no Windows script yet.
+100 MiB. The work of the OS to put the window on the screen (`WindowServer`,
+`dwm.exe`) is not included. The Windows script has not been run yet.
 
 ## Typing and languages
 

@@ -227,7 +227,7 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
       idle resident memory <= 100 MiB. macOS: idle targets met on
       2026-12-24 (see CHANGELOG); measure typing again with
       `scripts/measure-macos.sh` after the drawing fix, and resizing. Windows: not
-      measured, script to be written.
+      measured; run `scripts/measure-windows.ps1` (the script is untested).
 - [ ] macOS runtime of drawing only what changed: no leftover pixels in any theme
       after typing, effects, a language or theme change, resizing, collapsing,
       hiding and showing, and moving to a screen with another scale; also in

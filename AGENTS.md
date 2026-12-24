@@ -68,7 +68,7 @@ CHANGELOG.md           # Completed work and user-reported verification by date
 README.md              # Status and development entry point
 scripts/bundle-macos.sh # User-run: assemble and ad-hoc sign the macOS bundle (with icon)
 scripts/package-*.sh   # Release .zip per OS in target/package
-scripts/measure-macos.sh # User-run: CPU and memory of the running app
+scripts/measure-*      # User-run: CPU and memory of the running app (macOS .sh, Windows .ps1)
 scripts/notices.py     # Rewrite the crate part of THIRD_PARTY_NOTICES.md
 scripts/fetch-packs.sh # Download the pinned language packs into a build folder
 packs/chinese/         # Compiled Simplified Chinese dictionary
