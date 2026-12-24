@@ -115,6 +115,10 @@ pub trait InputEngine {
     }
     /// Uses other key labels from now on; an open composition stays.
     fn set_keys(&mut self, _keymap: &Keymap) {}
+    /// Whether typing `key` turns the on-screen Shift off again.
+    fn shift_once(&self, _key: Key) -> bool {
+        false
+    }
     /// Room for one row of candidates, in half-width cells.
     fn set_page_units(&mut self, _units: usize) {}
     /// Reports whether the output of the last `press` or `act` was delivered.

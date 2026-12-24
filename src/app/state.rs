@@ -6,7 +6,7 @@ use crate::engine::{
     self, Composition, EngineModifiers, InputEngine, Output, PanelAction, PanelView,
 };
 use crate::input::Router;
-use crate::keyboard::{Input, InputError, Key, KeyEvent, Keyboard, Modifiers, Place};
+use crate::keyboard::{Input, InputError, Key, KeyEvent, Keyboard, Modifier, Modifiers, Place};
 use crate::platform::{NativeInput, RemapHook};
 use crate::{
     CandidatePanelWindow, QuickSettingsWindow, SettingsWindow, TrayMenuWindow, TraySubmenuWindow,
@@ -407,7 +407,18 @@ impl State {
             _ => current,
         };
         let outputs = self.engine.press(key, modifiers);
-        self.deliver(outputs, target, queued)
+        let result = self.deliver(outputs, target, queued);
+        if result.is_ok() {
+            self.release_shift(key, modifiers);
+        }
+        result
+    }
+    /// Turns the on-screen Shift off after a character, where the engine
+    /// wants it for one character only. Shortcuts keep it.
+    fn release_shift(&mut self, key: Key, modifiers: EngineModifiers) {
+        if self.keyboard.modifiers().shift && !modifiers.shortcut && self.engine.shift_once(key) {
+            self.keyboard.toggle_modifier(Modifier::Shift);
+        }
     }
     /// Sends the engine's outputs in order and tells it the result.
     fn deliver(
@@ -649,6 +660,35 @@ mod tests {
         state.set_keymap(layout("korean"));
         assert!(state.second_keys());
         assert_eq!(state.labels().keys[&Key::Q].primary, "q");
+    }
+
+    #[test]
+    fn romaja_shift_is_for_one_character() {
+        let shift_stays = |state: &mut State, key, shortcut| {
+            if !state.keyboard.shifted() {
+                state.keyboard.toggle_shift();
+            }
+            let modifiers = EngineModifiers {
+                shift: true,
+                shortcut,
+                ..Default::default()
+            };
+            state.release_shift(key, modifiers);
+            state.keyboard.shifted()
+        };
+        let mut state = state("korean");
+        assert!(shift_stays(&mut state, Key::A, false), "2-Set");
+        state.set_second_keys(true);
+        assert!(!shift_stays(&mut state, Key::A, false));
+        // Selecting text and shortcuts need Shift for longer.
+        assert!(shift_stays(&mut state, Key::Left, false));
+        assert!(shift_stays(&mut state, Key::Z, true));
+        // Off stays off.
+        state.keyboard.toggle_shift();
+        state.release_shift(Key::A, EngineModifiers::default());
+        assert!(!state.keyboard.shifted());
+        state.set_keymap(crate::config::load_keymap(Path::new(""), "english").0);
+        assert!(shift_stays(&mut state, Key::A, false), "English");
     }
 
     #[test]

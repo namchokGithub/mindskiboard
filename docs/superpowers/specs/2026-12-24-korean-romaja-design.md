@@ -156,8 +156,9 @@ on-screen and physical keyboard, a native app and a browser.
   or unusual app can show it more.
 - Rule 3 makes ㅆ before 에 or 어 need Shift: `aeSseo` 애써.
 - `isseubnida`, with two `s`, gives 있읍니다; 있습니다 needs three.
-- The on-screen Shift is a latch: after `johA` it must be clicked again before
-  the next letter.
+- The on-screen Shift turns off after one character in Romaja, so `johAyo`
+  needs one click on Shift. It stays on for editing keys and shortcuts, and in
+  every other language. (Added after review.)
 - `t` as a final is ㅌ. Learners who write 맛 as `mat` get 맡; the spelling is
   `mas`.
 - 없어, 좋아 and 읽어 need Shift. Without a dictionary the rules cannot tell

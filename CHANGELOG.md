@@ -10,8 +10,8 @@ the 2026-12-07 P1 closure unless stated.
 ### Added
 - Korean can be typed with Latin letters: choose 2-Set or Romaja in the toolbar
   or in Settings > Languages. `hanguk` types 한국; Shift starts a new syllable
-  (`johA` 좋아). 2-Set stays the default. The rules are our own, with no new
-  dependency. Checked with unit tests, including every modern syllable, and
+  (`johA` 좋아), and the on-screen Shift turns off after one character.
+  2-Set stays the default. The rules are our own, with no new dependency. Checked with unit tests, including every modern syllable, and
   offscreen renders. Runtime on both OSes: pending.
 
 ### Changed

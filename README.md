@@ -101,9 +101,9 @@ Elevated (administrator) targets reject input from a non-elevated keyboard
   Romanization of the written form, not of the sound: 감사합니다 is
   `gamsahabnida`. Common words need no marks (`achim` 아침, `isseoyo` 있어요).
   Shift starts a new syllable where the spelling is unclear: `hanga` 한가,
-  `hangA` 항아, `eobsEo` 없어, `johA` 좋아. The on-screen Shift stays on until it
-  is clicked again. 있습니다 is `issseubnida`. Final `k` and `p` are ㄱ and ㅂ; ㅋ and
-  ㅍ are `kh` and `ph`; ㅅ is `s` (`mas` 맛). Space ends the syllable and types a
+  `hangA` 항아, `eobsEo` 없어, `johA` 좋아. The on-screen Shift turns off
+  after one character in Romaja; other languages keep it on. 있습니다 is
+  `issseubnida`. Final `k` and `p` are ㄱ and ㅂ; ㅋ and ㅍ are `kh` and `ph`; ㅅ is `s` (`mas` 맛). Space ends the syllable and types a
   space. With Caps Lock on, letters type Latin text.
 - Japanese is typed by MindsKiBoard when its language pack is installed: type
   romaji, Space converts, digits or a click pick, Enter commits. The text and

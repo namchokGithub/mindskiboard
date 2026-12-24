@@ -294,6 +294,11 @@ impl InputEngine for Romaja {
         true
     }
 
+    /// Shift marks where one syllable starts: 좋아요 is `johAyo`.
+    fn shift_once(&self, key: Key) -> bool {
+        self.keys.contains_key(&key)
+    }
+
     fn set_keys(&mut self, keymap: &Keymap) {
         self.keys = keymap.keys.clone();
     }

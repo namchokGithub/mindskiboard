@@ -146,6 +146,9 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
       lost or extra characters; fast typing with Remap on; Backspace, Space,
       Enter and a click elsewhere in the middle of a syllable; switching to
       2-Set and back; the choice is kept after a restart.
+- [ ] Both OSes: in Romaja, one click on Shift then `A` turns Shift off, also when
+      the letter comes from the real keyboard with Remap on; Shift+arrows and
+      the other languages keep it on.
 - [ ] 2-Set only: after a delivery fails with nothing sent, the next key can
       send Backspace for text that never arrived. Romaja ends the syllable
       instead.
