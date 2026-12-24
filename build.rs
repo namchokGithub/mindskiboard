@@ -11,9 +11,22 @@ use std::process::Command;
 /// so only the ones that 200% needs are here.
 const FONT_SIZES: &str = "11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,32,34,36,40";
 
+/// The font whose glyph pictures Slint puts in the binary. Without it Slint takes
+/// the build machine's system font, which may not be redistributed. The same
+/// happens for each character in a `.slint` text that this font lacks, so such
+/// texts (Thai, Korean, Japanese, Chinese) must come from Rust.
+const FONT: &str = "assets/fonts/InterVariable.ttf";
+
 fn main() {
+    println!("cargo:rerun-if-changed={FONT}");
+    let root = env::var_os("CARGO_MANIFEST_DIR").expect("set by Cargo");
+    let font = PathBuf::from(root).join(FONT);
+    assert!(font.is_file(), "missing {FONT}");
     // SAFETY: this build script has no other thread yet.
-    unsafe { env::set_var("SLINT_FONT_SIZES", FONT_SIZES) };
+    unsafe {
+        env::set_var("SLINT_FONT_SIZES", FONT_SIZES);
+        env::set_var("SLINT_DEFAULT_FONT", font);
+    }
     let config = slint_build::CompilerConfiguration::new()
         .embed_resources(slint_build::EmbedResourcesKind::EmbedForSoftwareRenderer);
     slint_build::compile_with_config("ui/main.slint", config)

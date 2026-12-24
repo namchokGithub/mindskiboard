@@ -281,7 +281,7 @@ src/paths.rs           Where settings and logs are kept; portable mode
 src/packs.rs           Optional language packs, checked by SHA-256
 src/platform/          Native input, window, and tray/menu bar backends per OS
 ui/                    Slint UI: main, keyboard, settings, quick settings, tray menu, icons
-assets/                Embedded form factors, layouts, and themes
+assets/                Embedded form factors, layouts, themes, and the UI font
 packs/                 Compiled Chinese dictionary
 scripts/               Release packages, language pack download, license list
 tools/ime-bench/       Benchmark of Japanese/Chinese conversion libraries
@@ -301,6 +301,7 @@ MindsKiBoard is built on the work of these projects. Thank you!
 | [osk-core](https://github.com/jjtc/ki-osk) | Japanese conversion | MIT |
 | [Mozc](https://github.com/google/mozc) | Japanese dictionary data, including IPAdic (NAIST/ICOT) and the Okinawa dictionary; packaged by [ki-osk-lang-content](https://github.com/jjtc/ki-osk-lang-content) | BSD-3-Clause, NAIST/ICOT terms, public domain |
 | [Lucide](https://github.com/lucide-icons/lucide) | Icons | ISC |
+| [Inter](https://github.com/rsms/inter) | Font | OFL-1.1 |
 | [objc2](https://github.com/madsmtm/objc2) and its framework crates | macOS integration | MIT |
 | [core-graphics](https://github.com/servo/core-foundation-rs) | macOS keyboard events | MIT or Apache-2.0 |
 | [windows-sys](https://github.com/microsoft/windows-rs) | Windows integration | MIT or Apache-2.0 |

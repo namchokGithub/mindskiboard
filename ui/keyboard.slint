@@ -448,6 +448,8 @@ export component ToolbarChip inherits Rectangle {
     in property <color> active-color: #5277b0;
     // Icon and label color while on.
     in property <color> active-text-color: root.text-color;
+    // Shows an arrow for chips that open a menu.
+    in property <bool> drop-down: false;
     callback clicked;
 
     height: 26px;
@@ -480,6 +482,17 @@ export component ToolbarChip inherits Rectangle {
             font-family: root.font-family;
             font-size: 12px;
             vertical-alignment: center;
+        }
+        if root.drop-down : Rectangle {
+            width: 12px;
+            height: 26px;
+            VectorIcon {
+                x: 0px;
+                y: (parent.height - self.height) / 2;
+                name: "chevron-down";
+                icon-color: root.text-color;
+                icon-size: 12px;
+            }
         }
     }
 

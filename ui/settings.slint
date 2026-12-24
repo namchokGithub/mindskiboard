@@ -107,6 +107,8 @@ component Shortcut inherits HorizontalLayout {
 export component SettingsWindow inherits Window {
     // Per-language font families in LAYOUT_IDS order (english, thai, korean, japanese, chinese).
     in property <[string]> layout-fonts: ["", "", "", "", ""];
+    // Their own names, in the same order.
+    in property <[string]> layout-names;
     // In THEME_IDS and FORM_FACTOR_IDS order.
     in property <[ThemePreview]> theme-previews;
     in property <[BoardPreview]> board-previews;
@@ -361,17 +363,11 @@ export component SettingsWindow inherits Window {
                     if root.active-section == 2 : VerticalLayout {
                         spacing: 12px;
                         SegmentGroup {
-                            for lang[index] in [
-                                { id: "english", name: "English" },
-                                { id: "thai", name: "ไทย" },
-                                { id: "korean", name: "한국어" },
-                                { id: "japanese", name: "日本語" },
-                                { id: "chinese", name: "中文" },
-                            ] : Segment {
+                            for id[index] in ["english", "thai", "korean", "japanese", "chinese"] : Segment {
                                 horizontal-stretch: 1;
-                                label: lang.name;
+                                label: root.layout-names[index];
                                 font-family: root.layout-fonts[index];
-                                selected: root.current-layout == lang.id;
+                                selected: root.current-layout == id;
                                 activated => { root.layout-selected(index); }
                             }
                         }
@@ -421,7 +417,7 @@ export component SettingsWindow inherits Window {
                             Divider { }
                             Row {
                                 title: "Show physical key presses";
-                                description: "While remapping. Turn off before you share your screen: passwords can show.";
+                                description: "While remapping. Turn off before screen sharing: it shows passwords.";
                                 Switch {
                                     label: "Show physical key presses";
                                     checked: root.show-key-presses;
@@ -666,6 +662,7 @@ export component SettingsWindow inherits Window {
                                 spacing: 8px;
                                 Credit { name: "Slint"; purpose: "User interface"; }
                                 Credit { name: "Lucide"; purpose: "Icons"; }
+                                Credit { name: "Inter"; purpose: "Font"; }
                                 Credit { name: "osk-core"; purpose: "Japanese conversion"; }
                                 Credit { name: "Mozc dictionary data"; purpose: "Japanese words, with IPAdic and Okinawa"; }
                                 Credit { name: "librime"; purpose: "Chinese conversion"; }

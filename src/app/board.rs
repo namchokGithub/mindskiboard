@@ -196,6 +196,14 @@ pub(super) fn layout_fonts() -> slint::ModelRc<slint::SharedString> {
     Rc::new(slint::VecModel::from(fonts)).into()
 }
 
+/// See `FONT` in `build.rs` for why these are not in the `.slint` files.
+pub(super) fn layout_names() -> slint::ModelRc<slint::SharedString> {
+    Rc::new(slint::VecModel::from(
+        config::LAYOUT_NAMES.map(Into::into).to_vec(),
+    ))
+    .into()
+}
+
 pub(super) fn color(hex: &str) -> slint::Color {
     let value = u32::from_str_radix(&hex[1..], 16).expect("validated theme color");
     slint::Color::from_rgb_u8((value >> 16) as u8, (value >> 8) as u8, value as u8)

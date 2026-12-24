@@ -22,7 +22,7 @@ use actions::{
     select_form_factor, select_keys, select_layout, select_theme, sync_if_open,
     toggle_always_on_top, toggle_mute,
 };
-use board::{apply_theme, layout_fonts, load_theme, rebuild_board};
+use board::{apply_theme, layout_fonts, layout_names, load_theme, rebuild_board};
 use quick_settings::{hide_quick_window, toggle_quick_settings};
 use settings_window::{create_settings_window, sync_settings_window};
 use slint::ComponentHandle;
@@ -44,6 +44,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     platform::initialize()?;
     let ui = MainWindow::new()?;
     ui.set_layout_fonts(layout_fonts());
+    ui.set_layout_names(layout_names());
     let (store, mut settings, notice, settings_path_display) = match paths::settings() {
         Ok(path) => {
             let display = path.display().to_string();

@@ -196,9 +196,6 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
 - [ ] Release-build resource benchmarks on both OSes: visible-idle 60 s
       average, hidden-idle, rapid typing, resizing; targets idle CPU < 1% and
       idle resident memory <= 100 MiB.
-- [ ] **Blocks distribution:** Slint embeds pictures of the build machine's
-      system font (San Francisco on macOS, Segoe UI on Windows) in the binary.
-      Embed a font with an open license instead.
 - [ ] Windows: run `scripts/package-windows.sh`; the `.exe` starts without a
       console window and without the Visual C++ Redistributable.
 - [ ] Validate both packages on clean machines: relocation, a read-only folder,

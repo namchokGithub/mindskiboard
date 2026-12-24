@@ -59,6 +59,8 @@ export component MainWindow inherits Window {
     animate rgb-turn { duration: 2s; easing: ease-out; }
     // Per-language font families in LAYOUT_IDS order (english, thai, korean, japanese, chinese).
     in property <[string]> layout-fonts: ["", "", "", "", ""];
+    // Their own names, in the same order.
+    in property <[string]> layout-names;
     in property <string> notice: "";
     in property <bool> shift-active;
     in property <bool> control-active;
@@ -145,6 +147,9 @@ export component MainWindow inherits Window {
     animate label-phase { duration: 120ms; }
     property <float> label-blend: clamp(1 - (root.label-change - root.label-phase), 0, 1);
 
+    // Set by a handler: a binding on the width would loop through the layout.
+    property <bool> narrow: false;
+
     // Toolbar dropdowns: 0 = closed, 1 = language, 2 = keyboard size.
     property <int> open-menu: 0;
     property <length> menu-anchor-x;
@@ -152,10 +157,10 @@ export component MainWindow inherits Window {
     property <length> menu-width: 190px;
     property <[MenuItem]> layout-items: [
         { id: "english", label: "English", font: root.layout-fonts[0] },
-        { id: "thai", label: "ไทย (Thai)", font: root.layout-fonts[1] },
-        { id: "korean", label: "한국어 (Korean)", font: root.layout-fonts[2] },
-        { id: "japanese", label: "日本語 (Japanese)", font: root.layout-fonts[3] },
-        { id: "chinese", label: "中文 (Chinese)", font: root.layout-fonts[4] },
+        { id: "thai", label: root.layout-names[1] + " (Thai)", font: root.layout-fonts[1] },
+        { id: "korean", label: root.layout-names[2] + " (Korean)", font: root.layout-fonts[2] },
+        { id: "japanese", label: root.layout-names[3] + " (Japanese)", font: root.layout-fonts[3] },
+        { id: "chinese", label: root.layout-names[4] + " (Chinese)", font: root.layout-fonts[4] },
     ];
     property <[MenuItem]> form-factor-items: [
         { id: "compact", label: "Compact (16u)", font: "" },
@@ -164,7 +169,10 @@ export component MainWindow inherits Window {
     ];
 
     changed collapsed => { root.open-menu = 0; }
-    changed width => { root.width-changed(); }
+    changed width => {
+        root.narrow = root.width < 540px;
+        root.width-changed();
+    }
 
     VerticalLayout {
         padding-left: 10px;
@@ -205,13 +213,15 @@ export component MainWindow inherits Window {
                     }
                     Rectangle {
                         horizontal-stretch: 1;
-                        Text {
-                            text: "⋮⋮";
-                            color: root.text-color;
+                        // Grip dots.
+                        for n in 6 : Rectangle {
+                            x: parent.width / 2 - 4px + mod(n, 2) * 5px;
+                            y: parent.height / 2 - 5px + floor(n / 2) * 4px;
+                            width: 2px;
+                            height: 2px;
+                            border-radius: 1px;
+                            background: root.text-color;
                             opacity: 0.45;
-                            font-size: 13px;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
                         }
                     }
                 }
@@ -374,7 +384,8 @@ export component MainWindow inherits Window {
 
             ToolbarChip {
                 icon: "globe";
-                label: root.current-layout-name + " ▾";
+                label: root.current-layout-name;
+                drop-down: true;
                 font-family: root.key-font-family;
                 accessible-name: "Choose language layout";
                 text-color: root.text-color;
@@ -408,7 +419,8 @@ export component MainWindow inherits Window {
                 clicked => { root.keys-selected(true); }
             }
             ToolbarChip {
-                label: root.current-form-factor-name + " ▾";
+                label: root.current-form-factor-name;
+                drop-down: true;
                 accessible-name: "Choose keyboard size";
                 text-color: root.text-color;
                 hover-color: root.hover-color;
@@ -420,7 +432,8 @@ export component MainWindow inherits Window {
             }
             ToolbarChip {
                 icon: "keyboard";
-                label: "Remap";
+                // Only the icon where the key choices leave no room.
+                label: root.key-choice != 0 && root.narrow ? "" : "Remap";
                 accessible-name: root.physical-remap
                     ? "Turn off physical keyboard remapping"
                     : "Turn on physical keyboard remapping";

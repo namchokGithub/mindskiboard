@@ -7,8 +7,8 @@ use super::actions::{
     toggle_mute, toggle_rgb_lighting,
 };
 use super::board::{
-    color, fit_strip, layout_fonts, load_theme, luminance, pressed_text, rebuild_board,
-    set_opacity, text_on,
+    color, fit_strip, layout_fonts, layout_names, load_theme, luminance, pressed_text,
+    rebuild_board, set_opacity, text_on,
 };
 use super::state::{AuxWindows, State};
 use crate::config::{self, Settings, Theme};
@@ -140,6 +140,7 @@ pub(super) fn create_settings_window(
 ) -> Result<SettingsWindow, slint::PlatformError> {
     let win = SettingsWindow::new()?;
     win.set_layout_fonts(layout_fonts());
+    win.set_layout_names(layout_names());
     set_theme_previews(&win, &state.borrow());
     set_board_previews(&win, &state.borrow());
     sync_settings_window(&win, &state.borrow());

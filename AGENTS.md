@@ -16,7 +16,7 @@ Shared instructions for AI coding agents working in this repository, regardless 
 - **Project:** MindsKiBoard.
 - **Description:** A lightweight, customizable, portable virtual keyboard for Windows and macOS.
 - **Current implementation:** Shared Rust/Slint coordinator with proportional ANSI layout engine (`compact`, `extended`, `full` form factors), five language keymaps, local modifier and Caps Lock latches, independent input engines (Unicode `Direct` for English/Thai, inline `Hangul` (2-Set) or `Romaja` composition for Korean, `Composer` with a candidate strip for Japanese and Chinese (Windows unverified), OS `Passthrough` for Compatibility Mode and languages without their pack), opt-in Physical Keyboard Remapping (native hooks feeding the same engine; runtime unverified), compact frameless main window with language/size dropdowns, collapse/expand and Quick Settings popover, separate 8-section Settings window with auto-save, System Tray (Windows) / Menu Bar (macOS) with a themed tray menu, and four built-in themes (`neutral`, `fluent`, `liquid_glass`, `mechanical`). Both macOS P1 and Windows P1 gates are closed by user decision (English/Thai).
-- **Remaining / Planned:** Windows compile/runtime verification of all changes since 2026-12-07, macOS runtime checks of the latest changes, window geometry/resizing, release-build resource benchmarks, runtime checks of the release packages, an openly licensed embedded font, and signing. Jamozy audio is After MVP. Completed work is logged in `CHANGELOG.md`.
+- **Remaining / Planned:** Windows compile/runtime verification of all changes since 2026-12-07, macOS runtime checks of the latest changes, window geometry/resizing, release-build resource benchmarks, runtime checks of the release packages, and signing. Jamozy audio is After MVP. Completed work is logged in `CHANGELOG.md`.
 - **Requirements:** `docs/REQUIREMENTS.md`.
 - **Plan and architecture:** `docs/PLAN.md`.
 
@@ -61,7 +61,7 @@ src/paths.rs           # Settings/log locations and portable mode
 src/packs.rs           # Optional language packs, checked by SHA-256
 src/platform/          # Target-specific Windows (Win32/Winit) and macOS (AppKit/CG) backends
 ui/                    # Shared Slint UI: main, keyboard, settings (+ settings_controls), quick_settings, tray_menu, icons (+ icons/*.svg)
-assets/                # Embedded form_factors/, layouts/, and themes/ JSON assets
+assets/                # Embedded form_factors/, layouts/, and themes/ JSON assets; fonts/ (Inter, the only font Slint may embed; see build.rs)
 docs/REQUIREMENTS.md   # Target features and acceptance criteria
 docs/PLAN.md           # Architecture, open work, known limitations, and risks
 CHANGELOG.md           # Completed work and user-reported verification by date

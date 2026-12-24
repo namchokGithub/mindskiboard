@@ -34,6 +34,10 @@ the 2026-12-07 P1 closure unless stated.
 - `THIRD_PARTY_NOTICES.md` covers every shipped crate and the libraries inside
   `librime`; the About page shows the Slint badge that its royalty-free license
   requires.
+- The UI font is Inter (OFL-1.1) on both OSes. Before, Slint put glyph pictures
+  of the build machine's system font in the binary, which may not be
+  redistributed. Thai, Korean, Japanese and Chinese still use the OS fonts, which
+  are not embedded. Checked with offscreen renders.
 - Windows release builds open no console window and contain the C runtime
   (not yet built on Windows). The macOS bundle ID is now `dev.mindskiboard.app`, so permissions must
   be granted once more.
