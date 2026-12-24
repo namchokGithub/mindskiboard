@@ -224,7 +224,8 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
       evidence (macOS host so far: 26.6.2, arm64, Rust 1.100.0).
 - [ ] Release-build resource benchmarks on both OSes: visible-idle 60 s
       average, hidden-idle, rapid typing, resizing; targets idle CPU < 1% and
-      idle resident memory <= 100 MiB.
+      idle resident memory <= 100 MiB. macOS: run `scripts/measure-macos.sh`
+      (results pending). Windows: script to be written.
 - [ ] Windows: run `scripts/package-windows.sh` in Git Bash (so far only run with
       stand-ins for the Windows tools); the `.exe` starts without a
       console window and without the Visual C++ Redistributable.

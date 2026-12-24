@@ -117,6 +117,20 @@ version over the old one. Settings are not copied between the two places. If the
 folder cannot be written, the app says so when it saves and does not use another
 place.
 
+## Measuring CPU and memory (macOS)
+
+Build with `scripts/bundle-macos.sh`, open the app, then run this in Terminal:
+
+```sh
+scripts/measure-macos.sh
+```
+
+It asks you to set up six cases (idle, hidden, typing, effects, Japanese), about
+five minutes in all, and prints a table. It only reads counters of the running
+app and records no keys. Targets while idle: CPU below 1% of one core and at most
+100 MiB. The work of macOS to put the window on the screen (`WindowServer`) is
+not included. There is no Windows script yet.
+
 ## Typing and languages
 
 - English, Thai and Korean characters are sent as Unicode text, independent of
@@ -289,7 +303,7 @@ src/platform/          Native input, window, and tray/menu bar backends per OS
 ui/                    Slint UI: main, keyboard, settings, quick settings, tray menu, icons
 assets/                Embedded form factors, layouts, themes, and the UI font
 packs/                 Compiled Chinese dictionary
-scripts/               Release packages, language pack download, license list
+scripts/               Release packages, CPU/memory measurement, language pack download, license list
 tools/ime-bench/       Benchmark of Japanese/Chinese conversion libraries
 docs/                  Requirements and plan
 CHANGELOG.md           Completed work by date
