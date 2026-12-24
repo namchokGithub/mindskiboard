@@ -37,7 +37,8 @@ macOS is the primary test platform. Windows has only been compile-checked since
 Install stable Rust with Cargo and the native tools for your platform:
 
 - **macOS:** Xcode Command Line Tools.
-- **Windows (MSVC):** Visual Studio C++ Build Tools and the Windows SDK.
+- **Windows 11 (MSVC, x64):** Visual Studio C++ Build Tools, the Windows SDK, and
+  Git for Windows: the scripts run in Git Bash.
 
 Checked with Rust/Cargo 1.100.0; minimum supported versions are not established.
 
@@ -76,11 +77,16 @@ Signing with a local code-signing certificate keeps the grant across builds.
 
 ### Windows
 
-```powershell
-cargo check --locked
+In Git Bash:
+
+```sh
 cargo build --release --locked
-.\target\release\mindskiboard.exe
+scripts/fetch-packs.sh target/release  # Once: language packs (Japanese, Chinese)
+./target/release/mindskiboard.exe
 ```
+
+A release build opens no console window. Not yet built on Windows since
+2026-12-07; see the [plan](docs/PLAN.md).
 
 Elevated (administrator) targets reject input from a non-elevated keyboard
 (UIPI); this is reported as an error and is not bypassed.
