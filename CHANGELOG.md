@@ -19,6 +19,9 @@ the 2026-12-07 P1 closure unless stated.
   offscreen renders. Runtime on both OSes: pending.
 
 ### Changed
+- The tray and menu bar icon always shows the logo. While Physical Keyboard
+  Remapping is on, the language code is in its corner (Windows) or beside it
+  (macOS) instead of replacing it. Runtime pending.
 - Neutral and Fluent have their own character, each in a light and a dark look.
   Neutral is flat and has no color: command keys show only their label, and
   latched keys invert. Fluent follows Windows 11: two layers, a darker lower

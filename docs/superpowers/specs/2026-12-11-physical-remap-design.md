@@ -234,7 +234,8 @@ inside Chromium (not visible to focus tracking) also ends the composition.
   collapsed.
 - While remap is on, a persistent indicator shows it on both OSes: the tray
   (Windows) / menu bar (macOS) icon shows the active language short code
-  (EN/TH/KO) or an equivalent remap badge, and the tray menu shows a checked
+  (EN/TH/KO) together with the logo (changed 2026-12-24: the logo is always
+  visible), and the tray menu shows a checked
   "Physical Keyboard Remapping" item that toggles it. When off, the icon is
   the normal logo.
 

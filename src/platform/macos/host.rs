@@ -9,9 +9,9 @@ use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
     NSApplication, NSApplicationActivationPolicy,
     NSApplicationDidChangeScreenParametersNotification, NSAutoresizingMaskOptions,
-    NSBackingStoreType, NSBitmapImageRep, NSColor, NSCompositingOperation, NSCursor,
-    NSCursorFrameResizeDirections, NSCursorFrameResizePosition, NSDeviceRGBColorSpace, NSEvent,
-    NSEventMask, NSFloatingWindowLevel, NSImage, NSNormalWindowLevel, NSPanel, NSScreen,
+    NSBackingStoreType, NSBitmapImageRep, NSCellImagePosition, NSColor, NSCompositingOperation,
+    NSCursor, NSCursorFrameResizeDirections, NSCursorFrameResizePosition, NSDeviceRGBColorSpace,
+    NSEvent, NSEventMask, NSFloatingWindowLevel, NSImage, NSNormalWindowLevel, NSPanel, NSScreen,
     NSStatusBar, NSStatusItem, NSTrackingArea, NSTrackingAreaOptions, NSVariableStatusItemLength,
     NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
     NSVisualEffectView, NSWindowStyleMask,
@@ -547,7 +547,7 @@ pub fn install_tray(on_action: impl Fn(TrayAction) + 'static) -> Result<(), Stri
 }
 
 /// Physical Keyboard Remapping indicator: the menu bar item shows the active
-/// language code (for example "KO") instead of the logo while remapping is on.
+/// language code (for example "KO") beside the logo while remapping is on.
 pub fn set_remap_indicator(code: Option<&str>) {
     let Some(mtm) = MainThreadMarker::new() else {
         return;
@@ -556,24 +556,21 @@ pub fn set_remap_indicator(code: Option<&str>) {
         let Some(button) = slot.as_ref().and_then(|state| state.item.button(mtm)) else {
             return;
         };
-        match code {
-            Some(code) => {
-                button.setImage(None);
-                button.setTitle(&NSString::from_str(code));
-                button.setToolTip(Some(&NSString::from_str(&format!(
-                    "MindsKiBoard: physical keyboard remapping ({code})"
-                ))));
-            }
-            None => {
-                if let Some(icon) = image_from_png(TRAY_ICON_PNG, Some(18.0)) {
-                    button.setImage(Some(&icon));
-                    button.setTitle(&NSString::from_str(""));
-                } else {
-                    button.setTitle(&NSString::from_str("⌨"));
-                }
-                button.setToolTip(Some(&NSString::from_str("MindsKiBoard")));
-            }
-        }
+        // The logo stays; the code stands beside it.
+        button.setImagePosition(NSCellImagePosition::ImageLeft);
+        let icon = image_from_png(TRAY_ICON_PNG, Some(18.0));
+        button.setImage(icon.as_deref());
+        let title = match (code, icon.is_some()) {
+            (Some(code), _) => code,
+            (None, true) => "",
+            (None, false) => "⌨",
+        };
+        button.setTitle(&NSString::from_str(title));
+        let tip = match code {
+            Some(code) => format!("MindsKiBoard: physical keyboard remapping ({code})"),
+            None => "MindsKiBoard".into(),
+        };
+        button.setToolTip(Some(&NSString::from_str(&tip)));
     });
 }
 

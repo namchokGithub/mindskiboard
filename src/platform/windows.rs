@@ -796,7 +796,7 @@ fn remove_tray_icon(hwnd: HWND) {
     }
 }
 
-/// Builds a 32x32 tray icon showing `code` (see `platform::badge`).
+/// Builds a 32x32 tray icon: the logo with `code` (see `platform::badge`).
 fn badge_icon(code: &str) -> Option<HICON> {
     let pixels = super::badge::badge_pixels(code)?;
     let size = super::badge::SIZE as i32;
@@ -829,7 +829,7 @@ fn badge_icon(code: &str) -> Option<HICON> {
 }
 
 /// Physical Keyboard Remapping indicator: the tray icon shows the active
-/// language code (for example "KO") while remapping is on.
+/// language code (for example "KO") on the logo while remapping is on.
 pub fn set_remap_indicator(code: Option<&str>) {
     let hwnd = HANDLE.get();
     if hwnd.is_null() || !TRAY_INSTALLED.get() {

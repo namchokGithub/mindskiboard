@@ -117,6 +117,9 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
       password field ends the syllable; emergency chord; permission denied;
       elevated Notepad and macOS password field get unchanged keys; tray/menu
       bar indicator while hidden; remap off -> E0-E3 unchanged.
+- [ ] Remap on: the tray icon (Windows) is the logo with the language code in
+      its corner, readable at 100% and 150%; the menu bar item (macOS) is the
+      logo with the code beside it. Remap off: only the logo.
 - [ ] macOS: with a password field focused in a background Chrome tab, the
       on-screen keyboard types into Notes (posted events still delivered?) and
       the Secure Input notice shows while remapping is on.
