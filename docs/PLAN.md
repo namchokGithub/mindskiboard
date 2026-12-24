@@ -7,22 +7,39 @@
 This file holds the architecture, open work and risks. Completed work and its
 evidence are in [CHANGELOG.md](../CHANGELOG.md). Spec: [REQUIREMENTS.md](REQUIREMENTS.md).
 
+## Status (2026-12-24)
+
+All planned MVP features are implemented, except sound (After MVP). What is left:
+
+1. Runtime checks on both OSes (the lists below). Windows is only
+   compile-checked from macOS (clippy for `x86_64-pc-windows-msvc`): it has not
+   been linked or run since 2026-12-07.
+2. CPU and memory benchmarks of release builds.
+3. Both release packages on clean machines.
+4. Code signing.
+
 ## Architecture
 
 One Cargo package, event-driven Slint UI (1.19.1, software renderer), Rust 2024.
 No WebView, Electron, server, async runtime or plugin framework.
 
 ```text
-src/app/          Coordinator: state, board, actions, settings/quick/tray windows
+src/app/          Coordinator: state, board, actions, key animations and effects,
+                  settings/quick/tray windows, candidate panel
 src/engine/       Input engines: Direct (English/Thai), Hangul and Romaja (Korean),
                   Composer (Japanese/Chinese), Passthrough
+src/input/        Physical Keyboard Remapping router, pressed keys to show
 src/keyboard.rs   Physical keys, modifier latches, paired events, Unicode text output
 src/layout.rs     Proportional ANSI layout engine (form factors x keymaps), Fn layer
 src/config.rs     Versioned JSON settings/layouts/themes, validation, safe writes
+src/paths.rs      Settings and log locations, portable mode
+src/packs.rs      Language packs, checked by SHA-256
 src/log.rs        Privacy-safe error log
 src/platform/     Native backends: macOS AppKit/CoreGraphics, Windows Win32/Winit
 ui/               Shared Slint UI
-assets/           Embedded form factors, layouts, themes
+assets/           Embedded form factors, layouts, themes; the Inter font
+packs/            Compiled Chinese dictionary
+scripts/          Release packages, language packs, third-party notices
 ```
 
 Input pipeline: UI key -> layout (labels, Shift, local Caps Lock) -> engine for
@@ -38,6 +55,13 @@ Key decisions (details in CHANGELOG):
   target is the AX focused element, falling back to the frontmost PID.
 - Non-Latin labels use named system fonts because the embedded bitmap font has
   no fallback; icons are SVGs for the same reason.
+- Slint embeds glyph pictures of Inter only (`build.rs`). A character that Inter
+  lacks would come from the build machine's system font, so Thai, Korean,
+  Japanese and Chinese texts must not be in `.slint` files.
+- Animations and effects stop by themselves; RGB lighting moves only while
+  typing. An idle keyboard draws nothing.
+- Portable mode is on when a data folder is beside the app: `data` beside the
+  `.exe`, `MindsKiBoard-data` beside the `.app`. Never inside the bundle.
 - Every language is typed as Unicode by MindsKiBoard engines. Japanese
   (`osk-core`) and Chinese (`librime`, loaded at run time) need their language
   packs; without one the OS input source is used.
@@ -55,13 +79,14 @@ Installed (see `Cargo.toml`/`Cargo.lock`, use `--locked`): `slint`/`slint-build`
 Chinese: `osk-core` 0.1.1, `libloading` 0.9.1, `sha2` 0.11.3, the official
 `librime` 1.19.0 build and the packs pinned in `scripts/fetch-packs.sh`.
 Proposed only (approval required): an audio backend. Slint is used under its
-Royalty-free License 2.0. Run `scripts/notices.py` after a dependency change.
+Royalty-free License 2.0: keep its badge on the About page. The UI font is Inter
+4.1 (OFL-1.1). Run `scripts/notices.py` after a dependency change.
 
 ## Open work
 
 ### Verification backlog
 
-- [ ] **Windows compile and runtime** of everything since 2026-12-07: input
+- [ ] **Windows build and runtime** of everything since 2026-12-07: input
       engines and Unicode output, Hangul composition and watcher, Compatibility
       Mode, Meta icon, dropdowns, tray menu window, Quick Settings, themes,
       fonts (Leelawadee UI, Malgun Gothic, Yu Gothic UI, Microsoft YaHei UI).
@@ -70,6 +95,9 @@ Royalty-free License 2.0. Run `scripts/notices.py` after a dependency change.
 - [ ] macOS and Windows runtime of the redesigned Settings window: every
       control, scrolling, Open Folder, reset confirmation; on Windows also Tab,
       Space and arrow keys.
+- [ ] Both OSes with the Inter font: all five language names in the toolbar menu,
+      tray menu and Settings; Korean and Japanese at the smallest width, where
+      Remap shows only its icon and the "…" button stays visible.
 - [ ] Runtime check of text size on Retina and on Windows at 125%, 150% and
       200%. Above 200% the largest text stays at its 200% size.
 - [ ] Liquid Glass on macOS: blur over bright, dark and moving content, round
@@ -96,7 +124,8 @@ Royalty-free License 2.0. Run `scripts/notices.py` after a dependency change.
       the tray menu or flyout, and the flyout sits beside the menu above the
       taskbar.
 - [ ] Runtime check of the error log (`~/Library/Logs/MindsKiBoard/poc.log`,
-      `%LOCALAPPDATA%\MindsKiBoard\logs\poc.log`).
+      `%LOCALAPPDATA%\MindsKiBoard\logs\poc.log`, `logs/poc.log` in the data
+      folder in portable mode).
 
 ### Physical Keyboard Remapping (implemented 2026-12-11, unverified)
 
@@ -109,8 +138,8 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
       is not HID as injected (text expanders pass); Caps Lock toggles the local
       latch; fast typing in VS Code must not trigger fail-open (AX target
       queries per key).
-- [ ] Windows compile (`cargo check --locked`, `cargo clippy --locked
-      --all-targets`) and the same runtime checks in Notepad, Chrome, VS Code.
+- [ ] Windows: build there and do the same runtime checks in Notepad, Chrome,
+      VS Code.
 - [ ] Both OSes: shortcuts pass (Ctrl/Cmd+C/V/Z/A, Alt+Tab, Cmd+Space); type
       then Ctrl/Cmd+A at once -> text before select-all; toggle off while
       holding a letter -> no stuck key; mid-syllable window switch, toggle or
@@ -143,7 +172,7 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
 [plan](superpowers/plans/2026-12-23-cjk-ime.md), measurements in
 `tools/ime-bench/README.md`.
 
-- [ ] Windows: compile, `tools/ime-bench`, `scripts/fetch-packs.sh`, then at
+- [ ] Windows: build, `tools/ime-bench`, `scripts/fetch-packs.sh`, then at
       runtime: conversion, a partial pick, punctuation, Remap, hidden keyboard,
       switching between Chinese and Japanese (macOS: user-reported working). A language change must keep
       the keys in place: the window grows from its top edge there.
@@ -196,10 +225,12 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
 - [ ] Release-build resource benchmarks on both OSes: visible-idle 60 s
       average, hidden-idle, rapid typing, resizing; targets idle CPU < 1% and
       idle resident memory <= 100 MiB.
-- [ ] Windows: run `scripts/package-windows.sh`; the `.exe` starts without a
+- [ ] Windows: run `scripts/package-windows.sh` in Git Bash (so far only run with
+      stand-ins for the Windows tools); the `.exe` starts without a
       console window and without the Visual C++ Redistributable.
-- [ ] Validate both packages on clean machines: relocation, a read-only folder,
-      portable mode, an update over an old copy, all five languages.
+- [ ] Validate both packages on clean machines: moving the folder, portable mode
+      on and off, a read-only data folder (a notice shows), an update over an old
+      copy, all five languages.
 - [ ] Code signing: Developer ID and notarization on macOS, a certificate on
       Windows. Until then users see warnings and macOS asks for permission again
       with every version.
@@ -231,6 +262,8 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
 - Inline Hangul replacement may look odd in fields with autocomplete (for
   example a browser address bar); not yet evaluated.
 - Ad-hoc signed macOS builds lose the Accessibility grant on rebuild.
+- The macOS package is for Apple silicon only.
+- Settings are not copied between portable mode and the user's own folder.
 
 ## Risks
 
@@ -240,9 +273,9 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
 | OS IME interaction | An active OS IME may intercept Unicode or key events. Test with OS input sources set to other languages. |
 | Target change while composing or holding a modifier | Wrong text or stuck keys. Validate cancellation, focus transitions and paired releases. |
 | Mixed DPI / disconnected monitor | Offscreen keyboard. Validate geometry recovery. |
-| Fonts and renderer | Missing glyphs on clean machines; named fonts must exist per OS. |
+| Fonts and renderer | A non-Latin text in a `.slint` file embeds a system font. Missing glyphs on clean machines; named fonts must exist per OS. |
 | Portable data and macOS signing | Bundle writes invalidate signatures; validate writable paths and relocation. |
-| Licensing/assets | Slint, audio and dictionary data have separate terms. Confirm before shipping. |
+| Licensing/assets | A new dependency, font or sound brings its own terms. Update `THIRD_PARTY_NOTICES.md` before shipping. |
 
 ## References
 
