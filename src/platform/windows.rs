@@ -46,17 +46,17 @@ use windows_sys::Win32::UI::Shell::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateIconFromResourceEx, CreateIconIndirect, DestroyIcon, GUITHREADINFO, GWL_EXSTYLE,
-    GetClientRect, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetWindowLongPtrW,
-    GetWindowRect, GetWindowThreadProcessId, HICON, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT,
-    HTCAPTION, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_NOTOPMOST, HWND_TOP,
-    HWND_TOPMOST, ICON_BIG, ICON_SMALL, ICONINFO, IDI_APPLICATION, IsWindowVisible,
+    GWL_STYLE, GetClientRect, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo,
+    GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, HICON, HTBOTTOM, HTBOTTOMLEFT,
+    HTBOTTOMRIGHT, HTCAPTION, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_NOTOPMOST,
+    HWND_TOP, HWND_TOPMOST, ICON_BIG, ICON_SMALL, ICONINFO, IDI_APPLICATION, IsWindowVisible,
     LR_DEFAULTCOLOR, LWA_ALPHA, LoadIconW, MA_NOACTIVATE, MINMAXINFO, STYLESTRUCT, SW_HIDE,
     SW_SHOWNOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
     SendMessageW, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_APP,
     WM_CONTEXTMENU, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE,
     WM_GETMINMAXINFO, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_NCACTIVATE, WM_NCDESTROY, WM_NCHITTEST,
     WM_NCPAINT, WM_RBUTTONUP, WM_SETICON, WM_SETTINGCHANGE, WM_STYLECHANGING, WS_EX_LAYERED,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_SYSMENU,
 };
 
 const WM_TRAY: u32 = WM_APP + 1;
@@ -716,6 +716,10 @@ fn configure_native(window: &winit::window::Window) -> Result<(), String> {
         {
             return Err(last_error("Cannot configure window style"));
         }
+        // Winit keeps WS_SYSMENU on frameless windows; with DwmExtendFrameIntoClientArea
+        // and WS_EX_TOOLWINDOW, DWM paints a native tool-window close button over our own.
+        let win_style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        SetWindowLongPtrW(hwnd, GWL_STYLE, win_style & !(WS_SYSMENU as isize));
         let z_order = if settings.always_on_top {
             HWND_TOPMOST
         } else {
@@ -1385,6 +1389,12 @@ unsafe extern "system" fn nonactivating_window(
             }
             return result;
         }
+        if message == WM_STYLECHANGING && wparam as i32 == GWL_STYLE && lparam != 0 {
+            let result = DefSubclassProc(hwnd, message, wparam, lparam);
+            let style = &mut *(lparam as *mut STYLESTRUCT);
+            style.styleNew &= !WS_SYSMENU;
+            return result;
+        }
         if message == WM_STYLECHANGING && wparam as i32 == GWL_EXSTYLE && lparam != 0 {
             // Add required bits after Winit has processed its proposed style.
             let result = DefSubclassProc(hwnd, message, wparam, lparam);
@@ -1494,6 +1504,12 @@ unsafe extern "system" fn quick_settings_window(
         {
             return hit;
         }
+        if message == WM_STYLECHANGING && wparam as i32 == GWL_STYLE && lparam != 0 {
+            let result = DefSubclassProc(hwnd, message, wparam, lparam);
+            let style = &mut *(lparam as *mut STYLESTRUCT);
+            style.styleNew &= !WS_SYSMENU;
+            return result;
+        }
         if message == WM_STYLECHANGING && wparam as i32 == GWL_EXSTYLE && lparam != 0 {
             let result = DefSubclassProc(hwnd, message, wparam, lparam);
             let style = &mut *(lparam as *mut STYLESTRUCT);
@@ -1535,6 +1551,12 @@ unsafe extern "system" fn tray_menu_window(
         }
         if message == WM_NCPAINT {
             return 0;
+        }
+        if message == WM_STYLECHANGING && wparam as i32 == GWL_STYLE && lparam != 0 {
+            let result = DefSubclassProc(hwnd, message, wparam, lparam);
+            let style = &mut *(lparam as *mut STYLESTRUCT);
+            style.styleNew &= !WS_SYSMENU;
+            return result;
         }
         if message == WM_STYLECHANGING && wparam as i32 == GWL_EXSTYLE && lparam != 0 {
             let result = DefSubclassProc(hwnd, message, wparam, lparam);
