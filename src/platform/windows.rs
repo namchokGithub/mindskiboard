@@ -23,14 +23,14 @@ use windows_sys::Win32::Foundation::{
     GetLastError, HWND, LPARAM, LRESULT, POINT, RECT, SetLastError, WPARAM,
 };
 use windows_sys::Win32::Graphics::Dwm::{
-    DWMSBT_NONE, DWMSBT_TRANSIENTWINDOW, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE,
-    DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DEFAULT, DWMWCP_ROUND, DwmExtendFrameIntoClientArea,
-    DwmSetWindowAttribute,
+    DWMSBT_NONE, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DEFAULT,
+    DWMWCP_ROUND, DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
 };
 use windows_sys::Win32::Graphics::Gdi::{
     CreateBitmap, CreateRoundRectRgn, DeleteObject, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST,
     MONITORINFO, MonitorFromWindow, SetWindowRgn,
 };
+use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows_sys::Win32::UI::Controls::MARGINS;
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
@@ -45,11 +45,11 @@ use windows_sys::Win32::UI::Shell::{
     Shell_NotifyIconGetRect, Shell_NotifyIconW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateIconFromResourceEx, CreateIconIndirect, DefWindowProcW, DestroyIcon, GUITHREADINFO,
-    GWL_EXSTYLE, GetClientRect, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo,
-    GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, HICON, HTBOTTOM, HTBOTTOMLEFT,
-    HTBOTTOMRIGHT, HTCAPTION, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_NOTOPMOST,
-    HWND_TOP, HWND_TOPMOST, ICON_BIG, ICON_SMALL, ICONINFO, IDI_APPLICATION, IsWindowVisible,
+    CreateIconFromResourceEx, CreateIconIndirect, DestroyIcon, GUITHREADINFO, GWL_EXSTYLE,
+    GetClientRect, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetWindowLongPtrW,
+    GetWindowRect, GetWindowThreadProcessId, HICON, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT,
+    HTCAPTION, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_NOTOPMOST, HWND_TOP,
+    HWND_TOPMOST, ICON_BIG, ICON_SMALL, ICONINFO, IDI_APPLICATION, IsWindowVisible,
     LR_DEFAULTCOLOR, LWA_ALPHA, LoadIconW, MA_NOACTIVATE, MINMAXINFO, STYLESTRUCT, SW_HIDE,
     SW_SHOWNOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
     SendMessageW, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_APP,
@@ -1157,15 +1157,81 @@ pub fn set_backdrop(backdrop: Option<Backdrop>) {
     apply_backdrop();
 }
 
-/// How much of the theme background covers the blur. More than on macOS: if
-/// Windows ignored the transparency, the window would still be light enough
-/// for its dark text.
+/// How much of the theme background covers the blur, matching macOS.
 pub fn backdrop_tint() -> f32 {
-    if ACRYLIC.get() { 0.6 } else { 1.0 }
+    if ACRYLIC.get() { 0.3 } else { 1.0 }
 }
 
-/// Acrylic needs Windows 11 22H2. It also needs full opacity, because opacity
-/// uses a layered window, which has one transparency for the whole window.
+#[repr(C)]
+struct AccentPolicy {
+    accent_state: u32,
+    accent_flags: u32,
+    gradient_color: u32,
+    animation_id: u32,
+}
+
+#[repr(C)]
+struct WindowCompositionAttribData {
+    attrib: u32,
+    pv_data: *mut std::ffi::c_void,
+    cb_data: usize,
+}
+
+/// Applies or clears Acrylic blur via `SetWindowCompositionAttribute`.
+/// Unlike `DWMWA_SYSTEMBACKDROP_TYPE`, this stays blurred on a
+/// `WS_EX_NOACTIVATE` window that is never the foreground window.
+fn set_acrylic_policy(hwnd: HWND, backdrop: Option<Backdrop>) -> bool {
+    const WCA_ACCENT_POLICY: u32 = 19;
+    const ACCENT_DISABLED: u32 = 0;
+    const ACCENT_ENABLE_ACRYLICBLURBEHIND: u32 = 4;
+    type SetWindowCompositionAttribute =
+        unsafe extern "system" fn(HWND, *mut WindowCompositionAttribData) -> i32;
+
+    // SAFETY: `user32.dll` is always loaded in a GUI process; NUL-terminated names.
+    let proc = unsafe {
+        let user32 = GetModuleHandleW(windows_sys::w!("user32.dll"));
+        if user32.is_null() {
+            return false;
+        }
+        GetProcAddress(user32, c"SetWindowCompositionAttribute".as_ptr().cast())
+    };
+    let Some(proc) = proc else {
+        return false;
+    };
+    // SAFETY: matches the `SetWindowCompositionAttribute` ABI in user32.dll.
+    let set_attrib: SetWindowCompositionAttribute = unsafe { std::mem::transmute(proc) };
+    let mut policy = match backdrop {
+        Some(Backdrop::Light) => AccentPolicy {
+            accent_state: ACCENT_ENABLE_ACRYLICBLURBEHIND,
+            accent_flags: 2,
+            // Non-zero alpha (1/255) activates Acrylic while Slint controls the tint.
+            gradient_color: 0x01F4_E8E6,
+            animation_id: 0,
+        },
+        Some(Backdrop::Dark) => AccentPolicy {
+            accent_state: ACCENT_ENABLE_ACRYLICBLURBEHIND,
+            accent_flags: 2,
+            gradient_color: 0x012B_2420,
+            animation_id: 0,
+        },
+        None => AccentPolicy {
+            accent_state: ACCENT_DISABLED,
+            accent_flags: 0,
+            gradient_color: 0,
+            animation_id: 0,
+        },
+    };
+    let mut data = WindowCompositionAttribData {
+        attrib: WCA_ACCENT_POLICY,
+        pv_data: (&raw mut policy).cast(),
+        cb_data: size_of::<AccentPolicy>(),
+    };
+    // SAFETY: live HWND on UI thread; `policy` and `data` live for the call.
+    unsafe { set_attrib(hwnd, &raw mut data) != 0 }
+}
+
+/// Acrylic needs full opacity, because opacity uses a layered window, which
+/// has one transparency for the whole window.
 fn apply_backdrop() {
     let hwnd = HANDLE.get();
     if hwnd.is_null() {
@@ -1177,16 +1243,10 @@ fn apply_backdrop() {
     if wanted.is_none() && !ACRYLIC.get() {
         return;
     }
-    let shown = wanted.is_some_and(|tone| {
-        set_dwm_attribute(
-            hwnd,
-            DWMWA_USE_IMMERSIVE_DARK_MODE,
-            i32::from(tone == Backdrop::Dark),
-        );
-        set_dwm_attribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_TRANSIENTWINDOW)
-    });
+    set_dwm_attribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_NONE);
+    let shown = wanted.is_some() && set_acrylic_policy(hwnd, wanted);
     if !shown {
-        set_dwm_attribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_NONE);
+        set_acrylic_policy(hwnd, None);
     }
     ACRYLIC.set(shown);
     let corners = if shown { DWMWCP_ROUND } else { DWMWCP_DEFAULT };
@@ -1218,7 +1278,6 @@ fn apply_backdrop() {
             0,
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
         );
-        SendMessageW(hwnd, WM_NCACTIVATE, WPARAM::from(shown), 0);
     }
 }
 
@@ -1332,13 +1391,6 @@ unsafe extern "system" fn nonactivating_window(
             let style = &mut *(lparam as *mut STYLESTRUCT);
             style.styleNew |= required_ex_style();
             return result;
-        }
-        if message == WM_NCACTIVATE && ACRYLIC.get() {
-            // Windows draws Acrylic as a solid color behind an inactive
-            // window, and the keyboard is never active. Only the frame is
-            // told that it is: focus does not move, and Winit is skipped so
-            // that it does not report a focus change.
-            return DefWindowProcW(hwnd, message, 1, -1);
         }
         if message == WM_TRAY {
             let event = (lparam as usize & 0xFFFF) as u32;
