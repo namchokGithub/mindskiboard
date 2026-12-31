@@ -13,7 +13,8 @@ All planned MVP features and key sounds are implemented. Version 0.1.0 is
 published as a macOS pre-release (2026-12-24). What is left:
 
 1. Runtime checks on both OSes (the lists below). The user built and ran the app
-   on Windows by 2027-01-01; which of the checks passed is not recorded yet.
+   on Windows by 2027-01-01, before key sounds were added; which of the checks passed
+   is not recorded yet.
 2. CPU and memory benchmarks of release builds.
 3. Both release packages on clean machines, then a first Windows release.
 4. Code signing.
@@ -259,10 +260,11 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
 - [ ] Document permission denial/revocation and limitations.
 - [ ] Repeat input/focus/performance acceptance on packaged release builds.
 
-### Key sounds
+### Key sounds (implemented 2027-01-01)
 
-Design: [2027-01-01-key-sounds-design.md](superpowers/specs/2027-01-01-key-sounds-design.md).
-Not yet run in the app; not compiled on Windows.
+[Spec](superpowers/specs/2027-01-01-key-sounds-design.md). The user ran the app with
+sound on and accepted the feature on 2027-01-01, without results for single checks. Not
+confirmed yet:
 
 - [ ] Both OSes: an existing settings file starts silent. With sound on, a click on
       any key, also Shift and Fn, sounds once when pressed and once when released.

@@ -20,8 +20,9 @@ the single checks in the plan have not been reported.
   existing settings: `key_sounds` replaces `muted`, which was never a choice. Turn it
   on with the toolbar button or in Settings > Sound. The sound output pauses five
   seconds after the last sound. New dependency: `cpal` 0.18.2. Checked with unit tests
-  and, silently, in a separate test program on macOS: 0.001% CPU while paused. Not yet
-  tested in the running app; pending on Windows.
+  and, silently, in a separate test program on macOS: about 0.002% CPU while paused.
+  The user ran the app with sound on (macOS) and accepted the feature on 2027-01-01;
+  results of single checks and Windows: pending.
 
 #### Changed
 - The toolbar is one rounded bar with three groups: language and key choice,

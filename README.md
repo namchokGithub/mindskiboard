@@ -22,6 +22,8 @@ Both platforms share one Slint UI and Rust coordinator:
   (macOS) menu opened by left or right click, with Language and Theme
   submenus that open on hover; four themes (`neutral`, `fluent`, `liquid_glass`, `mechanical`); the
   first two follow the light or dark mode of the system.
+- Optional key sounds, off at first: three sounds and a volume in Settings > Sound,
+  on/off in the toolbar. Physical keys sound only with Physical Keyboard Remapping on.
 
 Version 0.1.0 is out as a macOS pre-release; this branch is ahead of it. macOS is
 the primary test platform. The app was built and run on Windows by 2027-01-01, but
@@ -352,6 +354,8 @@ MindsKiBoard is built on the work of these projects. Thank you!
 | [Mozc](https://github.com/google/mozc)                                                        | Japanese dictionary data, including IPAdic (NAIST/ICOT) and the Okinawa dictionary; packaged by [ki-osk-lang-content](https://github.com/jjtc/ki-osk-lang-content)                         | BSD-3-Clause, NAIST/ICOT terms, public domain |
 | [Phosphor Icons](https://github.com/phosphor-icons/core)                                      | Icons                                                                                                                                                                                      | MIT                                           |
 | [Inter](https://github.com/rsms/inter)                                                        | Font                                                                                                                                                                                       | OFL-1.1                                       |
+| [kbsim](https://github.com/tplai/kbsim) by Thomas Lai                                         | Key sounds                                                                                                                                                                                 | MIT                                           |
+| [cpal](https://github.com/RustAudio/cpal)                                                     | Playing the key sounds                                                                                                                                                                     | Apache-2.0                                    |
 | [objc2](https://github.com/madsmtm/objc2) and its framework crates                            | macOS integration                                                                                                                                                                          | MIT                                           |
 | [core-graphics](https://github.com/servo/core-foundation-rs)                                  | macOS keyboard events                                                                                                                                                                      | MIT or Apache-2.0                             |
 | [windows-sys](https://github.com/microsoft/windows-rs)                                        | Windows integration                                                                                                                                                                        | MIT or Apache-2.0                             |
