@@ -2,19 +2,24 @@
 
 Completed work by date. Open work and the roadmap live in
 [docs/PLAN.md](docs/PLAN.md). Runtime results are user-reported; "pending"
-means not yet verified on that OS. Windows has not been compiled or run since
-the 2026-12-07 P1 closure unless stated.
+means not yet verified on that OS. Windows was not compiled or run between the
+2026-12-07 P1 closure and 2027-01-01 unless stated.
 
-## 0.1.0 (not released yet)
+## Unreleased
 
-First release, planned as a macOS pre-release for Apple silicon. It contains
-everything below. Windows follows after it is built and tested there. The package
-was built from a fresh clone on 2026-12-24 and its checksum and ad-hoc signature
-were checked; runtime tests of that build are pending.
+Changes after 0.1.0. The user built and ran the app on Windows by 2027-01-01, the
+first time since 2026-12-07, and fixed the Windows problems listed here. Results of
+the single checks in the plan have not been reported.
 
-## 2027-01-01
+### 2027-01-01
 
-### Changed
+#### Changed
+- The toolbar is one rounded bar with three groups: language and key choice,
+  keyboard size, and actions. The two Korean or Japanese key choices are one
+  segmented control.
+- The "…" button opens a shorter More menu: Settings, keyboard size, opacity, Hide
+  Keyboard, About and Quit. Theme, sound, always on top and remapping are no longer
+  repeated there; the toolbar has them, and Settings has the volume.
 - One icon set: every icon is now an unchanged Phosphor Icons 2.1.1 Regular drawing
   (MIT) instead of a mix of Lucide icons and hand-made copies. `scripts/icons.sh`
   writes them at 18 and 36 px, so they are sharp at 100% and 200%. Toolbar icons
@@ -26,12 +31,32 @@ were checked; runtime tests of that build are pending.
   in the toolbar, and its check mark there is no longer cut off.
   Checked with offscreen renders of every theme; runtime on both OSes: pending.
 
-### Fixed
+#### Fixed
+- Windows: Liquid Glass keeps its blur although the keyboard is never the active
+  window. It now uses `SetWindowCompositionAttribute`, which Microsoft does not
+  document as stable, instead of the system backdrop of Windows 11 22H2. If the
+  call fails, the opaque gradient is used. The tint is 0.3, as on macOS.
+- Windows: no second, native close button over the one of the keyboard.
 - Toolbar: the language is at the left edge, the keyboard size in the middle of
   the window and the actions at the right edge, instead of uneven gaps. In a
   narrow window Remap, then the keyboard size, show only their icon, so the sound,
   pin and "…" buttons no longer leave the window. A notice uses the wider gap.
   Checked with offscreen renders from 480 to 1096 px; runtime pending.
+
+### 2026-12-31
+
+#### Added
+- Small bars on the F and J keys, as on a real keyboard, in every language.
+
+## 0.1.0 (2026-12-24)
+
+First release: a [macOS pre-release](https://github.com/namchokGithub/mindskiboard/releases/tag/v0.1.0)
+for Apple silicon, not signed with a Developer ID. It contains everything below.
+The first upload was an older build without Korean word suggestions; it was
+replaced on the same day by a build of the tagged commit (SHA-256 of the `.zip`:
+`0ffc8c1e41f68b491374362a227a127ded43d90b8d424f15a8bfd78cf92f7509`). Its checksum
+and ad-hoc signature were checked; runtime results of that build have not been
+reported. There is no Windows package.
 
 ## 2026-12-24
 

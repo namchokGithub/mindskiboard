@@ -7,15 +7,15 @@
 This file holds the architecture, open work and risks. Completed work and its
 evidence are in [CHANGELOG.md](../CHANGELOG.md). Spec: [REQUIREMENTS.md](REQUIREMENTS.md).
 
-## Status (2026-12-24)
+## Status (2027-01-01)
 
-All planned MVP features are implemented, except sound (After MVP). What is left:
+All planned MVP features are implemented, except sound (After MVP). Version 0.1.0 is
+published as a macOS pre-release (2026-12-24). What is left:
 
-1. Runtime checks on both OSes (the lists below). Windows is only
-   compile-checked from macOS (clippy for `x86_64-pc-windows-msvc`): it has not
-   been linked or run since 2026-12-07.
+1. Runtime checks on both OSes (the lists below). The user built and ran the app
+   on Windows by 2027-01-01; which of the checks passed is not recorded yet.
 2. CPU and memory benchmarks of release builds.
-3. Both release packages on clean machines.
+3. Both release packages on clean machines, then a first Windows release.
 4. Code signing.
 
 ## Architecture
@@ -86,9 +86,9 @@ Royalty-free License 2.0: keep its badge on the About page. The UI font is Inter
 
 ### Verification backlog
 
-- [ ] **Windows build and runtime** of everything since 2026-12-07: input
+- [ ] **Windows runtime** of everything since 2026-12-07 (it builds and starts): input
       engines and Unicode output, Hangul composition and watcher, Compatibility
-      Mode, Meta icon, dropdowns, tray menu window, Quick Settings, themes,
+      Mode, Meta icon, dropdowns, tray menu window, More menu, themes,
       fonts (Leelawadee UI, Malgun Gothic, Yu Gothic UI, Microsoft YaHei UI).
 - [ ] **macOS runtime** of 2026-12-11 changes (Accessibility prompt, Meta icon,
       Korean Caps Lock, composition watcher) and Compatibility Mode.
@@ -97,25 +97,29 @@ Royalty-free License 2.0: keep its badge on the About page. The UI font is Inter
       Space and arrow keys.
 - [ ] Both OSes with the Inter font: all five language names in the toolbar menu,
       tray menu and Settings; Korean and Japanese at the smallest width, where
-      Remap shows only its icon and the "…" button stays visible.
+      Remap and the keyboard size show only their icons and the "…" button stays
+      visible.
+- [ ] Both OSes: icons in every theme at 100%, 125%, 150% and 200%; tooltips while
+      moving quickly over the buttons; none left after hiding and showing the
+      keyboard; the More menu (size, opacity, Hide Keyboard, About, Quit).
 - [ ] Runtime check of text size on Retina and on Windows at 125%, 150% and
       200%. Above 200% the largest text stays at its 200% size.
 - [ ] Liquid Glass on macOS: blur over bright, dark and moving content, round
       corners, readable text, Reduce Transparency, switching to and from the
       other themes, and CPU and memory compared with `neutral`.
-- [ ] Liquid Glass on Windows 11 22H2+: does Acrylic show on a window that is
-      never active (`WM_NCACTIVATE` is answered as active), does typing keep
-      focus in the target app, and does moving opacity below 100% and back
-      switch between Acrylic and the opaque gradient. Also Windows 10, and
-      Transparency effects off.
+- [ ] Liquid Glass on Windows 11 and 10: the blur (`SetWindowCompositionAttribute`)
+      stays while another app is active, typing keeps focus in the target app,
+      dark text stays readable at the 0.3 tint, dragging the window is smooth, and
+      moving opacity below 100% and back switches between the blur and the opaque
+      gradient. Also with Transparency effects off.
 - [ ] Neutral and Fluent on both OSes: Auto follows a system switch between
       light and dark while the keyboard is shown and while it is hidden; Light
-      and Dark stay fixed. The Windows part is only compile-checked.
+      and Dark stay fixed.
 - [ ] Windows: hide the keyboard, show it from the tray, then change the
       language, remap and theme; the window must follow.
 - [ ] Mechanical (retro) theme on both OSes: pressing and latching keys, all
       three sizes, every language, the smallest window.
-- [ ] macOS runtime of Menu Bar, Hide-to-Tray, Quick Settings and Liquid Glass/
+- [ ] macOS runtime of Menu Bar, Hide-to-Tray, More menu and Liquid Glass/
       Mechanical themes (readability, contrast, screen-reader names).
 - [ ] Both OSes: tray/menu bar left and right click open the menu and a
       second click closes it; resting on Language/Theme opens its flyout to
@@ -294,6 +298,7 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
 | Mixed DPI / disconnected monitor | Offscreen keyboard. Validate geometry recovery. |
 | Fonts and renderer | A non-Latin text in a `.slint` file embeds a system font. Missing glyphs on clean machines; named fonts must exist per OS. |
 | Portable data and macOS signing | Bundle writes invalidate signatures; validate writable paths and relocation. |
+| Windows blur API | `SetWindowCompositionAttribute` may change or disappear with a Windows update. Without it Liquid Glass falls back to the opaque gradient; check after large updates. |
 | Licensing/assets | A new dependency, font or sound brings its own terms. Update `THIRD_PARTY_NOTICES.md` before shipping. |
 
 ## References

@@ -17,20 +17,21 @@ Both platforms share one Slint UI and Rust coordinator:
   syllables inline; Japanese and Chinese convert in a candidate strip above the
   keys and need their language packs.
 - Compact main window, resized by dragging any edge or corner, with
-  language/size dropdowns, collapse, Quick Settings;
+  language/size dropdowns, collapse, and a More menu (size, opacity, hide, quit);
   8-section Settings window with auto-save; System Tray (Windows) / Menu Bar
   (macOS) menu opened by left or right click, with Language and Theme
   submenus that open on hover; four themes (`neutral`, `fluent`, `liquid_glass`, `mechanical`); the
   first two follow the light or dark mode of the system.
 
-macOS is the primary test platform. Windows has only been compile-checked since
-2026-12-07, not run; see [docs/PLAN.md](docs/PLAN.md) for open work and
+Version 0.1.0 is out as a macOS pre-release; this branch is ahead of it. macOS is
+the primary test platform. The app was built and run on Windows by 2027-01-01, but
+most checks there are still open; see [docs/PLAN.md](docs/PLAN.md) for open work and
 [CHANGELOG.md](CHANGELOG.md) for completed work.
 
 ## Install (macOS, Apple silicon)
 
-Version 0.1.0 is prepared as a macOS pre-release. There is no Windows download
-yet: it must first be built and tested on Windows.
+Version 0.1.0 (2026-12-24) is a macOS pre-release. There is no Windows download
+yet: the runtime checks there come first. To try it on Windows, build it as below.
 
 1. Download `MindsKiBoard-<version>-macos-arm64.zip` from
    [Releases](https://github.com/namchokGithub/mindskiboard/releases) and unpack it.
@@ -103,8 +104,8 @@ scripts/fetch-packs.sh target/release  # Once: language packs (Korean, Japanese,
 ./target/release/mindskiboard.exe
 ```
 
-A release build opens no console window. Not yet built on Windows since
-2026-12-07; see the [plan](docs/PLAN.md).
+A release build opens no console window. Open Windows checks are in the
+[plan](docs/PLAN.md).
 
 Elevated (administrator) targets reject input from a non-elevated keyboard
 (UIPI); this is reported as an error and is not bypassed.
@@ -200,7 +201,7 @@ app and records no keys. Targets while idle: CPU below 1% of one core and at mos
 ### Physical Keyboard Remapping (opt-in)
 
 Off by default. When turned on (the Remap button next to the keyboard size,
-Settings -> Languages, Quick Settings or the tray menu), your physical keyboard types the language selected in
+Settings -> Languages or the tray menu), your physical keyboard types the language selected in
 MindsKiBoard through the same engines, whatever the OS input source is. For
 example, with Korean selected and a Thai OS input source, typing `gksrmf`
 gives `한글`. The tray (Windows) / menu bar (macOS) shows EN, TH, KO, JA or ZH while
@@ -327,7 +328,7 @@ src/log.rs             Privacy-safe error log
 src/paths.rs           Where settings and logs are kept; portable mode
 src/packs.rs           Optional language packs, checked by SHA-256
 src/platform/          Native input, window, and tray/menu bar backends per OS
-ui/                    Slint UI: main, keyboard, settings, quick settings, tray menu, icons
+ui/                    Slint UI: main, keyboard, settings, More menu (quick_settings), tray menu, icons
 assets/                Embedded form factors, layouts, themes, and the UI font
 packs/                 Compiled Chinese dictionary, Korean word list
 scripts/               Release packages, CPU/memory measurement, language pack download, license list
