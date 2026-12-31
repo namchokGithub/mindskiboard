@@ -922,7 +922,7 @@ mod tests {
     #[test]
     fn only_an_unsent_failure_restores_the_composition() {
         assert!(nothing_sent(&InputError::NoTarget));
-        assert!(nothing_sent(&InputError::PermissionDenied));
+        assert!(nothing_sent(&InputError::PermissionDenied("Accessibility")));
         assert!(nothing_sent(&InputError::TargetChanged));
         assert!(nothing_sent(&InputError::not_sent("x")));
         assert!(!nothing_sent(&InputError::DeliveryFailed {

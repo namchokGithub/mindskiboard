@@ -1,35 +1,87 @@
+<div align="center">
+
+<img src="src/logo-512x512.png" width="140" alt="MindsKiBoard logo: a winking keycap with a crown">
+
 # MindsKiBoard
 
-MindsKiBoard is a virtual keyboard for Windows and macOS, built with Rust and
-Slint. It aims to be lightweight, customizable, and portable, with no WebView
-or Electron.
+**A small on-screen keyboard that types five languages, on macOS and Windows.**
 
-## Current status
+[![Release](https://img.shields.io/github/v/release/namchokGithub/mindskiboard?include_prereleases&color=5b8def)](https://github.com/namchokGithub/mindskiboard/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-c8324a)](LICENSE)
+![Platforms: macOS and Windows](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-e0a82e)
+![Built with Rust and Slint](https://img.shields.io/badge/built%20with-Rust%20%2B%20Slint-6b7280)
 
-Both platforms share one Slint UI and Rust coordinator:
+[Download](https://github.com/namchokGithub/mindskiboard/releases) ·
+[Install](#install) ·
+[User guide](#user-guide) ·
+[Development](#development) ·
+[Changelog](CHANGELOG.md) ·
+[Report an issue](https://github.com/namchokGithub/mindskiboard/issues)
 
-- Floating, always-on-top keyboard that keeps the target app focused.
-- Proportional ANSI layouts in three sizes (`compact`, `extended`, `full`) and
-  five languages; local Shift/Ctrl/Alt/Cmd-or-Win and Caps Lock latches, `Fn`
-  layer, held-key repeat.
-- Independent input engines: English, Thai, Korean, Japanese and Simplified
-  Chinese type correctly whatever the OS input source is. Korean composes Hangul
-  syllables inline; Japanese and Chinese convert in a candidate strip above the
-  keys and need their language packs.
-- Compact main window, resized by dragging any edge or corner, with
-  language/size dropdowns, collapse, and a More menu (size, opacity, hide, quit);
-  8-section Settings window with auto-save; System Tray (Windows) / Menu Bar
-  (macOS) menu opened by left or right click, with Language and Theme
-  submenus that open on hover; four themes (`neutral`, `fluent`, `liquid_glass`, `mechanical`); the
-  first two follow the light or dark mode of the system.
-- Optional key sounds, off at first: three sounds and a volume in Settings > Sound,
-  on/off in the toolbar. Physical keys sound only with Physical Keyboard Remapping on.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/keyboard-dark.png">
+  <img src="docs/images/keyboard-light.png" width="820" alt="MindsKiBoard with the English layout in the compact size">
+</picture>
 
-macOS is the primary test platform. The app was built and run on Windows by
-2027-01-01, but many single checks are still open; see [docs/PLAN.md](docs/PLAN.md) for open work and
-[CHANGELOG.md](CHANGELOG.md) for completed work.
+</div>
+
+## Overview
+
+MindsKiBoard floats above your other windows and types into the app you are using,
+without taking its focus. It has its own input engines, so Thai, Korean, Japanese and
+Chinese work whatever input source the system is set to. Your physical keyboard can use
+the same engines.
+
+It is a native Rust app with no WebView or Electron. On macOS it used under 0.6% of one
+CPU core and under 60 MiB of resident memory while idle, measured before key sounds were
+added ([changelog](CHANGELOG.md)).
+
+## Features
+
+- **Five languages.** English, Thai, Korean (2-Set or Romaja), Japanese and Simplified
+  Chinese. Romaja, Japanese and Chinese offer words above the keys.
+- **Physical Keyboard Remapping.** Your real keyboard types the language selected in
+  MindsKiBoard. Off by default.
+- **Three sizes.** Compact, Extended and Full Size, resized from any edge or corner.
+- **Four themes.** Neutral, Fluent, Liquid Glass and Mechanical. Neutral and Fluent follow
+  the light or dark mode of the system.
+- **Feedback you choose.** Animations, key effects, RGB lighting and three key sounds.
+  Effects, lighting and sounds are off at first.
+- **Private.** What you type is never stored or sent.
+- **Portable.** Settings can stay in a folder beside the app.
+- **Easy to customize.** Layouts, sizes and themes are JSON files.
+
+## Preview
+
+### Themes
+
+|                                                    Fluent                                                     |                                                   Mechanical                                                   |
+| :-----------------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------------: |
+|         <img src="docs/images/theme-fluent.png" alt="Fluent theme: white keys and a blue Enter key">          | <img src="docs/images/theme-mechanical.png" alt="Mechanical theme: beige keycaps with red Esc and Enter keys"> |
+|                                               **Liquid Glass**                                                |                                               **Neutral, dark**                                                |
+| <img src="docs/images/theme-liquid-glass.png" alt="Liquid Glass theme: light keys on a pale blue background"> |                   <img src="docs/images/keyboard-dark.png" alt="Neutral theme in dark mode">                   |
+
+In the app, Liquid Glass also blurs the desktop behind the window.
+
+### Languages
+
+|                                                    Japanese                                                     |                                           Korean (Romaja)                                            |
+| :-------------------------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------------------: |
+| <img src="docs/images/language-japanese.png" alt="Japanese: nihongo converted, with candidates above the keys"> | <img src="docs/images/language-korean.png" alt="Korean Romaja with word suggestions above the keys"> |
+|                                              **Chinese (Pinyin)**                                               |                                               **Thai**                                               |
+|           <img src="docs/images/language-chinese.png" alt="Chinese: candidates for the pinyin nihao">           |                     <img src="docs/images/language-thai.png" alt="Thai layout">                      |
+
+### Settings
+
+|                                                         Sizes                                                          |                                                          Appearance                                                           |
+| :--------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------: |
+| <img src="docs/images/settings-keyboard.png" alt="Keyboard settings with the Compact, Extended and Full Size layouts"> | <img src="docs/images/settings-appearance.png" alt="Appearance settings with themes, color mode, animations and key effects"> |
 
 ## Install
+
+Get the zip for your system from
+[Releases](https://github.com/namchokGithub/mindskiboard/releases). The app is not signed
+by a known developer, so both systems warn at the first start.
 
 ### macOS (Apple silicon)
 
@@ -38,12 +90,38 @@ macOS is the primary test platform. The app was built and run on Windows by
 2. Move `MindsKiBoard.app` to Applications and open it. The app is not signed with
    an Apple Developer ID, so macOS blocks the first start: allow it in System
    Settings > Privacy & Security, then open it again.
-3. Turn on MindsKiBoard in Privacy & Security > Accessibility. It needs this to type
-   into other apps. Physical Keyboard Remapping may also ask for Input Monitoring.
+3. Let it type into other apps, as below. Physical Keyboard Remapping may also ask for
+   Input Monitoring.
+
+<details>
+<summary><b>Permission on macOS 27.3 and later</b></summary>
+
+macOS may not ask by itself, and the app is not in the list
+until you add it:
+
+1. Exit MindsKiBoard. Open System Settings > Privacy & Security > System & App
+   Protection Override.
+2. Click **+** and choose MindsKiBoard under Recently Requested, or with Choose App from
+   Applications.
+3. Click **Override System Protections**, not Choose Apps: the keyboard has to type into
+   every app. Apple also calls this button Bypass System Protections.
+4. Click OK beside each item, then **Allow System & App Protection Override**. Enter
+   your password and click Modify Settings.
+5. Open MindsKiBoard again. The red mark in the list is a warning that macOS shows for
+   every app with this access, not an error.
+
+This access is broad: macOS warns that such an app can control your Mac and see what
+you type. MindsKiBoard uses it to send keys and to remap your keyboard. It never stores
+or sends what you type.
+
+</details>
+
+**Older versions of macOS.** Turn on MindsKiBoard in Privacy & Security >
+Accessibility. macOS 27.0 to 27.2 call this page Device Control and Data Access.
 
 To update, exit the app and replace it with the new version. macOS then needs the
-permission again: if typing does not work, remove MindsKiBoard from the
-Accessibility list, open the app and allow it once more.
+permission again: if typing does not work, remove MindsKiBoard from the same list with
+**−** and allow it once more.
 
 ### Windows (x64)
 
@@ -55,111 +133,32 @@ Accessibility list, open the app and allow it once more.
 Settings are in the `data` folder beside the program. To update, exit the app and
 unpack the new version over the old one.
 
-## Planned features
+> [!NOTE]
+> macOS is the primary test platform. The app was built and run on Windows by 2027-01-01,
+> but many single checks are still open; see the [plan](docs/PLAN.md).
 
-- Signed releases.
+## User guide
 
-## Development
+<details>
+<summary><b>Window, toolbar and tray</b></summary>
 
-Install stable Rust with Cargo and the native tools for your platform:
+- The keyboard stays on top and keeps the focus in the app you type into.
+- Drag any edge or corner to resize it. The title bar buttons open Settings, hide the
+  keyboard to the tray and quit.
+- The toolbar has the language, the size, Remap, the theme, key sounds and the pin. The
+  More menu has the size, opacity, hide, about and quit.
+- Shift, Ctrl, Alt, Cmd or Win, and Caps Lock stay on after a click. `Fn` changes the keys
+  to their second layer, and a held key repeats.
+- Settings has eight sections and saves by itself.
+- The System Tray (Windows) or Menu Bar (macOS) icon opens a menu with a left or right
+  click. Its Language and Theme submenus open on hover.
+- Key sounds are off at first. Settings > Sound has three sounds and a volume. Physical
+  keys make a sound only while Physical Keyboard Remapping is on.
 
-- **macOS:** Xcode Command Line Tools.
-- **Windows 11 (MSVC, x64):** Visual Studio C++ Build Tools, the Windows SDK, and
-  Git for Windows: the scripts run in Git Bash.
+</details>
 
-Checked with Rust/Cargo 1.100.0; minimum supported versions are not established.
-
-```sh
-cargo fmt --all -- --check  # Check Rust formatting
-cargo check --locked       # Compile-check Rust and the Slint UI
-cargo test --locked        # Unit tests (config, keyboard, layout, engines, log)
-scripts/fetch-packs.sh target/debug  # Once: language packs (Korean, Japanese, Chinese)
-cargo run --locked         # User-only: launch for manual validation
-```
-
-The first dependency download needs access to crates.io. Keep `Cargo.lock` and
-use `--locked`.
-
-### macOS bundle
-
-macOS needs Accessibility permission to type into other apps, so test with an
-app bundle. `scripts/bundle-macos.sh` builds the release binary, assembles
-`target/release/MindsKiBoard.app` with its Info.plist and app icon (generated
-from `src/logo.png`), adds the language packs, and signs it ad hoc. Always use the
-script: copying only the binary into the bundle breaks its signature and
-permission, and leaves out the packs.
-
-```sh
-scripts/bundle-macos.sh
-open target/release/MindsKiBoard.app
-```
-
-An untrusted app shows the macOS Accessibility dialog at launch and appears in
-the Accessibility list switched off; enable it there. Ad-hoc signing changes
-the code identity on every build, which invalidates the previous grant. Quit
-the app, run `tccutil reset Accessibility dev.mindskiboard.app` (and
-`tccutil reset ListenEvent dev.mindskiboard.app` if you use Physical Keyboard
-Remapping), and reopen.
-Signing with a local code-signing certificate keeps the grant across builds.
-
-### Windows
-
-In Git Bash:
-
-```sh
-cargo build --release --locked
-scripts/fetch-packs.sh target/release  # Once: language packs (Korean, Japanese, Chinese)
-./target/release/mindskiboard.exe
-```
-
-A release build opens no console window. Open Windows checks are in the
-[plan](docs/PLAN.md).
-
-Elevated (administrator) targets reject input from a non-elevated keyboard
-(UIPI); this is reported as an error and is not bypassed.
-
-## Release packages
-
-| OS                    | Command                      | Result in `target/package`                                   |
-| --------------------- | ---------------------------- | ------------------------------------------------------------ |
-| Windows (Git Bash)    | `scripts/package-windows.sh` | `MindsKiBoard-<version>-windows-x64.zip`: a portable folder  |
-| macOS (Apple silicon) | `scripts/package-macos.sh`   | `MindsKiBoard-<version>-macos-arm64.zip`: `MindsKiBoard.app` |
-
-Each has a `.sha256` file beside it. The version comes from `Cargo.toml`. After a
-dependency change run `python3 scripts/notices.py`, which rewrites the crate list
-and license texts in `THIRD_PARTY_NOTICES.md`.
-
-The packages are not signed by a known developer:
-
-- Windows SmartScreen may warn at the first start.
-- macOS blocks the first start: allow it in System Settings > Privacy & Security.
-  Move the app out of Downloads first. Every new version needs its Accessibility
-  permission again.
-
-**Portable mode:** when a `data` folder is beside `MindsKiBoard.exe`, or a
-`MindsKiBoard-data` folder is beside `MindsKiBoard.app`, the app keeps its
-settings, error log and Chinese library state there. The Windows package has the
-folder; on macOS create it yourself. To update, exit the app and unpack the new
-version over the old one. Settings are not copied between the two places. If the
-folder cannot be written, the app says so when it saves and does not use another
-place.
-
-## Measuring CPU and memory
-
-Build a release, open the app, then run the script for your OS:
-
-```sh
-scripts/measure-macos.sh                                                  # macOS
-powershell -ExecutionPolicy Bypass -File scripts/measure-windows.ps1      # Windows
-```
-
-It asks you to set up six cases (idle, hidden, typing, effects, Japanese), about
-five minutes in all, and prints a table. It only reads counters of the running
-app and records no keys. Targets while idle: CPU below 1% of one core and at most
-100 MiB. The work of the OS to put the window on the screen (`WindowServer`,
-`dwm.exe`) is not included. The Windows script has not been run yet.
-
-## Typing and languages
+<details>
+<summary><b>Typing and languages</b></summary>
 
 - English, Thai and Korean characters are sent as Unicode text, independent of
   the OS input source. Ctrl/Alt/Cmd/Win shortcuts and editing keys (Space,
@@ -190,7 +189,7 @@ app and records no keys. Targets while idle: CPU below 1% of one core and at mos
 - Japanese is typed by MindsKiBoard when its language pack is installed: type
   romaji, Space converts, digits or a click pick, Enter commits. The text and
   its candidates show in a strip above the keys, or in a floating panel at the
-  bottom of the screen while the keyboard is hidden or collapsed. The window
+  bottom of the screen while the keyboard is hidden. The window
   is taller while Japanese or Chinese is selected, so the keys keep their size.
 - **ENG / JP** (toolbar, Japanese only) picks the key labels: romaji letters, or
   kana that type directly (JIS order on ANSI keys, also for Remap; `゛` and `゜`
@@ -206,7 +205,10 @@ app and records no keys. Targets while idle: CPU below 1% of one core and at mos
   every layout, for apps that ignore Unicode events (some games, remote
   desktop). Then select the matching OS input source.
 
-### Physical Keyboard Remapping (opt-in)
+</details>
+
+<details>
+<summary><b>Physical Keyboard Remapping</b></summary>
 
 Off by default. When turned on (the Remap button next to the keyboard size,
 Settings -> Languages or the tray menu), your physical keyboard types the language selected in
@@ -241,7 +243,10 @@ it is on, including when the keyboard is hidden.
   and/or Accessibility, as the OS requires). Windows needs no permission.
   ANSI key positions only.
 
-## Configuration
+</details>
+
+<details>
+<summary><b>Settings, custom layouts and themes</b></summary>
 
 Settings locations:
 
@@ -315,7 +320,10 @@ Key names are the snake_case `Key` variants in `src/keyboard.rs`; modifiers are
 arbitrary key codes are accepted. Layout changes, settings controls, hide and
 exit cancel repeat, reset latches and end any composition.
 
-## Error log
+</details>
+
+<details>
+<summary><b>Error log</b></summary>
 
 Errors are appended to `~/Library/Logs/MindsKiBoard/poc.log` on macOS (also in
 Console.app) and `%LOCALAPPDATA%\MindsKiBoard\logs\poc.log` on Windows, or to
@@ -324,7 +332,135 @@ line has a timestamp, context, error and click/attempt/post/error counters. It
 never records typed text, key names, app or window names, or PIDs. At 1 MiB the
 file rotates to `poc.log.1`.
 
-## Structure
+</details>
+
+## Tech stack
+
+| Part                      | Technology                                                                         |
+| ------------------------- | ---------------------------------------------------------------------------------- |
+| Language                  | Rust, 2024 edition                                                                 |
+| User interface            | [Slint](https://slint.dev) with its software renderer                              |
+| macOS                     | AppKit and Core Graphics, through `objc2` and `core-graphics`                      |
+| Windows                   | Win32, through `windows-sys`, and Winit                                            |
+| Input engines             | Our own for English, Thai and Korean; `osk-core` for Japanese; librime for Chinese |
+| Sound                     | `cpal` with our own mixer                                                          |
+| Settings, layouts, themes | JSON, through `serde`                                                              |
+
+## Development
+
+Install stable Rust with Cargo and the native tools for your platform:
+
+- **macOS:** Xcode Command Line Tools.
+- **Windows 11 (MSVC, x64):** Visual Studio C++ Build Tools, the Windows SDK, and
+  Git for Windows: the scripts run in Git Bash.
+
+Checked with Rust/Cargo 1.100.0; minimum supported versions are not established.
+
+```sh
+cargo fmt --all -- --check  # Check Rust formatting
+cargo check --locked       # Compile-check Rust and the Slint UI
+cargo test --locked        # Unit tests (config, keyboard, layout, engines, log)
+scripts/fetch-packs.sh target/debug  # Once: language packs (Korean, Japanese, Chinese)
+cargo run --locked         # User-only: launch for manual validation
+```
+
+The first dependency download needs access to crates.io. Keep `Cargo.lock` and
+use `--locked`.
+
+<details>
+<summary><b>Build and run on macOS</b></summary>
+
+macOS needs Accessibility permission to type into other apps, so test with an
+app bundle. `scripts/bundle-macos.sh` builds the release binary, assembles
+`target/release/MindsKiBoard.app` with its Info.plist and app icon (generated
+from `src/logo.png`), adds the language packs, and signs it ad hoc. Always use the
+script: copying only the binary into the bundle breaks its signature and
+permission, and leaves out the packs.
+
+```sh
+scripts/bundle-macos.sh
+open target/release/MindsKiBoard.app
+```
+
+Before macOS 27.3 an untrusted app shows the Accessibility dialog at launch and appears
+in the Accessibility list switched off; enable it there. On macOS 27.3 and later add it
+by hand, as in [Install](#macos-apple-silicon). Ad-hoc signing changes
+the code identity on every build, which invalidates the previous grant. Quit
+the app, run `tccutil reset Accessibility dev.mindskiboard.app` (and
+`tccutil reset ListenEvent dev.mindskiboard.app` if you use Physical Keyboard
+Remapping), and reopen.
+Signing with a local code-signing certificate keeps the grant across builds.
+
+</details>
+
+<details>
+<summary><b>Build and run on Windows</b></summary>
+
+In Git Bash:
+
+```sh
+cargo build --release --locked
+scripts/fetch-packs.sh target/release  # Once: language packs (Korean, Japanese, Chinese)
+./target/release/mindskiboard.exe
+```
+
+A release build opens no console window. Open Windows checks are in the
+[plan](docs/PLAN.md).
+
+Elevated (administrator) targets reject input from a non-elevated keyboard
+(UIPI); this is reported as an error and is not bypassed.
+
+</details>
+
+<details>
+<summary><b>Make release packages</b></summary>
+
+| OS                    | Command                      | Result in `target/package`                                   |
+| --------------------- | ---------------------------- | ------------------------------------------------------------ |
+| Windows (Git Bash)    | `scripts/package-windows.sh` | `MindsKiBoard-<version>-windows-x64.zip`: a portable folder  |
+| macOS (Apple silicon) | `scripts/package-macos.sh`   | `MindsKiBoard-<version>-macos-arm64.zip`: `MindsKiBoard.app` |
+
+Each has a `.sha256` file beside it. The version comes from `Cargo.toml`. After a
+dependency change run `python3 scripts/notices.py`, which rewrites the crate list
+and license texts in `THIRD_PARTY_NOTICES.md`.
+
+The packages are not signed by a known developer:
+
+- Windows SmartScreen may warn at the first start.
+- macOS blocks the first start: allow it in System Settings > Privacy & Security.
+  Move the app out of Downloads first. Every new version needs its Accessibility
+  permission again.
+
+**Portable mode:** when a `data` folder is beside `MindsKiBoard.exe`, or a
+`MindsKiBoard-data` folder is beside `MindsKiBoard.app`, the app keeps its
+settings, error log and Chinese library state there. The Windows package has the
+folder; on macOS create it yourself. To update, exit the app and unpack the new
+version over the old one. Settings are not copied between the two places. If the
+folder cannot be written, the app says so when it saves and does not use another
+place.
+
+</details>
+
+<details>
+<summary><b>Measure CPU and memory</b></summary>
+
+Build a release, open the app, then run the script for your OS:
+
+```sh
+scripts/measure-macos.sh                                                  # macOS
+powershell -ExecutionPolicy Bypass -File scripts/measure-windows.ps1      # Windows
+```
+
+It asks you to set up six cases (idle, hidden, typing, effects, Japanese), about
+five minutes in all, and prints a table. It only reads counters of the running
+app and records no keys. Targets while idle: CPU below 1% of one core and at most
+100 MiB. The work of the OS to put the window on the screen (`WindowServer`,
+`dwm.exe`) is not included. The Windows script has not been run yet.
+
+</details>
+
+<details>
+<summary><b>Project structure</b></summary>
 
 ```text
 src/app/               Coordinator: wiring, state, board, actions, windows
@@ -346,7 +482,31 @@ docs/                  Requirements and plan
 CHANGELOG.md           Completed work by date
 ```
 
+</details>
+
+## Documentation
+
+| Document                                      | Content                                       |
+| --------------------------------------------- | --------------------------------------------- |
+| [Requirements](docs/REQUIREMENTS.md)          | Target features and acceptance criteria       |
+| [Plan](docs/PLAN.md)                          | Architecture, open work and known limitations |
+| [Changelog](CHANGELOG.md)                     | Completed work by date                        |
+| [Agent instructions](AGENTS.md)               | Rules and conventions of this repository      |
+| [Third-party notices](THIRD_PARTY_NOTICES.md) | Licenses of everything the app includes       |
+
+Read the requirements, plan, changelog and agent instructions before implementing features.
+
+## Roadmap
+
+- Signed releases.
+- The open checks on Windows and macOS in the [plan](docs/PLAN.md).
+
 ## Credits
+
+Made by [Namchok Singhachai](https://github.com/namchokGithub).
+
+<details>
+<summary><b>Projects that MindsKiBoard is built on</b></summary>
 
 MindsKiBoard is built on the work of these projects. Thank you!
 
@@ -373,16 +533,10 @@ MindsKiBoard is built on the work of these projects. Thank you!
 
 All license texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-## Documentation and licensing
-
-Read the [requirements](docs/REQUIREMENTS.md), [plan](docs/PLAN.md),
-[changelog](CHANGELOG.md) and [agent instructions](AGENTS.md) before
-implementing features.
+</details>
 
 Dependencies have separate license terms. Slint is used under its
 [Royalty-free License](https://slint.dev/pricing), which requires the badge on the
 About page: keep it there.
 
----
-
-© 2026 _Namchok Singhachai_. MindsKiBoard is released under the [MIT license](LICENSE).
+© 2026-2027 _Namchok Singhachai_. MindsKiBoard is released under the [MIT license](LICENSE).

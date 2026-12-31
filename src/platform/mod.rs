@@ -21,7 +21,7 @@ impl std::fmt::Display for RemapError {
         match self {
             Self::PermissionNeeded(name) => write!(
                 f,
-                "Physical keyboard remapping needs {name} permission. Enable MindsKiBoard in System Settings, then turn remapping on again."
+                "Physical keyboard remapping needs {name} permission. Allow MindsKiBoard in System Settings > Privacy & Security, then turn remapping on again."
             ),
             Self::Failed(message) => write!(f, "Physical keyboard remapping failed: {message}"),
         }

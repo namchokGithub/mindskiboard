@@ -88,6 +88,18 @@ pub fn is_physical_key_down() -> bool {
         .any(|code| unsafe { CGEventSourceKeyState(1, code) })
 }
 
+/// The page of Privacy & Security that lets the app type into other apps.
+/// Newer versions of macOS gave Accessibility other names.
+pub(crate) fn permission_page() -> &'static str {
+    if objc2::available!(macos = 27.3) {
+        "System & App Protection Override"
+    } else if objc2::available!(macos = 27.0) {
+        "Device Control and Data Access"
+    } else {
+        "Accessibility"
+    }
+}
+
 /// At launch, asks macOS to show its Accessibility permission dialog when the
 /// app is not trusted yet; macOS also adds the app (switched off) to the list.
 /// Shown once per app identity. Key presses only check, never prompt.
@@ -233,7 +245,7 @@ impl Input for NativeInput {
         // within the same app must also stop a held-key repeat. Never read text.
         // Apps that hide the element fall back to PID: only app switches are detected.
         if !unsafe { AXIsProcessTrusted() } {
-            return Err(InputError::PermissionDenied);
+            return Err(InputError::PermissionDenied(permission_page()));
         }
         let focus = match focused_element() {
             Some(element) => Focus::Element(self.elements.borrow_mut().observe(
@@ -382,7 +394,7 @@ impl NativeInput {
     fn delivery_pid(&self) -> Result<i32, InputError> {
         // Public OS queries; no prompt, global key monitor, or permission bypass.
         if !unsafe { AXIsProcessTrusted() } {
-            return Err(InputError::PermissionDenied);
+            return Err(InputError::PermissionDenied(permission_page()));
         }
         let pid = self.pid.get();
         if pid <= 0 {

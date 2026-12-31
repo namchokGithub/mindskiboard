@@ -14,7 +14,7 @@ use objc2::{DefinedClass, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{NSWorkspace, NSWorkspaceDidActivateApplicationNotification};
 use objc2_foundation::{MainThreadMarker, NSNotification};
 
-use super::{AXIsProcessTrusted, request_accessibility};
+use super::{AXIsProcessTrusted, permission_page, request_accessibility};
 use crate::input::{HookEvent, Router, now_ms};
 use crate::keyboard::{Key, Modifiers};
 use crate::platform::{INJECTED_TAG, RemapError, Wake};
@@ -327,7 +327,7 @@ fn permission_error(request: bool) -> RemapError {
         if request {
             request_accessibility();
         }
-        RemapError::PermissionNeeded("Accessibility")
+        RemapError::PermissionNeeded(permission_page())
     } else {
         RemapError::Failed("cannot create the keyboard event tap".into())
     }

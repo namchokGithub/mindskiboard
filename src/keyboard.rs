@@ -514,8 +514,9 @@ pub struct KeyEvent {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InputError {
+    /// The page of System Settings where the user allows the app.
     #[cfg_attr(target_os = "windows", allow(dead_code))]
-    PermissionDenied,
+    PermissionDenied(&'static str),
     NoTarget,
     TargetChanged,
     DeliveryFailed {
@@ -527,8 +528,11 @@ pub enum InputError {
 impl fmt::Display for InputError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::PermissionDenied => {
-                f.write_str("Input permission denied. Enable Accessibility for this app and retry.")
+            Self::PermissionDenied(page) => {
+                write!(
+                    f,
+                    "Typing is not allowed. Add MindsKiBoard in System Settings > Privacy & Security > {page}."
+                )
             }
             Self::NoTarget => f.write_str("Focus a text field in another application first."),
             Self::TargetChanged => {
@@ -812,7 +816,7 @@ mod tests {
         fn send(&mut self, events: &[KeyEvent]) -> Result<(), InputError> {
             self.calls += 1;
             if self.denied {
-                return Err(InputError::PermissionDenied);
+                return Err(InputError::PermissionDenied("Accessibility"));
             }
             if let Some((_, accepted)) =
                 self.fail_calls.iter().find(|(call, _)| *call == self.calls)
@@ -1070,7 +1074,7 @@ mod tests {
         keyboard.toggle_shift();
         assert_eq!(
             keyboard.tap(Key::A, Some(0), &mut input),
-            Err(InputError::PermissionDenied)
+            Err(InputError::PermissionDenied("Accessibility"))
         );
         keyboard.cancel(&mut input).unwrap();
         assert!(!keyboard.shifted());

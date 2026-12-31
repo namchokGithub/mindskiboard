@@ -25,6 +25,10 @@ component KeyLegend inherits Rectangle {
     // Labels in a named font (Thai, CJK) are centered in a box of this width:
     // a Thai vowel or tone mark alone would start left of its position.
     property <length> glyph-box: root.primary-font * 1.1;
+    // The name of a small key, such as Home, PrtSc or Menu: it needs smaller
+    // margins, and a smaller font in a small window, to fit without "…".
+    property <bool> narrow-name: root.primary.character-count > 1 && root.width < root.unit-px * (root.is-mech ? 1.1 : 1.3);
+    property <length> name-pad: root.narrow-name ? clamp(root.unit-px * 0.03, 1px, 2px) : root.pad;
 
     if root.icon != "" : Icon {
         x: root.is-mech ? root.label-x : (parent.width - self.width) / 2;
@@ -36,13 +40,13 @@ component KeyLegend inherits Rectangle {
     }
 
     if !root.is-mech && !root.dual && root.icon == "" : Text {
-        x: root.pad;
+        x: root.name-pad;
         y: 0px;
-        width: max(parent.width - root.pad * 2, 1px);
+        width: max(parent.width - root.name-pad * 2, 1px);
         height: parent.height;
         text: root.shift-active ? root.secondary : root.primary;
         color: root.label-color;
-        font-size: root.primary-font;
+        font-size: root.narrow-name ? min(root.primary-font, root.unit-px * 0.29) : root.primary-font;
         font-family: root.font-family;
         overflow: elide;
         horizontal-alignment: center;
@@ -81,11 +85,12 @@ component KeyLegend inherits Rectangle {
         x: root.label-x;
         y: root.tight ? root.face-y + (parent.height - root.face-y - root.skirt - self.height) / 2
             : root.face-y + clamp(root.unit-px * 0.05, 1px, 4px);
-        width: max(parent.width - root.label-x * 2, 1px);
+        width: max(parent.width - root.label-x - (root.narrow-name ? root.side + 1px : root.label-x), 1px);
         text: root.shift-active ? root.secondary : root.primary;
         color: root.label-color;
         // Key names are smaller than letters.
-        font-size: root.primary.character-count > 1 ? max(root.primary-font * 0.82, 8px) : root.primary-font;
+        font-size: root.narrow-name ? min(root.primary-font * 0.75, root.unit-px * 0.21)
+            : root.primary.character-count > 1 ? max(root.primary-font * 0.82, 8px) : root.primary-font;
         font-weight: 600;
         font-family: root.font-family;
         overflow: elide;

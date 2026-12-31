@@ -26,6 +26,16 @@ the single checks in the plan have not been reported.
   results of single checks and Windows: pending.
 
 #### Changed
+- Names on small keys (Home, PrtSc, ScrLk, Pause, PgUp, PgDn, Menu) are no longer cut
+  off with "…" in Extended and Full Size. Checked in rendered pictures of three themes
+  from 700 to 1200 px wide; not yet checked in the running app.
+- Messages about a missing permission name the page of System Settings that this version
+  of macOS has: System & App Protection Override from 27.3, Device Control and Data
+  Access from 27.0, else Accessibility. Runtime pending.
+- The install steps cover macOS 27.3, where the permission is called System & App
+  Protection Override and the app must be added by hand. User-reported on macOS 27.3.1
+  with the packaged 1.0.0 app: on-screen typing and Physical Keyboard Remapping work
+  after that.
 - `serde_json` 1.0.157, which fixes three security advisories in parts the app does
   not use.
 - The toolbar is one rounded bar with three groups: language and key choice,

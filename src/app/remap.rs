@@ -265,7 +265,7 @@ fn drain(ui: &MainWindow, aux: &RefCell<AuxWindows>, state: &mut State) {
                 }
             }
         };
-        let denied = matches!(result, Err(InputError::PermissionDenied));
+        let denied = matches!(result, Err(InputError::PermissionDenied(_)));
         report(ui, "remap", state, result);
         if denied {
             set_remap(ui, aux, state, false, true);
