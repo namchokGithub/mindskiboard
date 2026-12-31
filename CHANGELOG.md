@@ -12,6 +12,15 @@ everything below. Windows follows after it is built and tested there. The packag
 was built from a fresh clone on 2026-12-24 and its checksum and ad-hoc signature
 were checked; runtime tests of that build are pending.
 
+## 2027-01-01
+
+### Fixed
+- Toolbar: the language is at the left edge, the keyboard size in the middle of
+  the window and the actions at the right edge, instead of uneven gaps. In a
+  narrow window Remap, then the keyboard size, show only their icon, so the sound,
+  pin and "…" buttons no longer leave the window. A notice uses the wider gap.
+  Checked with offscreen renders from 480 to 1096 px; runtime pending.
+
 ## 2026-12-24
 
 ### Added
