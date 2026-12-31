@@ -618,7 +618,9 @@ fn wire_window_controls(
         let state = state.clone();
         let timer = repeat.clone();
         let dismiss_timer = dismiss_timer.clone();
-        let open_settings = actions.open_settings.clone();
+        let open_settings_section = actions.open_settings_section.clone();
+        let set_visibility = actions.set_visibility.clone();
+        let quit = actions.quit.clone();
         move || {
             toggle_quick_settings(
                 &weak,
@@ -626,7 +628,9 @@ fn wire_window_controls(
                 &state,
                 &timer,
                 &dismiss_timer,
-                &open_settings,
+                &open_settings_section,
+                &set_visibility,
+                &quit,
             )
         }
     });

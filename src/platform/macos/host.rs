@@ -241,7 +241,7 @@ pub fn configure_quick_settings_window() {
     let Some(quick) = quick else {
         return;
     };
-    let size = NSSize::new(288.0, 436.0);
+    let size = NSSize::new(264.0, 280.0);
     quick.panel.setContentMinSize(size);
     quick.panel.setContentMaxSize(size);
     quick.panel.setFloatingPanel(true);

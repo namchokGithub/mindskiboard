@@ -313,15 +313,6 @@ pub(super) fn set_opacity(ui: &MainWindow, value: f64) -> Result<(), String> {
     result
 }
 
-pub(super) fn theme_display_name(id: &str) -> &'static str {
-    match id {
-        "fluent" => "Fluent",
-        "liquid_glass" => "Liquid Glass",
-        "mechanical" => "Mechanical",
-        _ => "Neutral",
-    }
-}
-
 /// Makes the window taller for the candidate strip, or shorter without it.
 pub(super) fn fit_strip(state: &mut State) {
     // Before the window exists there is nothing to resize.

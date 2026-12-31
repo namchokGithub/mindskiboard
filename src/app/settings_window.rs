@@ -284,21 +284,16 @@ pub(super) fn create_settings_window(
         }
     });
     win.on_volume_changed({
-        let settings_ui = settings_ui.clone();
         let state = state.clone();
         let timer = repeat.clone();
         move |value| {
             timer.stop();
             let clamped = (value as f64).clamp(0.0, 1.0);
             state.borrow_mut().settings.volume = clamped;
-            if let Some(quick) = settings_ui.borrow().quick.as_ref() {
-                quick.set_volume_value(clamped as f32);
-            }
         }
     });
     win.on_volume_committed({
         let main_weak = main_weak.clone();
-        let settings_ui = settings_ui.clone();
         let state = state.clone();
         move |value| {
             let Some(ui) = main_weak.upgrade() else {
@@ -307,9 +302,6 @@ pub(super) fn create_settings_window(
             let mut state = state.borrow_mut();
             let clamped = (value as f64).clamp(0.0, 1.0);
             state.settings.volume = clamped;
-            if let Some(quick) = settings_ui.borrow().quick.as_ref() {
-                quick.set_volume_value(clamped as f32);
-            }
             persist_settings(&ui, &mut state);
         }
     });

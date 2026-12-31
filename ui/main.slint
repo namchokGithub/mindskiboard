@@ -1,4 +1,4 @@
-import { Burst, BurstView, ChromeButton, DropdownMenu, KeyCap, MenuItem, ToolbarChip } from "keyboard.slint";
+import { Burst, BurstView, ChromeButton, DropdownMenu, KeyCap, MenuItem, SegmentedControl, ToolbarChip } from "keyboard.slint";
 export { SettingsWindow, SettingsPalette, ThemePreview, BoardPreview, KeyPreview } from "settings.slint";
 export { QuickSettingsWindow } from "quick_settings.slint";
 import { CandidateData, CandidateView } from "candidate_panel.slint";
@@ -137,12 +137,24 @@ export component MainWindow inherits Window {
     property <bool> is-glass: root.current-theme == "liquid_glass";
     property <bool> is-mech: root.current-theme == "mechanical";
     property <bool> is-light: root.surface.to-hsv().value > 0.5;
-    // Toolbar buttons that are on.
-    property <color> chip-color: root.is-glass ? root.key-color.with-alpha(0.85) : root.key-color;
+    // Toolbar buttons that are on: soft accent background + accent icon/label.
+    property <color> chip-color: root.pressed-color.with-alpha(root.is-light ? 0.13 : 0.18);
+    property <color> chip-pressed-color: root.pressed-color.with-alpha(root.is-light ? 0.22 : 0.28);
     property <color> chip-text-color: root.pressed-color;
     property <color> tray-color: root.is-glass ? transparent : root.plate-color;
     property <color> hover-color: root.is-glass ? root.key-color.with-alpha(0.45)
-        : root.is-mech ? root.modifier-key-color : root.text-color.with-alpha(0.08);
+        : root.is-mech ? root.modifier-key-color.with-alpha(0.75) : root.text-color.with-alpha(0.08);
+    property <color> outline-color: root.is-glass || root.is-mech ? root.surface.darker(0.15)
+        : root.text-color.with-alpha(0.12);
+    property <color> toolbar-bg: root.is-glass ? root.key-color.with-alpha(0.45)
+        : root.is-mech ? root.key-color : root.text-color.with-alpha(root.is-light ? 0.04 : 0.06);
+    property <color> segment-track: root.text-color.with-alpha(root.is-light ? 0.07 : 0.12);
+    property <color> segment-pill: root.is-glass ? root.key-color.with-alpha(0.92)
+        : root.is-light ? root.key-color.brighter(0.15) : root.key-color;
+    // In-window tooltip state for toolbar icon-only buttons.
+    property <string> tooltip-text: "";
+    property <length> tooltip-anchor-x: 0px;
+    property <length> tooltip-anchor-y: 0px;
 
     property <float> label-phase: root.label-change;
     animate label-phase { duration: 120ms; }
@@ -169,7 +181,10 @@ export component MainWindow inherits Window {
         { id: "full", label: "Full Size (104)", font: "" },
     ];
 
-    changed collapsed => { root.open-menu = 0; }
+    changed collapsed => {
+        root.open-menu = 0;
+        root.tooltip-text = "";
+    }
     changed width => {
         root.narrow = root.width < 540px;
         root.width-changed();
@@ -379,133 +394,268 @@ export component MainWindow inherits Window {
             }
         }
 
-        // Compact bottom toolbar
-        if !root.collapsed : HorizontalLayout {
-            height: 28px;
-            spacing: 4px;
+        // Compact Utility Toolbar (rounded bar, 3 balanced groups: Input | Layout | Actions)
+        if !root.collapsed : Rectangle {
+            height: 40px;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: root.outline-color;
+            background: root.toolbar-bg;
 
-            ToolbarChip {
-                icon: "globe";
-                label: root.current-layout-name;
-                drop-down: true;
-                font-family: root.key-font-family;
-                accessible-name: "Choose language layout";
-                text-color: root.text-color;
-                hover-color: root.hover-color;
-                clicked => {
-                    root.menu-anchor-x = self.absolute-position.x;
-                    root.menu-anchor-y = self.absolute-position.y;
-                    root.open-menu = root.open-menu == 1 ? 0 : 1;
-                }
-            }
-            if root.key-choice != 0 : ToolbarChip {
-                label: root.key-choice == 2 ? "2-Set" : "ENG";
-                accessible-name: root.key-choice == 2 ? "Type Korean with 2-Set jamo keys"
-                    : "Show romaji letters on the keys";
-                active: !root.second-keys;
-                text-color: root.text-color;
-                hover-color: root.hover-color;
-                active-color: root.chip-color;
-                active-text-color: root.chip-text-color;
-                clicked => { root.keys-selected(false); }
-            }
-            if root.key-choice != 0 : ToolbarChip {
-                label: root.key-choice == 2 ? "Romaja" : "JP";
-                accessible-name: root.key-choice == 2 ? "Type Korean with Latin letters"
-                    : "Show and type kana on the keys";
-                active: root.second-keys;
-                text-color: root.text-color;
-                hover-color: root.hover-color;
-                active-color: root.chip-color;
-                active-text-color: root.chip-text-color;
-                clicked => { root.keys-selected(true); }
-            }
-            ToolbarChip {
-                label: root.current-form-factor-name;
-                drop-down: true;
-                accessible-name: "Choose keyboard size";
-                text-color: root.text-color;
-                hover-color: root.hover-color;
-                clicked => {
-                    root.menu-anchor-x = self.absolute-position.x;
-                    root.menu-anchor-y = self.absolute-position.y;
-                    root.open-menu = root.open-menu == 2 ? 0 : 2;
-                }
-            }
-            ToolbarChip {
-                icon: "keyboard";
-                // Only the icon where the key choices leave no room.
-                label: root.key-choice != 0 && root.narrow ? "" : "Remap";
-                accessible-name: root.physical-remap
-                    ? "Turn off physical keyboard remapping"
-                    : "Turn on physical keyboard remapping";
-                active: root.physical-remap;
-                text-color: root.text-color;
-                hover-color: root.hover-color;
-                active-color: root.chip-color;
-                active-text-color: root.chip-text-color;
-                clicked => {
-                    root.open-menu = 0;
-                    root.toggle-physical-remap();
-                }
-            }
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                padding-top: 5px;
+                padding-bottom: 5px;
+                spacing: 8px;
 
-            Rectangle {
-                horizontal-stretch: 1;
-                if root.notice != "" : Text {
-                    x: 4px;
-                    width: max(parent.width - 8px, 1px);
-                    height: parent.height;
-                    text: root.notice;
-                    color: root.text-color;
-                    opacity: 0.78;
-                    font-size: 11px;
-                    overflow: elide;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                // Group 1: Input (Language | Segmented Control)
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: center;
+
+                    ToolbarChip {
+                        icon: "globe";
+                        label: root.current-layout-name;
+                        drop-down: true;
+                        active: root.open-menu == 1;
+                        animations: root.animations;
+                        font-family: root.key-font-family;
+                        accessible-name: "Choose language layout";
+                        text-color: root.text-color;
+                        hover-color: root.hover-color;
+                        active-color: root.chip-color;
+                        pressed-bg: root.chip-pressed-color;
+                        active-text-color: root.chip-text-color;
+                        clicked => {
+                            root.tooltip-text = "";
+                            root.menu-anchor-x = self.absolute-position.x;
+                            root.menu-anchor-y = self.absolute-position.y;
+                            root.open-menu = root.open-menu == 1 ? 0 : 1;
+                        }
+                    }
+                    if root.key-choice != 0 : Rectangle {
+                        width: 1px;
+                        height: 18px;
+                        y: (parent.height - self.height) / 2;
+                        background: root.outline-color;
+                    }
+                    if root.key-choice != 0 : SegmentedControl {
+                        first-label: root.key-choice == 2 ? "2-Set" : "ENG";
+                        second-label: root.key-choice == 2 ? "Romaja" : "JP";
+                        first-accessible-name: root.key-choice == 2 ? "Type Korean with 2-Set jamo keys"
+                            : "Show romaji letters on the keys";
+                        second-accessible-name: root.key-choice == 2 ? "Type Korean with Latin letters"
+                            : "Show and type kana on the keys";
+                        second-active: root.second-keys;
+                        animations: root.animations;
+                        track-color: root.segment-track;
+                        outline-color: root.outline-color;
+                        text-color: root.text-color;
+                        hover-color: root.hover-color;
+                        active-color: root.segment-pill;
+                        active-text-color: root.chip-text-color;
+                        selected(second) => { root.keys-selected(second); }
+                    }
+                }
+
+                // Left flexible spacer
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+
+                // Group 2: Layout (centered Keyboard Form Factor Selector)
+                HorizontalLayout {
+                    spacing: 4px;
+                    alignment: center;
+
+                    ToolbarChip {
+                        icon: "keyboard";
+                        label: root.current-form-factor-name;
+                        drop-down: true;
+                        active: root.open-menu == 2;
+                        animations: root.animations;
+                        accessible-name: "Choose keyboard layout";
+                        text-color: root.text-color;
+                        hover-color: root.hover-color;
+                        active-color: root.chip-color;
+                        pressed-bg: root.chip-pressed-color;
+                        active-text-color: root.chip-text-color;
+                        clicked => {
+                            root.tooltip-text = "";
+                            root.menu-anchor-x = self.absolute-position.x;
+                            root.menu-anchor-y = self.absolute-position.y;
+                            root.open-menu = root.open-menu == 2 ? 0 : 2;
+                        }
+                    }
+                }
+
+                // Right flexible spacer & status notice
+                Rectangle {
+                    horizontal-stretch: 1;
+                    if root.notice != "" : Text {
+                        x: 4px;
+                        width: max(parent.width - 8px, 1px);
+                        height: parent.height;
+                        text: root.notice;
+                        color: root.text-color;
+                        opacity: 0.78;
+                        font-size: 11px;
+                        overflow: elide;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+
+                // Group 3: Actions (Remap pill + Theme, Sound, Pin, More icon buttons)
+                HorizontalLayout {
+                    spacing: 2px;
+                    alignment: center;
+
+                    ToolbarChip {
+                        icon: "remap";
+                        // Only the icon where the key choices leave no room.
+                        label: root.key-choice != 0 && root.narrow ? "" : "Remap";
+                        accessible-name: root.physical-remap
+                            ? "Turn off physical keyboard remapping"
+                            : "Turn on physical keyboard remapping";
+                        active: root.physical-remap;
+                        animations: root.animations;
+                        text-color: root.text-color;
+                        hover-color: root.hover-color;
+                        active-color: root.chip-color;
+                        pressed-bg: root.chip-pressed-color;
+                        active-text-color: root.chip-text-color;
+                        clicked => {
+                            root.open-menu = 0;
+                            root.toggle-physical-remap();
+                        }
+                    }
+                    Rectangle { width: 4px; }
+                    ChromeButton {
+                        width: 30px;
+                        height: 30px;
+                        icon: "palette";
+                        accessible-name: "Cycle theme";
+                        active: false;
+                        active-fill: false;
+                        animations: root.animations;
+                        text-color: root.text-color;
+                        hover-color: root.hover-color;
+                        active-color: root.chip-color;
+                        pressed-bg: root.chip-pressed-color;
+                        active-text-color: root.chip-text-color;
+                        hover-changed(hovered) => {
+                            if hovered {
+                                root.tooltip-text = "Cycle theme";
+                                root.tooltip-anchor-x = self.absolute-position.x + self.width / 2;
+                                root.tooltip-anchor-y = self.absolute-position.y;
+                            } else if root.tooltip-text == "Cycle theme" {
+                                root.tooltip-text = "";
+                            }
+                        }
+                        clicked => { root.toggle-theme(); }
+                    }
+                    ChromeButton {
+                        width: 30px;
+                        height: 30px;
+                        icon: root.muted ? "sound-off" : "sound-on";
+                        accessible-name: root.muted ? "Unmute sound" : "Mute sound";
+                        active: !root.muted;
+                        active-fill: false;
+                        animations: root.animations;
+                        text-color: root.text-color;
+                        hover-color: root.hover-color;
+                        active-color: root.chip-color;
+                        pressed-bg: root.chip-pressed-color;
+                        active-text-color: root.chip-text-color;
+                        hover-changed(hovered) => {
+                            if hovered {
+                                root.tooltip-text = root.muted ? "Sound: Off" : "Sound: On";
+                                root.tooltip-anchor-x = self.absolute-position.x + self.width / 2;
+                                root.tooltip-anchor-y = self.absolute-position.y;
+                            } else if root.tooltip-text == "Sound: Off" || root.tooltip-text == "Sound: On" {
+                                root.tooltip-text = "";
+                            }
+                        }
+                        clicked => { root.toggle-mute(); }
+                    }
+                    ChromeButton {
+                        width: 30px;
+                        height: 30px;
+                        icon: "pin";
+                        accessible-name: "Toggle always on top";
+                        active: root.pinned;
+                        active-fill: false;
+                        animations: root.animations;
+                        text-color: root.text-color;
+                        hover-color: root.hover-color;
+                        active-color: root.chip-color;
+                        pressed-bg: root.chip-pressed-color;
+                        active-text-color: root.chip-text-color;
+                        hover-changed(hovered) => {
+                            if hovered {
+                                root.tooltip-text = root.pinned ? "Always on top: On" : "Always on top: Off";
+                                root.tooltip-anchor-x = self.absolute-position.x + self.width / 2;
+                                root.tooltip-anchor-y = self.absolute-position.y;
+                            } else if root.tooltip-text == "Always on top: On" || root.tooltip-text == "Always on top: Off" {
+                                root.tooltip-text = "";
+                            }
+                        }
+                        clicked => { root.toggle-always-on-top(); }
+                    }
+                    ChromeButton {
+                        width: 30px;
+                        height: 30px;
+                        icon: "more";
+                        accessible-name: "More options";
+                        active: root.quick-settings-open;
+                        active-fill: true;
+                        animations: root.animations;
+                        text-color: root.text-color;
+                        hover-color: root.hover-color;
+                        active-color: root.chip-color;
+                        pressed-bg: root.chip-pressed-color;
+                        active-text-color: root.chip-text-color;
+                        hover-changed(hovered) => {
+                            if hovered {
+                                root.tooltip-text = "More options";
+                                root.tooltip-anchor-x = self.absolute-position.x + self.width / 2;
+                                root.tooltip-anchor-y = self.absolute-position.y;
+                            } else if root.tooltip-text == "More options" {
+                                root.tooltip-text = "";
+                            }
+                        }
+                        clicked => {
+                            root.tooltip-text = "";
+                            root.toggle-quick-settings();
+                        }
+                    }
                 }
             }
+        }
+    }
+    // In-window tooltip for toolbar icon-only buttons.
+    if root.tooltip-text != "" && root.open-menu == 0 && !root.collapsed : Rectangle {
+        x: clamp(root.tooltip-anchor-x - self.width / 2, 6px, max(root.width - self.width - 6px, 6px));
+        y: max(root.tooltip-anchor-y - self.height - 6px, 4px);
+        width: tooltip-label.preferred-width + 16px;
+        height: 24px;
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: root.outline-color;
+        background: root.surface;
+        drop-shadow-blur: 8px;
+        drop-shadow-color: #00000040;
 
-            ChromeButton {
-                icon: "palette";
-                accessible-name: "Cycle theme";
-                active: root.current-theme != "neutral";
-                text-color: root.text-color;
-                hover-color: root.hover-color;
-                active-color: root.chip-color;
-                active-text-color: root.chip-text-color;
-                clicked => { root.toggle-theme(); }
-            }
-            ChromeButton {
-                icon: root.muted ? "sound-off" : "sound-on";
-                accessible-name: root.muted ? "Unmute sound" : "Mute sound";
-                active: !root.muted;
-                text-color: root.text-color;
-                hover-color: root.hover-color;
-                active-color: root.chip-color;
-                active-text-color: root.chip-text-color;
-                clicked => { root.toggle-mute(); }
-            }
-            ChromeButton {
-                icon: "pin";
-                accessible-name: "Toggle always on top";
-                active: root.pinned;
-                text-color: root.text-color;
-                hover-color: root.hover-color;
-                active-color: root.chip-color;
-                active-text-color: root.chip-text-color;
-                clicked => { root.toggle-always-on-top(); }
-            }
-            ChromeButton {
-                icon: "more";
-                accessible-name: "Quick settings";
-                active: root.quick-settings-open;
-                text-color: root.text-color;
-                hover-color: root.hover-color;
-                active-color: root.chip-color;
-                active-text-color: root.chip-text-color;
-                clicked => { root.toggle-quick-settings(); }
-            }
+        tooltip-label := Text {
+            x: 8px;
+            y: 0px;
+            height: parent.height;
+            text: root.tooltip-text;
+            color: root.text-color;
+            font-size: 11px;
+            vertical-alignment: center;
         }
     }
     // Click outside an open dropdown closes it without reaching the keys below.

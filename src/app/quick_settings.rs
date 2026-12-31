@@ -1,10 +1,7 @@
-//! Quick Settings popover and the shared click-outside dismiss watcher.
+//! More menu popover and the shared click-outside dismiss watcher.
 
-use super::actions::{
-    cancel_ui, persist_settings, report, select_theme, sync_if_open, toggle_always_on_top,
-    toggle_mute,
-};
-use super::board::{color, fit_strip, set_opacity, theme_display_name};
+use super::actions::{cancel_ui, persist_settings, report, sync_if_open};
+use super::board::{color, fit_strip, set_opacity};
 use super::state::{AuxWindows, State};
 use super::tray_menu::hide_tray_menu_window;
 use crate::{MainWindow, QuickSettingsWindow, config, platform};
@@ -17,14 +14,9 @@ pub(super) fn sync_quick_window(quick_win: &QuickSettingsWindow, state: &State) 
     let width = platform::geometry()
         .map(|g| g.width)
         .unwrap_or(state.settings.geometry.width);
-    quick_win.set_current_theme(state.theme.id.clone().into());
-    quick_win.set_current_theme_name(theme_display_name(&state.theme.id).into());
     quick_win.set_size_preset(config::size_preset_index(width));
     quick_win.set_opacity_value(state.settings.opacity as f32);
-    quick_win.set_volume_value(state.settings.volume as f32);
-    quick_win.set_pinned(state.settings.always_on_top);
-    quick_win.set_muted(state.settings.muted);
-    quick_win.set_physical_remap(state.settings.physical_remap);
+    quick_win.set_animations(state.settings.animations);
     quick_win.set_surface(color(&state.theme.background));
     quick_win.set_key_color(color(&state.theme.key));
     quick_win.set_pressed_color(color(&state.theme.pressed));
@@ -40,28 +32,19 @@ pub(super) fn hide_quick_window(ui: &MainWindow, aux: &RefCell<AuxWindows>) {
     ui.set_quick_settings_open(false);
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn create_quick_settings_window(
     main_weak: slint::Weak<MainWindow>,
     aux_ui: Rc<RefCell<AuxWindows>>,
     state: Rc<RefCell<State>>,
     repeat: Rc<slint::Timer>,
-    open_settings_action: Rc<dyn Fn()>,
+    open_settings_section: Rc<dyn Fn(i32)>,
+    set_visibility: Rc<dyn Fn(bool)>,
+    quit: Rc<dyn Fn()>,
 ) -> Result<QuickSettingsWindow, slint::PlatformError> {
     let win = QuickSettingsWindow::new()?;
     sync_quick_window(&win, &state.borrow());
 
-    win.on_theme_selected({
-        let main_weak = main_weak.clone();
-        let aux_ui = aux_ui.clone();
-        let state = state.clone();
-        let timer = repeat.clone();
-        move |id| {
-            timer.stop();
-            if let Some(ui) = main_weak.upgrade() {
-                select_theme(&ui, &aux_ui, &mut state.borrow_mut(), id.as_str());
-            }
-        }
-    });
     win.on_size_preset_selected({
         let main_weak = main_weak.clone();
         let aux_ui = aux_ui.clone();
@@ -147,81 +130,46 @@ pub(super) fn create_quick_settings_window(
             persist_settings(&ui, &mut state);
         }
     });
-    win.on_volume_changed({
-        let aux_ui = aux_ui.clone();
-        let state = state.clone();
-        let timer = repeat.clone();
-        move |value| {
-            timer.stop();
-            let clamped = (value as f64).clamp(0.0, 1.0);
-            state.borrow_mut().settings.volume = clamped;
-            if let Some(settings) = aux_ui.borrow().settings.as_ref() {
-                settings.set_volume_value(clamped as f32);
-            }
-        }
-    });
-    win.on_volume_committed({
-        let main_weak = main_weak.clone();
-        let aux_ui = aux_ui.clone();
-        let state = state.clone();
-        move |value| {
-            let Some(ui) = main_weak.upgrade() else {
-                return;
-            };
-            let mut state = state.borrow_mut();
-            let clamped = (value as f64).clamp(0.0, 1.0);
-            state.settings.volume = clamped;
-            if let Some(settings) = aux_ui.borrow().settings.as_ref() {
-                settings.set_volume_value(clamped as f32);
-            }
-            persist_settings(&ui, &mut state);
-        }
-    });
-    win.on_toggle_physical_remap({
-        let main_weak = main_weak.clone();
-        let aux_ui = aux_ui.clone();
-        let state = state.clone();
-        let timer = repeat.clone();
-        move || {
-            timer.stop();
-            if let Some(ui) = main_weak.upgrade() {
-                super::remap::toggle_remap(&ui, &aux_ui, &mut state.borrow_mut());
-            }
-        }
-    });
-    win.on_toggle_always_on_top({
-        let main_weak = main_weak.clone();
-        let aux_ui = aux_ui.clone();
-        let state = state.clone();
-        let timer = repeat.clone();
-        move || {
-            timer.stop();
-            if let Some(ui) = main_weak.upgrade() {
-                toggle_always_on_top(&ui, &aux_ui, &mut state.borrow_mut());
-            }
-        }
-    });
-    win.on_toggle_mute({
-        let main_weak = main_weak.clone();
-        let aux_ui = aux_ui.clone();
-        let state = state.clone();
-        let timer = repeat.clone();
-        move || {
-            timer.stop();
-            if let Some(ui) = main_weak.upgrade() {
-                toggle_mute(&ui, &aux_ui, &mut state.borrow_mut());
-            }
-        }
-    });
     win.on_open_settings({
         let main_weak = main_weak.clone();
         let aux_ui = aux_ui.clone();
-        let open_settings = open_settings_action.clone();
+        let open_settings = open_settings_section.clone();
         move || {
             if let Some(ui) = main_weak.upgrade() {
                 hide_quick_window(&ui, &aux_ui);
             }
-            open_settings();
+            open_settings(0);
+        }
+    });
+    win.on_open_about({
+        let main_weak = main_weak.clone();
+        let aux_ui = aux_ui.clone();
+        let open_settings = open_settings_section;
+        move || {
+            if let Some(ui) = main_weak.upgrade() {
+                hide_quick_window(&ui, &aux_ui);
+            }
+            open_settings(7);
+        }
+    });
+    win.on_hide_keyboard({
+        let main_weak = main_weak.clone();
+        let aux_ui = aux_ui.clone();
+        move || {
+            if let Some(ui) = main_weak.upgrade() {
+                hide_quick_window(&ui, &aux_ui);
+            }
+            set_visibility(false);
+        }
+    });
+    win.on_quit_requested({
+        let main_weak = main_weak.clone();
+        let aux_ui = aux_ui.clone();
+        move || {
+            if let Some(ui) = main_weak.upgrade() {
+                hide_quick_window(&ui, &aux_ui);
+            }
+            quit();
         }
     });
     win.on_close_requested({
@@ -280,14 +228,17 @@ pub(super) fn start_popover_dismiss_watcher(
     );
 }
 
-/// Opens the Quick Settings popover, or closes it when already open.
+/// Opens the More menu popover, or closes it when already open.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn toggle_quick_settings(
     weak: &slint::Weak<MainWindow>,
     aux_ui: &Rc<RefCell<AuxWindows>>,
     state: &Rc<RefCell<State>>,
     timer: &Rc<slint::Timer>,
     dismiss_timer: &Rc<slint::Timer>,
-    open_settings: &Rc<dyn Fn()>,
+    open_settings_section: &Rc<dyn Fn(i32)>,
+    set_visibility: &Rc<dyn Fn(bool)>,
+    quit: &Rc<dyn Fn()>,
 ) {
     timer.stop();
     let Some(ui) = weak.upgrade() else {
@@ -304,11 +255,13 @@ pub(super) fn toggle_quick_settings(
             aux_ui.clone(),
             state.clone(),
             timer.clone(),
-            open_settings.clone(),
+            open_settings_section.clone(),
+            set_visibility.clone(),
+            quit.clone(),
         ) {
             Ok(win) => aux_ui.borrow_mut().quick = Some(win),
             Err(error) => {
-                ui.set_notice(format!("Cannot open Quick Settings: {error}").into());
+                ui.set_notice(format!("Cannot open More menu: {error}").into());
                 return;
             }
         }
@@ -321,16 +274,16 @@ pub(super) fn toggle_quick_settings(
                 true
             }
             Err(error) => {
-                ui.set_notice(format!("Cannot show Quick Settings: {error}").into());
+                ui.set_notice(format!("Cannot show More menu: {error}").into());
                 false
             }
         }
     } else {
         false
     };
-    aux_ui.borrow_mut().quick_open = shown;
-    ui.set_quick_settings_open(shown);
     if shown {
+        aux_ui.borrow_mut().quick_open = true;
+        ui.set_quick_settings_open(true);
         start_popover_dismiss_watcher(weak.clone(), aux_ui.clone(), dismiss_timer);
     }
 }

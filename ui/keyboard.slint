@@ -429,19 +429,26 @@ export component ChromeButton inherits Rectangle {
     in property <string> icon;
     in property <string> accessible-name;
     in property <bool> active: false;
+    // When false, active state tints only the icon (no idle background fill).
+    in property <bool> active-fill: true;
+    in property <bool> animations: true;
     in property <color> text-color: #f1f3f5;
     in property <color> hover-color: #394351;
     in property <color> active-color: #5277b0;
-    // Icon and label color while on.
+    in property <color> pressed-bg: root.active-color;
+    // Icon color while on.
     in property <color> active-text-color: root.text-color;
     in property <length> icon-size: 16px;
     callback clicked;
+    callback hover-changed(bool);
 
-    width: 26px;
-    height: 26px;
-    border-radius: 6px;
-    background: touch.pressed || root.active ? root.active-color
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: touch.pressed ? root.pressed-bg
+        : root.active && root.active-fill ? root.active-color
         : touch.has-hover ? root.hover-color : transparent;
+    animate background { duration: root.animations ? 120ms : 0ms; easing: ease-out; }
     accessible-role: button;
     accessible-label: root.accessible-name;
     accessible-action-default => { root.clicked(); }
@@ -456,6 +463,7 @@ export component ChromeButton inherits Rectangle {
 
     touch := TouchArea {
         clicked => { root.clicked(); }
+        changed has-hover => { root.hover-changed(self.has-hover); }
     }
 }
 
@@ -469,29 +477,33 @@ export component ToolbarChip inherits Rectangle {
     in property <color> hover-color: #394351;
     // Toggle chips: highlighted while on.
     in property <bool> active: false;
+    in property <bool> animations: true;
     in property <color> active-color: #5277b0;
+    in property <color> pressed-bg: root.active-color;
     // Icon and label color while on.
     in property <color> active-text-color: root.text-color;
     // Shows an arrow for chips that open a menu.
     in property <bool> drop-down: false;
     callback clicked;
 
-    height: 26px;
-    border-radius: 6px;
-    background: touch.pressed || touch.has-hover ? root.hover-color
-        : root.active ? root.active-color : transparent;
+    height: 30px;
+    border-radius: 8px;
+    background: touch.pressed ? root.pressed-bg
+        : root.active ? root.active-color
+        : touch.has-hover ? root.hover-color : transparent;
+    animate background { duration: root.animations ? 120ms : 0ms; easing: ease-out; }
     accessible-role: button;
     accessible-label: root.accessible-name;
     accessible-action-default => { root.clicked(); }
 
     HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
-        spacing: 5px;
+        padding-left: 9px;
+        padding-right: 9px;
+        spacing: 6px;
         alignment: center;
         if root.icon != "" : Rectangle {
             width: 16px;
-            height: 26px;
+            height: 30px;
             VectorIcon {
                 x: 0px;
                 y: (parent.height - self.height) / 2;
@@ -500,21 +512,22 @@ export component ToolbarChip inherits Rectangle {
                 icon-size: 16px;
             }
         }
-        Text {
+        if root.label != "" : Text {
             text: root.label;
             color: root.active ? root.active-text-color : root.text-color;
             font-family: root.font-family;
-            font-size: 12px;
+            font-size: 12.5px;
+            font-weight: root.active ? 600 : 400;
             vertical-alignment: center;
         }
         if root.drop-down : Rectangle {
             width: 12px;
-            height: 26px;
+            height: 30px;
             VectorIcon {
                 x: 0px;
                 y: (parent.height - self.height) / 2;
                 name: "chevron-down";
-                icon-color: root.text-color;
+                icon-color: root.active ? root.active-text-color : root.text-color.with-alpha(0.75);
                 icon-size: 12px;
             }
         }
@@ -522,6 +535,90 @@ export component ToolbarChip inherits Rectangle {
 
     touch := TouchArea {
         clicked => { root.clicked(); }
+    }
+}
+
+export component SegmentedControl inherits Rectangle {
+    in property <string> first-label;
+    in property <string> second-label;
+    in property <string> first-accessible-name: root.first-label;
+    in property <string> second-accessible-name: root.second-label;
+    in property <bool> second-active: false;
+    in property <bool> animations: true;
+    in property <color> track-color: #394351;
+    in property <color> outline-color: #394351;
+    in property <color> text-color: #f1f3f5;
+    in property <color> hover-color: #394351;
+    in property <color> active-color: #ffffff;
+    in property <color> active-text-color: #5277b0;
+    callback selected(bool);
+
+    height: 30px;
+    border-radius: 8px;
+    background: root.track-color;
+
+    HorizontalLayout {
+        padding: 3px;
+        spacing: 2px;
+        alignment: center;
+
+        Rectangle {
+            height: 24px;
+            border-radius: 6px;
+            border-width: !root.second-active ? 1px : 0px;
+            border-color: root.outline-color;
+            background: !root.second-active ? root.active-color
+                : first-touch.has-hover ? root.hover-color : transparent;
+            animate background { duration: root.animations ? 120ms : 0ms; easing: ease-out; }
+            accessible-role: button;
+            accessible-label: root.first-accessible-name;
+            accessible-action-default => { root.selected(false); }
+
+            HorizontalLayout {
+                padding-left: 9px;
+                padding-right: 9px;
+                Text {
+                    text: root.first-label;
+                    color: !root.second-active ? root.active-text-color : root.text-color.with-alpha(0.85);
+                    font-size: 12px;
+                    font-weight: !root.second-active ? 600 : 400;
+                    vertical-alignment: center;
+                }
+            }
+
+            first-touch := TouchArea {
+                clicked => { root.selected(false); }
+            }
+        }
+
+        Rectangle {
+            height: 24px;
+            border-radius: 6px;
+            border-width: root.second-active ? 1px : 0px;
+            border-color: root.outline-color;
+            background: root.second-active ? root.active-color
+                : second-touch.has-hover ? root.hover-color : transparent;
+            animate background { duration: root.animations ? 120ms : 0ms; easing: ease-out; }
+            accessible-role: button;
+            accessible-label: root.second-accessible-name;
+            accessible-action-default => { root.selected(true); }
+
+            HorizontalLayout {
+                padding-left: 9px;
+                padding-right: 9px;
+                Text {
+                    text: root.second-label;
+                    color: root.second-active ? root.active-text-color : root.text-color.with-alpha(0.85);
+                    font-size: 12px;
+                    font-weight: root.second-active ? 600 : 400;
+                    vertical-alignment: center;
+                }
+            }
+
+            second-touch := TouchArea {
+                clicked => { root.selected(true); }
+            }
+        }
     }
 }
 
