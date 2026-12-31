@@ -25,15 +25,13 @@ Both platforms share one Slint UI and Rust coordinator:
 - Optional key sounds, off at first: three sounds and a volume in Settings > Sound,
   on/off in the toolbar. Physical keys sound only with Physical Keyboard Remapping on.
 
-Version 0.1.0 is out as a macOS pre-release; this branch is ahead of it. macOS is
-the primary test platform. The app was built and run on Windows by 2027-01-01, but
-most checks there are still open; see [docs/PLAN.md](docs/PLAN.md) for open work and
+macOS is the primary test platform. The app was built and run on Windows by
+2027-01-01, but many single checks are still open; see [docs/PLAN.md](docs/PLAN.md) for open work and
 [CHANGELOG.md](CHANGELOG.md) for completed work.
 
-## Install (macOS, Apple silicon)
+## Install
 
-Version 0.1.0 (2026-12-24) is a macOS pre-release. There is no Windows download
-yet: the runtime checks there come first. To try it on Windows, build it as below.
+### macOS (Apple silicon)
 
 1. Download `MindsKiBoard-<version>-macos-arm64.zip` from
    [Releases](https://github.com/namchokGithub/mindskiboard/releases) and unpack it.
@@ -47,9 +45,18 @@ To update, exit the app and replace it with the new version. macOS then needs th
 permission again: if typing does not work, remove MindsKiBoard from the
 Accessibility list, open the app and allow it once more.
 
+### Windows (x64)
+
+1. Download `MindsKiBoard-<version>-windows-x64.zip` from
+   [Releases](https://github.com/namchokGithub/mindskiboard/releases) and unpack it.
+2. Run `MindsKiBoard.exe` in the unpacked folder. The app is not signed, so SmartScreen
+   may warn at the first start. Keep the files together.
+
+Settings are in the `data` folder beside the program. To update, exit the app and
+unpack the new version over the old one.
+
 ## Planned features
 
-- A Windows release, after runtime tests there.
 - Signed releases.
 
 ## Development

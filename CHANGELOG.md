@@ -5,9 +5,10 @@ Completed work by date. Open work and the roadmap live in
 means not yet verified on that OS. Windows was not compiled or run between the
 2026-12-07 P1 closure and 2027-01-01 unless stated.
 
-## Unreleased
+## 1.0.0 (2027-01-01)
 
-Changes after 0.1.0. The user built and ran the app on Windows by 2027-01-01, the
+First release for Windows (x64) beside macOS (Apple silicon). Neither package is
+signed by a known developer. The changes after 0.1.0 follow. The user built and ran the app on Windows by 2027-01-01, the
 first time since 2026-12-07, and fixed the Windows problems listed here. Results of
 the single checks in the plan have not been reported.
 
@@ -25,6 +26,8 @@ the single checks in the plan have not been reported.
   results of single checks and Windows: pending.
 
 #### Changed
+- `serde_json` 1.0.157, which fixes three security advisories in parts the app does
+  not use.
 - The toolbar is one rounded bar with three groups: language and key choice,
   keyboard size, and actions. The two Korean or Japanese key choices are one
   segmented control.

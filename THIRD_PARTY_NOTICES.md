@@ -869,7 +869,7 @@ SOFTWARE.
 | `scopeguard` 1.2.0 | MIT OR Apache-2.0 |
 | `serde` 1.0.229 | MIT OR Apache-2.0 |
 | `serde_core` 1.0.229 | MIT OR Apache-2.0 |
-| `serde_json` 1.0.154 | MIT OR Apache-2.0 |
+| `serde_json` 1.0.157 | MIT OR Apache-2.0 |
 | `sha2` 0.11.3 | MIT OR Apache-2.0 |
 | `simd-adler32` 0.3.10 | MIT |
 | `simplecss` 0.2.2 | Apache-2.0 OR MIT |
@@ -995,7 +995,7 @@ DEALINGS IN THE SOFTWARE.
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ````
 
-### adler2 2.0.1, allocator-api2 0.2.22, itoa 1.0.19, once_cell 1.21.4, pin-project 1.2.0, pin-project-lite 0.2.19, portable-atomic 1.15.0, serde 1.0.229, serde_core 1.0.229, serde_json 1.0.154, siphasher 1.0.4, smol_str 0.2.2, thiserror 2.0.21, tinyvec 1.13.3, zmij 1.0.23
+### adler2 2.0.1, allocator-api2 0.2.22, itoa 1.0.19, once_cell 1.21.4, pin-project 1.2.0, pin-project-lite 0.2.19, portable-atomic 1.15.0, serde 1.0.229, serde_core 1.0.229, serde_json 1.0.157, siphasher 1.0.4, smol_str 0.2.2, thiserror 2.0.21, tinyvec 1.13.3, zmij 1.0.23
 
 ````text
 Permission is hereby granted, free of charge, to any

@@ -9,14 +9,14 @@ evidence are in [CHANGELOG.md](../CHANGELOG.md). Spec: [REQUIREMENTS.md](REQUIRE
 
 ## Status (2027-01-01)
 
-All planned MVP features and key sounds are implemented. Version 0.1.0 is
-published as a macOS pre-release (2026-12-24). What is left:
+All planned MVP features and key sounds are implemented. Version 1.0.0 is prepared for
+macOS and Windows; 0.1.0 was a macOS pre-release (2026-12-24). What is left:
 
 1. Runtime checks on both OSes (the lists below). The user built and ran the app
    on Windows by 2027-01-01, before key sounds were added; which of the checks passed
    is not recorded yet.
 2. CPU and memory benchmarks of release builds.
-3. Both release packages on clean machines, then a first Windows release.
+3. Both release packages on clean machines.
 4. Code signing.
 
 ## Architecture
