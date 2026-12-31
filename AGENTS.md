@@ -60,7 +60,7 @@ src/log.rs             # Privacy-safe error log
 src/paths.rs           # Settings/log locations and portable mode
 src/packs.rs           # Optional language packs, checked by SHA-256
 src/platform/          # Target-specific Windows (Win32/Winit) and macOS (AppKit/CG) backends
-ui/                    # Shared Slint UI: main, keyboard, settings (+ settings_controls), quick_settings, tray_menu, icons (+ icons/*.svg)
+ui/                    # Shared Slint UI: main, keyboard, settings (+ settings_controls), quick_settings, tray_menu, icons (Icon, IconButton, tooltip; + icons/18 and icons/36, Phosphor Regular)
 assets/                # Embedded form_factors/, layouts/, and themes/ JSON assets; fonts/ (Inter, the only font Slint may embed; see build.rs)
 docs/REQUIREMENTS.md   # Target features and acceptance criteria
 docs/PLAN.md           # Architecture, open work, known limitations, and risks
@@ -70,6 +70,7 @@ scripts/bundle-macos.sh # User-run: assemble and ad-hoc sign the macOS bundle (w
 scripts/package-*.sh   # Release .zip per OS in target/package
 scripts/measure-*      # User-run: CPU and memory of the running app (macOS .sh, Windows .ps1)
 scripts/notices.py     # Rewrite the crate part of THIRD_PARTY_NOTICES.md
+scripts/icons.sh       # Rewrite ui/icons from the pinned Phosphor package
 scripts/fetch-packs.sh # Download the pinned language packs into a build folder
 packs/chinese/         # Compiled Simplified Chinese dictionary
 packs/korean/          # Korean word list for Romaja suggestions (CC BY-SA 4.0), written by scripts/korean-words.py

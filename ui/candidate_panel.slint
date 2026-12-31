@@ -1,32 +1,18 @@
-import { VectorIcon } from "icons.slint";
+import { IconButton, IconMetrics, IconPalette } from "icons.slint";
 
-component PanelButton inherits Rectangle {
-    in property <string> icon;
-    in property <string> accessible-name;
-    in property <bool> enabled: true;
+component PanelButton inherits IconButton {
     in property <color> text-color;
     in property <color> hover-color;
-    callback clicked;
-
     width: 28px;
-    border-radius: 6px;
-    opacity: root.enabled ? 1.0 : 0.3;
-    background: touch.has-hover && root.enabled ? root.hover-color : transparent;
-    accessible-role: button;
-    accessible-label: root.accessible-name;
-    accessible-enabled: root.enabled;
-    accessible-action-default => { if root.enabled { root.clicked(); } }
-
-    VectorIcon {
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        name: root.icon;
-        icon-color: root.text-color;
-    }
-    touch := TouchArea {
-        enabled: root.enabled;
-        clicked => { root.clicked(); }
-    }
+    height: 28px;
+    icon-size: IconMetrics.menu;
+    palette: {
+        normal: root.text-color,
+        active: root.text-color,
+        hover-background: root.hover-color,
+        pressed-background: root.hover-color,
+        active-background: root.hover-color,
+    };
 }
 
 component Candidate inherits Rectangle {
@@ -173,6 +159,7 @@ export component CandidateView inherits Rectangle {
         height: root.dense ? 26px : 28px;
         spacing: 4px;
         PanelButton {
+            height: parent.height;
             icon: "chevron-left";
             accessible-name: "Convert a shorter part";
             text-color: root.text-color;
@@ -180,6 +167,7 @@ export component CandidateView inherits Rectangle {
             clicked => { root.shorten(); }
         }
         PanelButton {
+            height: parent.height;
             icon: "chevron-right";
             accessible-name: "Convert a longer part";
             text-color: root.text-color;
@@ -222,6 +210,7 @@ export component CandidateView inherits Rectangle {
         height: root.dense ? 26px : 28px;
         spacing: 4px;
         PanelButton {
+            height: parent.height;
             icon: "chevron-left";
             accessible-name: "Previous candidates";
             enabled: root.view.has-previous;
@@ -230,6 +219,7 @@ export component CandidateView inherits Rectangle {
             clicked => { root.previous-page(); }
         }
         PanelButton {
+            height: parent.height;
             icon: "chevron-right";
             accessible-name: "Next candidates";
             enabled: root.view.has-next;

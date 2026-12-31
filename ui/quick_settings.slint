@@ -1,4 +1,4 @@
-import { VectorIcon } from "icons.slint";
+import { Icon, IconMetrics } from "icons.slint";
 
 component QuickSlider inherits Rectangle {
     in property <float> minimum: 0.0;
@@ -124,12 +124,12 @@ component MenuActionRow inherits Rectangle {
         Rectangle {
             width: 16px;
             height: 30px;
-            VectorIcon {
+            Icon {
                 x: 0px;
                 y: (parent.height - self.height) / 2;
                 name: root.icon;
                 icon-color: root.text-color;
-                icon-size: 16px;
+                icon-size: IconMetrics.menu;
             }
         }
 
@@ -142,14 +142,14 @@ component MenuActionRow inherits Rectangle {
         }
 
         if root.chevron : Rectangle {
-            width: 14px;
+            width: IconMetrics.inline;
             height: 30px;
-            VectorIcon {
+            Icon {
                 x: 0px;
                 y: (parent.height - self.height) / 2;
                 name: "chevron-right";
                 icon-color: root.text-color.with-alpha(0.6);
-                icon-size: 14px;
+                icon-size: IconMetrics.inline;
             }
         }
     }
@@ -236,12 +236,12 @@ export component QuickSettingsWindow inherits Window {
                     Rectangle {
                         width: 16px;
                         height: 20px;
-                        VectorIcon {
+                        Icon {
                             x: 0px;
                             y: (parent.height - self.height) / 2;
                             name: "resize";
                             icon-color: root.text-color;
-                            icon-size: 16px;
+                            icon-size: IconMetrics.menu;
                         }
                     }
 
@@ -314,12 +314,12 @@ export component QuickSettingsWindow inherits Window {
                     Rectangle {
                         width: 16px;
                         height: 20px;
-                        VectorIcon {
+                        Icon {
                             x: 0px;
                             y: (parent.height - self.height) / 2;
                             name: "layers";
                             icon-color: root.text-color;
-                            icon-size: 16px;
+                            icon-size: IconMetrics.menu;
                         }
                     }
 

@@ -1,5 +1,5 @@
 import { AboutSlint, Palette } from "std-widgets.slint";
-import { ChromeButton } from "keyboard.slint";
+import { IconButton, IconMetrics, TooltipView } from "icons.slint";
 import {
     Badge, Card, ChoiceCard, Divider, Heading, KeyCombo, NavItem, Paragraph, PushButton, Row,
     ScrollPane, Segment, SegmentGroup, SettingsPalette, Switch, ValueSlider
@@ -178,7 +178,7 @@ export component SettingsWindow inherits Window {
         { icon: "globe", label: "Languages" },
         { icon: "palette", label: "Appearance" },
         { icon: "sound-on", label: "Sound" },
-        { icon: "shortcuts", label: "Shortcuts" },
+        { icon: "command", label: "Shortcuts" },
         { icon: "window", label: "Window" },
         { icon: "info", label: "About" },
     ];
@@ -239,12 +239,21 @@ export component SettingsWindow inherits Window {
                     }
                 }
 
-                ChromeButton {
+                IconButton {
                     icon: "close";
                     accessible-name: "Close Settings";
-                    text-color: SettingsPalette.text;
-                    hover-color: SettingsPalette.hover;
-                    active-color: SettingsPalette.hover;
+                    tooltip: self.accessible-name;
+                    width: 28px;
+                    height: 28px;
+                    icon-size: IconMetrics.menu;
+                    animations: SettingsPalette.animations;
+                    palette: {
+                        normal: SettingsPalette.text,
+                        active: SettingsPalette.text,
+                        hover-background: SettingsPalette.hover,
+                        pressed-background: SettingsPalette.outline,
+                        active-background: SettingsPalette.hover,
+                    };
                     clicked => { root.close-requested(); }
                 }
             }
@@ -677,7 +686,7 @@ export component SettingsWindow inherits Window {
                                 padding: 14px;
                                 spacing: 8px;
                                 Credit { name: "Slint"; purpose: "User interface"; }
-                                Credit { name: "Lucide"; purpose: "Icons"; }
+                                Credit { name: "Phosphor Icons"; purpose: "Icons"; }
                                 Credit { name: "Inter"; purpose: "Font"; }
                                 Credit { name: "osk-core"; purpose: "Japanese conversion"; }
                                 Credit { name: "Mozc dictionary data"; purpose: "Japanese words, with IPAdic and Okinawa"; }
@@ -691,5 +700,13 @@ export component SettingsWindow inherits Window {
                 }
             }
         }
+    }
+
+    TooltipView {
+        animations: SettingsPalette.animations;
+        window-width: root.width;
+        surface: SettingsPalette.surface;
+        outline-color: SettingsPalette.line;
+        text-color: SettingsPalette.text;
     }
 }

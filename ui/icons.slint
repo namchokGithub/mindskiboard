@@ -1,44 +1,217 @@
-// Official Lucide 24x24 SVG icons (ISC License) rendered via Slint's SVG loader
-// with smooth rounded caps/joins and theme-aware colorization.
+// The icon system: Phosphor Icons, Regular weight (MIT), one 256-unit view box and
+// stroke for all. scripts/icons.sh writes ui/icons. An icon has no color of its
+// own: `icon-color` comes from the theme.
 
-export component VectorIcon inherits Rectangle {
+export global IconMetrics {
+    out property <length> toolbar: 18px;
+    // Title bars, menus and lists.
+    out property <length> menu: 16px;
+    // Arrows and marks beside a text.
+    out property <length> inline: 12px;
+    out property <length> button: 30px;
+    out property <duration> motion: 120ms;
+    out property <float> disabled-opacity: 0.35;
+}
+
+// Theme colors of a control with an icon.
+export struct IconPalette {
+    normal: color,
+    // Icon and label while on.
+    active: color,
+    hover-background: color,
+    pressed-background: color,
+    active-background: color,
+}
+
+export component Icon inherits Image {
+    // Unknown names show "info".
     in property <string> name;
-    in property <color> icon-color: #f1f3f5;
-    in property <length> icon-size: 16px;
+    in property <color> icon-color;
+    in property <length> icon-size: IconMetrics.menu;
+
+    // Each picture is sharp at its own size in physical pixels.
+    property <bool> small: root.icon-size / 1phx <= 18.5;
 
     width: root.icon-size;
     height: root.icon-size;
+    colorize: root.icon-color;
+    image-fit: contain;
+    source: root.small ? (
+        root.name == "gear" ? @image-url("icons/18/gear.svg")
+        : root.name == "collapse" ? @image-url("icons/18/minus.svg")
+        : root.name == "close" ? @image-url("icons/18/x.svg")
+        : root.name == "globe" ? @image-url("icons/18/globe.svg")
+        : root.name == "keyboard" ? @image-url("icons/18/keyboard.svg")
+        : root.name == "remap" ? @image-url("icons/18/arrows-left-right.svg")
+        : root.name == "palette" ? @image-url("icons/18/palette.svg")
+        : root.name == "sound-on" ? @image-url("icons/18/speaker-high.svg")
+        : root.name == "sound-off" ? @image-url("icons/18/speaker-x.svg")
+        : root.name == "pin" ? @image-url("icons/18/push-pin.svg")
+        : root.name == "more" ? @image-url("icons/18/dots-three.svg")
+        : root.name == "resize" ? @image-url("icons/18/arrows-out-simple.svg")
+        : root.name == "layers" ? @image-url("icons/18/stack.svg")
+        : root.name == "window" ? @image-url("icons/18/app-window.svg")
+        : root.name == "power" ? @image-url("icons/18/power.svg")
+        : root.name == "check" ? @image-url("icons/18/check.svg")
+        : root.name == "chevron-down" ? @image-url("icons/18/caret-down.svg")
+        : root.name == "chevron-left" ? @image-url("icons/18/caret-left.svg")
+        : root.name == "chevron-right" ? @image-url("icons/18/caret-right.svg")
+        : root.name == "command" ? @image-url("icons/18/command.svg")
+        : root.name == "windows" ? @image-url("icons/18/windows-logo.svg")
+        : @image-url("icons/18/info.svg")
+    ) : (
+        root.name == "gear" ? @image-url("icons/36/gear.svg")
+        : root.name == "collapse" ? @image-url("icons/36/minus.svg")
+        : root.name == "close" ? @image-url("icons/36/x.svg")
+        : root.name == "globe" ? @image-url("icons/36/globe.svg")
+        : root.name == "keyboard" ? @image-url("icons/36/keyboard.svg")
+        : root.name == "remap" ? @image-url("icons/36/arrows-left-right.svg")
+        : root.name == "palette" ? @image-url("icons/36/palette.svg")
+        : root.name == "sound-on" ? @image-url("icons/36/speaker-high.svg")
+        : root.name == "sound-off" ? @image-url("icons/36/speaker-x.svg")
+        : root.name == "pin" ? @image-url("icons/36/push-pin.svg")
+        : root.name == "more" ? @image-url("icons/36/dots-three.svg")
+        : root.name == "resize" ? @image-url("icons/36/arrows-out-simple.svg")
+        : root.name == "layers" ? @image-url("icons/36/stack.svg")
+        : root.name == "window" ? @image-url("icons/36/app-window.svg")
+        : root.name == "power" ? @image-url("icons/36/power.svg")
+        : root.name == "check" ? @image-url("icons/36/check.svg")
+        : root.name == "chevron-down" ? @image-url("icons/36/caret-down.svg")
+        : root.name == "chevron-left" ? @image-url("icons/36/caret-left.svg")
+        : root.name == "chevron-right" ? @image-url("icons/36/caret-right.svg")
+        : root.name == "command" ? @image-url("icons/36/command.svg")
+        : root.name == "windows" ? @image-url("icons/36/windows-logo.svg")
+        : @image-url("icons/36/info.svg")
+    );
+}
 
-    Image {
-        width: parent.width;
+// The one tooltip of a window. Controls set it; `TooltipView` draws it.
+export global Tooltip {
+    out property <string> text;
+    out property <bool> shown: false;
+    // The control it belongs to, in window coordinates.
+    out property <length> center-x;
+    out property <length> top;
+    out property <length> bottom;
+
+    public function show(text: string, center-x: length, top: length, bottom: length) {
+        root.text = text;
+        root.center-x = center-x;
+        root.top = top;
+        root.bottom = bottom;
+        root.shown = text != "";
+    }
+    public function hide() {
+        root.shown = false;
+    }
+    // The pointer left a control; the next one may have set its text already.
+    public function leave(text: string) {
+        if root.text == text {
+            root.shown = false;
+        }
+    }
+}
+
+// Place it last in a window, directly in the root.
+export component TooltipView inherits Rectangle {
+    in property <bool> allowed: true;
+    in property <bool> animations: true;
+    in property <length> window-width;
+    in property <color> surface;
+    in property <color> outline-color;
+    in property <color> text-color;
+
+    property <length> above: Tooltip.top - self.height - 6px;
+
+    x: clamp(Tooltip.center-x - self.width / 2, 6px, max(root.window-width - self.width - 6px, 6px));
+    y: root.above >= 4px ? root.above : Tooltip.bottom + 6px;
+    width: label.preferred-width + 16px;
+    height: 24px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: root.outline-color;
+    background: root.surface;
+    drop-shadow-blur: 8px;
+    drop-shadow-color: #00000040;
+    opacity: Tooltip.shown && root.allowed ? 1 : 0;
+    visible: self.opacity > 0;
+    animate opacity { duration: root.animations ? IconMetrics.motion : 0ms; easing: ease-out; }
+
+    label := Text {
+        x: 8px;
+        y: 0px;
         height: parent.height;
-        colorize: root.icon-color;
-        image-fit: contain;
-        source: root.name == "gear" ? @image-url("icons/settings.svg")
-            : root.name == "keyboard" ? @image-url("icons/keyboard.svg")
-            : root.name == "collapse" ? @image-url("icons/minus.svg")
-            : root.name == "expand" ? @image-url("icons/square.svg")
-            : root.name == "close" ? @image-url("icons/x.svg")
-            : root.name == "globe" ? @image-url("icons/globe.svg")
-            : root.name == "layout" ? @image-url("icons/layout.svg")
-            : root.name == "remap" ? @image-url("icons/arrows-left-right.svg")
-            : root.name == "palette" ? @image-url("icons/palette.svg")
-            : root.name == "sound-on" ? @image-url("icons/volume-2.svg")
-            : root.name == "sound-off" ? @image-url("icons/volume-x.svg")
-            : root.name == "pin" ? @image-url("icons/pin.svg")
-            : root.name == "more" ? @image-url("icons/ellipsis.svg")
-            : root.name == "shortcuts" || root.name == "command" ? @image-url("icons/command.svg")
-            : root.name == "windows" ? @image-url("icons/windows.svg")
-            : root.name == "window" ? @image-url("icons/app-window.svg")
-            : root.name == "info" ? @image-url("icons/info.svg")
-            : root.name == "resize" ? @image-url("icons/maximize-2.svg")
-            : root.name == "layers" ? @image-url("icons/layers.svg")
-            : root.name == "chevron-down" ? @image-url("icons/chevron-down.svg")
-            : root.name == "chevron-right" ? @image-url("icons/chevron-right.svg")
-            : root.name == "chevron-left" ? @image-url("icons/chevron-left.svg")
-            : root.name == "check" ? @image-url("icons/check.svg")
-            : root.name == "power" ? @image-url("icons/power.svg")
-            : root.name == "language" ? @image-url("icons/languages.svg")
-            : @image-url("icons/info.svg");
+        text: Tooltip.text;
+        color: root.text-color;
+        font-size: 11px;
+        vertical-alignment: center;
+    }
+}
+
+export component IconButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> accessible-name;
+    // Shown while the pointer rests on the button; "" shows none.
+    in property <string> tooltip;
+    in property <bool> enabled: true;
+    in property <bool> active: false;
+    // When false, being active colors only the icon.
+    in property <bool> active-fill: true;
+    in property <bool> animations: true;
+    in property <IconPalette> palette;
+    in property <length> icon-size: IconMetrics.toolbar;
+    callback clicked;
+
+    // Fades between off and on, but follows a theme change at once.
+    property <float> on: root.active ? 1 : 0;
+    animate on { duration: root.motion; easing: ease-out; }
+    property <duration> motion: root.animations ? IconMetrics.motion : 0ms;
+
+    function show-tooltip() {
+        Tooltip.show(root.tooltip, root.absolute-position.x + root.width / 2,
+            root.absolute-position.y, root.absolute-position.y + root.height);
+    }
+    changed tooltip => {
+        if touch.has-hover {
+            root.show-tooltip();
+        }
+    }
+
+    width: IconMetrics.button;
+    height: IconMetrics.button;
+    border-radius: 7px;
+    background: !root.enabled ? transparent
+        : touch.pressed ? root.palette.pressed-background
+        : root.active && root.active-fill ? root.palette.active-background
+        : touch.has-hover ? root.palette.hover-background : transparent;
+    animate background { duration: root.motion; easing: ease-out; }
+    accessible-role: button;
+    accessible-label: root.accessible-name;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+
+    Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        name: root.icon;
+        icon-color: root.palette.active.mix(root.palette.normal, root.on);
+        icon-size: root.icon-size;
+        opacity: root.enabled ? 1 : IconMetrics.disabled-opacity;
+        animate opacity { duration: root.motion; easing: ease-out; }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            Tooltip.hide();
+            root.clicked();
+        }
+        changed has-hover => {
+            if self.has-hover {
+                root.show-tooltip();
+            } else {
+                Tooltip.leave(root.tooltip);
+            }
+        }
     }
 }

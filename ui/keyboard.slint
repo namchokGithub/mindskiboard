@@ -1,4 +1,4 @@
-import { VectorIcon } from "icons.slint";
+import { Icon, IconMetrics, IconPalette, Tooltip } from "icons.slint";
 
 // The label of a key. It fills the cap that `face-y` and `skirt` describe.
 component KeyLegend inherits Rectangle {
@@ -26,7 +26,7 @@ component KeyLegend inherits Rectangle {
     // a Thai vowel or tone mark alone would start left of its position.
     property <length> glyph-box: root.primary-font * 1.1;
 
-    if root.icon != "" : VectorIcon {
+    if root.icon != "" : Icon {
         x: root.is-mech ? root.label-x : (parent.width - self.width) / 2;
         y: root.is-mech ? root.face-y + clamp(root.unit-px * 0.07, 1px, 5px)
             : (parent.height - self.height) / 2;
@@ -425,73 +425,44 @@ export component BurstView inherits Rectangle {
     }
 }
 
-export component ChromeButton inherits Rectangle {
-    in property <string> icon;
-    in property <string> accessible-name;
-    in property <bool> active: false;
-    // When false, active state tints only the icon (no idle background fill).
-    in property <bool> active-fill: true;
-    in property <bool> animations: true;
-    in property <color> text-color: #f1f3f5;
-    in property <color> hover-color: #394351;
-    in property <color> active-color: #5277b0;
-    in property <color> pressed-bg: root.active-color;
-    // Icon color while on.
-    in property <color> active-text-color: root.text-color;
-    in property <length> icon-size: 16px;
-    callback clicked;
-    callback hover-changed(bool);
-
-    width: 28px;
-    height: 28px;
-    border-radius: 7px;
-    background: touch.pressed ? root.pressed-bg
-        : root.active && root.active-fill ? root.active-color
-        : touch.has-hover ? root.hover-color : transparent;
-    animate background { duration: root.animations ? 120ms : 0ms; easing: ease-out; }
-    accessible-role: button;
-    accessible-label: root.accessible-name;
-    accessible-action-default => { root.clicked(); }
-
-    VectorIcon {
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        name: root.icon;
-        icon-color: root.active ? root.active-text-color : root.text-color;
-        icon-size: root.icon-size;
-    }
-
-    touch := TouchArea {
-        clicked => { root.clicked(); }
-        changed has-hover => { root.hover-changed(self.has-hover); }
-    }
-}
-
 export component ToolbarChip inherits Rectangle {
     in property <string> icon: "";
     in property <string> label;
     // Named family for non-Latin labels; "" uses the default font.
     in property <string> font-family: "";
     in property <string> accessible-name: root.label;
-    in property <color> text-color: #f1f3f5;
-    in property <color> hover-color: #394351;
+    // Shown while the pointer rests on the chip; "" shows none.
+    in property <string> tooltip;
     // Toggle chips: highlighted while on.
     in property <bool> active: false;
     in property <bool> animations: true;
-    in property <color> active-color: #5277b0;
-    in property <color> pressed-bg: root.active-color;
-    // Icon and label color while on.
-    in property <color> active-text-color: root.text-color;
+    in property <IconPalette> palette;
     // Shows an arrow for chips that open a menu.
     in property <bool> drop-down: false;
     callback clicked;
 
-    height: 30px;
+    property <duration> motion: root.animations ? IconMetrics.motion : 0ms;
+    // Fades between off and on, but follows a theme change at once.
+    property <float> on: root.active ? 1 : 0;
+    animate on { duration: root.motion; easing: ease-out; }
+    property <color> content-color: root.palette.active.mix(root.palette.normal, root.on);
+
+    function show-tooltip() {
+        Tooltip.show(root.tooltip, root.absolute-position.x + root.width / 2,
+            root.absolute-position.y, root.absolute-position.y + root.height);
+    }
+    changed tooltip => {
+        if touch.has-hover {
+            root.show-tooltip();
+        }
+    }
+
+    height: IconMetrics.button;
     border-radius: 8px;
-    background: touch.pressed ? root.pressed-bg
-        : root.active ? root.active-color
-        : touch.has-hover ? root.hover-color : transparent;
-    animate background { duration: root.animations ? 120ms : 0ms; easing: ease-out; }
+    background: touch.pressed ? root.palette.pressed-background
+        : root.active ? root.palette.active-background
+        : touch.has-hover ? root.palette.hover-background : transparent;
+    animate background { duration: root.motion; easing: ease-out; }
     accessible-role: button;
     accessible-label: root.accessible-name;
     accessible-action-default => { root.clicked(); }
@@ -502,39 +473,49 @@ export component ToolbarChip inherits Rectangle {
         spacing: 6px;
         alignment: center;
         if root.icon != "" : Rectangle {
-            width: 16px;
-            height: 30px;
-            VectorIcon {
+            width: IconMetrics.toolbar;
+            height: IconMetrics.button;
+            Icon {
                 x: 0px;
                 y: (parent.height - self.height) / 2;
                 name: root.icon;
-                icon-color: root.active ? root.active-text-color : root.text-color;
-                icon-size: 16px;
+                icon-color: root.content-color;
+                icon-size: IconMetrics.toolbar;
             }
         }
         if root.label != "" : Text {
             text: root.label;
-            color: root.active ? root.active-text-color : root.text-color;
+            color: root.content-color;
             font-family: root.font-family;
             font-size: 12.5px;
             font-weight: root.active ? 600 : 400;
             vertical-alignment: center;
         }
         if root.drop-down : Rectangle {
-            width: 12px;
-            height: 30px;
-            VectorIcon {
+            width: IconMetrics.inline;
+            height: IconMetrics.button;
+            Icon {
                 x: 0px;
                 y: (parent.height - self.height) / 2;
                 name: "chevron-down";
-                icon-color: root.active ? root.active-text-color : root.text-color.with-alpha(0.75);
-                icon-size: 12px;
+                icon-color: root.active ? root.content-color : root.content-color.with-alpha(0.75);
+                icon-size: IconMetrics.inline;
             }
         }
     }
 
     touch := TouchArea {
-        clicked => { root.clicked(); }
+        clicked => {
+            Tooltip.hide();
+            root.clicked();
+        }
+        changed has-hover => {
+            if self.has-hover {
+                root.show-tooltip();
+            } else {
+                Tooltip.leave(root.tooltip);
+            }
+        }
     }
 }
 
@@ -681,13 +662,12 @@ export component DropdownMenu inherits Rectangle {
                 overflow: elide;
             }
             if item.id == root.current-id : Rectangle {
-                width: 16px;
-                VectorIcon {
+                width: IconMetrics.menu;
+                Icon {
                     x: 0px;
                     y: (parent.height - self.height) / 2;
                     name: "check";
                     icon-color: root.selected-color;
-                    icon-size: 16px;
                 }
             }
         }

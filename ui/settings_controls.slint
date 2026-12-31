@@ -1,5 +1,5 @@
 // Building blocks of the Settings window: cards, rows and controls.
-import { VectorIcon } from "icons.slint";
+import { Icon, IconMetrics } from "icons.slint";
 
 // Colors of the active theme, set by `apply_palette` in src/app/settings_window.rs.
 export global SettingsPalette {
@@ -85,12 +85,12 @@ export component NavItem inherits Pressable {
         background: SettingsPalette.accent;
     }
 
-    VectorIcon {
+    Icon {
         x: 12px;
         y: (parent.height - self.height) / 2;
         name: root.icon;
         icon-color: root.selected ? SettingsPalette.text : SettingsPalette.muted;
-        icon-size: 16px;
+        icon-size: IconMetrics.menu;
     }
 
     Text {
@@ -319,12 +319,12 @@ export component ChoiceCard inherits Pressable {
         height: 16px;
         border-radius: 8px;
         background: SettingsPalette.accent;
-        VectorIcon {
+        Icon {
             x: 2px;
             y: 2px;
             name: "check";
             icon-color: SettingsPalette.on-accent;
-            icon-size: 12px;
+            icon-size: IconMetrics.inline;
         }
     }
 }

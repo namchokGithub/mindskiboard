@@ -14,6 +14,18 @@ were checked; runtime tests of that build are pending.
 
 ## 2027-01-01
 
+### Changed
+- One icon set: every icon is now an unchanged Phosphor Icons 2.1.1 Regular drawing
+  (MIT) instead of a mix of Lucide icons and hand-made copies. `scripts/icons.sh`
+  writes them at 18 and 36 px, so they are sharp at 100% and 200%. Toolbar icons
+  are 18 px in 30 px buttons, title bar and menu icons 16 px, arrows 12 px.
+- Shared `Icon`, `IconButton` and tooltip in `ui/icons.slint`, with normal, hover,
+  pressed, active and disabled states in theme colors. The title bar buttons,
+  Remap and the Settings close button have tooltips too; a tooltip fades in, or
+  appears at once with Animations off. Remap has the same icon in the tray menu as
+  in the toolbar, and its check mark there is no longer cut off.
+  Checked with offscreen renders of every theme; runtime on both OSes: pending.
+
 ### Fixed
 - Toolbar: the language is at the left edge, the keyboard size in the middle of
   the window and the actions at the right edge, instead of uneven gaps. In a
