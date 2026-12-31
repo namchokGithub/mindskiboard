@@ -18,9 +18,9 @@ use crate::engine::Composition;
 use crate::keyboard::Key;
 use crate::{paths, platform};
 use actions::{
-    accepts_selection, apply_effects, cancel_ui, persist_settings, refresh_look, report,
-    select_form_factor, select_keys, select_layout, select_theme, sync_if_open,
-    toggle_always_on_top, toggle_mute,
+    accepts_selection, apply_effects, apply_sounds, cancel_ui, persist_settings, refresh_look,
+    report, select_form_factor, select_keys, select_layout, select_theme, sync_if_open,
+    toggle_always_on_top, toggle_sound,
 };
 use board::{apply_theme, layout_fonts, layout_names, load_theme, rebuild_board};
 use quick_settings::{hide_quick_window, toggle_quick_settings};
@@ -67,7 +67,6 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         ui.set_notice(notice.into());
     }
     apply_theme(&ui, &theme);
-    ui.set_muted(settings.muted);
     ui.set_pinned(settings.always_on_top);
     platform::apply_settings(&settings);
     let mut initial = State::new(
@@ -82,6 +81,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     rebuild_board(&ui, &mut initial);
     ui.set_bursts(initial.bursts.rows.clone().into());
     apply_effects(&ui, &mut initial);
+    apply_sounds(&ui, &mut initial);
     initial.key_lit = Box::new({
         let weak = ui.as_weak();
         move || {
@@ -172,6 +172,7 @@ fn wire_keys(
             let Some(action) = action else {
                 return;
             };
+            key_view::press_sound(&mut state.borrow_mut(), action);
             key_view::tap(&state, action);
             let mut state_mut = state.borrow_mut();
             let key = match action {
@@ -241,7 +242,9 @@ fn wire_keys(
         let timer = repeat.clone();
         move || {
             timer.stop();
-            state.borrow_mut().repeat = None;
+            let mut state = state.borrow_mut();
+            state.repeat = None;
+            key_view::release_sound(&mut state);
         }
     });
 }
@@ -316,7 +319,7 @@ fn follow_system_look(
     });
 }
 
-/// Toolbar: language and size dropdowns, theme, mute and always-on-top.
+/// Toolbar: language and size dropdowns, theme, sound and always-on-top.
 fn wire_toolbar(
     ui: &MainWindow,
     state: &Rc<RefCell<State>>,
@@ -398,7 +401,12 @@ fn wire_toolbar(
             select_theme(&ui, &settings_ui, &mut state, next);
         }
     });
-    ui.on_toggle_mute({
+    ui.on_sound_output_changed({
+        let settings_ui = settings_ui.clone();
+        let state = state.clone();
+        move || sync_if_open(&settings_ui, &state.borrow())
+    });
+    ui.on_toggle_sound({
         let weak = ui.as_weak();
         let settings_ui = settings_ui.clone();
         let state = state.clone();
@@ -406,7 +414,7 @@ fn wire_toolbar(
         move || {
             timer.stop();
             if let Some(ui) = weak.upgrade() {
-                toggle_mute(&ui, &settings_ui, &mut state.borrow_mut());
+                toggle_sound(&ui, &settings_ui, &mut state.borrow_mut());
             }
         }
     });

@@ -18,7 +18,10 @@ MARKER = "<!-- Below: written by scripts/notices.py -->\n"
 # from the crate's repository.
 MISSING = {
     "accesskit": "accesskit.txt",
+    "block2": "objc2.txt",
     "clipboard-win": "clipboard-win.txt",
+    "dasp_sample": "dasp_sample.txt",
+    "dispatch2": "objc2.txt",
     "lyon": "lyon.txt",
     "objc2": "objc2.txt",
     "taffy": "taffy.txt",

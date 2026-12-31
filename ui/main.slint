@@ -73,7 +73,7 @@ export component MainWindow inherits Window {
     in property <bool> caps-active;
     // Caps Lock acts as Shift for every key (Thai), not only letter case pairs.
     in property <bool> caps-shifts-all;
-    in property <bool> muted;
+    in property <bool> sound-on;
     in property <bool> pinned: true;
     in property <bool> collapsed: false;
     in property <bool> quick-settings-open: false;
@@ -107,7 +107,9 @@ export component MainWindow inherits Window {
     callback layout-selected(string);
     callback form-factor-selected(string);
     callback toggle-theme;
-    callback toggle-mute;
+    callback toggle-sound;
+    // The app found, or lost, a device to play sounds on.
+    callback sound-output-changed;
     callback toggle-always-on-top;
     callback toggle-collapse;
     callback width-changed;
@@ -540,14 +542,14 @@ export component MainWindow inherits Window {
                     clicked => { root.toggle-theme(); }
                 }
                 IconButton {
-                    icon: root.muted ? "sound-off" : "sound-on";
-                    accessible-name: root.muted ? "Unmute sound" : "Mute sound";
-                    tooltip: root.muted ? "Sound: Off" : "Sound: On";
-                    active: !root.muted;
+                    icon: root.sound-on ? "sound-on" : "sound-off";
+                    accessible-name: root.sound-on ? "Turn sound off" : "Turn sound on";
+                    tooltip: root.sound-on ? "Sound: On" : "Sound: Off";
+                    active: root.sound-on;
                     active-fill: false;
                     animations: root.animations;
                     palette: root.icon-palette;
-                    clicked => { root.toggle-mute(); }
+                    clicked => { root.toggle-sound(); }
                 }
                 IconButton {
                     icon: "pin";

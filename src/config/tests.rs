@@ -81,9 +81,38 @@ fn legacy_v1_settings_without_form_factor_defaults_to_compact() {
     let settings = parse::<Settings>(legacy).unwrap();
     assert_eq!(settings.form_factor, "compact");
     assert!(settings.always_on_top);
-    assert!(!settings.muted);
+    assert!(!settings.key_sounds);
     assert_eq!(settings.layout, "thai");
     assert_eq!(settings.theme, "fluent");
+}
+
+#[test]
+fn old_files_stay_silent() {
+    let mut json = serde_json::to_value(Settings::default()).unwrap();
+    let fields = json.as_object_mut().unwrap();
+    fields.remove("key_sounds");
+    fields.remove("sound_pack");
+    fields.insert("muted".into(), false.into());
+    let settings = parse::<Settings>(&serde_json::to_vec(&json).unwrap()).unwrap();
+    assert!(!settings.key_sounds);
+    assert_eq!(settings.sound_pack, SoundPack::Turquoise);
+}
+
+#[test]
+fn muted_is_not_written_again() {
+    let json = serde_json::to_value(Settings::default()).unwrap();
+    assert!(json.get("muted").is_none());
+    assert_eq!(json["sound_pack"], "turquoise");
+    assert_eq!(json["key_sounds"], false);
+}
+
+#[test]
+fn an_unknown_sound_pack_is_rejected() {
+    let mut json = serde_json::to_value(Settings::default()).unwrap();
+    json["sound_pack"] = "mxblue".into();
+    assert!(parse::<Settings>(&serde_json::to_vec(&json).unwrap()).is_ok());
+    json["sound_pack"] = "loud".into();
+    assert!(parse::<Settings>(&serde_json::to_vec(&json).unwrap()).is_err());
 }
 
 #[test]

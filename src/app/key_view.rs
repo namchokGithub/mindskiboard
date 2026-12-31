@@ -2,6 +2,7 @@
 //! keyboard. Physical keys are typed first and shown after that.
 
 use super::state::State;
+use crate::audio::{Class, Sound};
 use crate::config::Action;
 use crate::input::now_ms;
 use crate::keyboard::Key;
@@ -29,6 +30,21 @@ pub(super) fn tap(state: &Rc<RefCell<State>>, action: Action) {
     if let Some(key) = shown_key(action) {
         state.borrow_mut().presses.tap(key, now_ms());
         refresh(state);
+    }
+}
+
+/// Plays the press sound of a click. Its repeats make no sound.
+pub(super) fn press_sound(state: &mut State, action: Action) {
+    // Fn has no key of its own; it is in the lowest row.
+    let class = shown_key(action).map_or(Class::Row4, Class::of);
+    state.sounds.play(Sound::Press(class));
+    state.clicked = Some(class);
+}
+
+/// Plays the release sound of the click that is over.
+pub(super) fn release_sound(state: &mut State) {
+    if let Some(class) = state.clicked.take() {
+        state.sounds.play(Sound::Release(class));
     }
 }
 

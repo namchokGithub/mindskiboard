@@ -20,7 +20,7 @@ Engine; see CHANGELOG 2026-12-10) so typing does not depend on the OS input sour
 | F4 | Input engines and OS IME integration | English, Thai and Korean, and Japanese and Chinese when their language packs are present, are typed as Unicode text by MindsKiBoard engines (Korean composed inline from 2-Set jamo or Romaja letters, with word suggestions for Romaja, Japanese and Chinese in a candidate strip), independent of the OS input source; shortcuts and editing keys stay physical key events. Compatibility mode, and Japanese or Chinese without its pack, send key events through the target's OS input source and IME; preserve focus and composition. Engine output is verified per app; it is not evidence of OS IME composition. |
 | F5 | JSON settings, layouts, themes | Versioned files with validated types, ranges, key actions, and identifiers; invalid or unsupported files give a useful error and safe defaults without overwriting the original. No executable content. |
 | F6 | Fluent, Liquid Glass, Mechanical Keyboard themes | Common key/action model with selectable visual tokens; readable contrast and clear pressed/modifier states. Glass-like styling may use an inexpensive visual approximation; native blur requires separate feasibility measurement. |
-| F7 | Jamozy keyboard sounds | Confirm asset source/license before import; reuse verified assets, mute and volume work, and audio does not block input or keep idle work running. |
+| F7 | Keyboard sounds (from kbsim, as in Jamozy) | Off by default; packs, on/off and volume work; asset source and license are recorded; audio does not block input or keep idle work running. |
 | F8 | Size, position, opacity, volume | Controls stay within validated bounds; restore visibility after DPI/display changes; persist explicit user changes with safe file replacement. |
 | F9 | Portable distribution | Windows folder/executable and macOS app bundle run without a separate application runtime or installer; document dependencies, permissions, updates, and writable settings location. Validate relocation and read-only install locations. |
 
@@ -61,4 +61,6 @@ its own phase 1 gate before Windows support is claimed or released.
 
 - Supported OS versions, CPU architectures, IME variants, and baseline hardware.
 - Final resource budgets after baseline measurements.
-- Jamozy asset location, formats, provenance, and redistribution rights.
+- Who recorded the kbsim key sounds. The repository is MIT, but a public question
+  about the recordings (its issue #44) has no answer. The user accepted this risk
+  for now on 2027-01-01.

@@ -1,4 +1,5 @@
 //! Versioned data only: JSON cannot execute commands or inject arbitrary keycodes.
+use crate::audio::SoundPack;
 pub use crate::keyboard::Modifier;
 pub use crate::layout::{Action, FORM_FACTOR_IDS, FormFactor, Keymap, built_in_form_factors};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -259,10 +260,16 @@ pub struct Settings {
     pub color_mode: ColorMode,
     pub geometry: Geometry,
     pub opacity: f64,
-    /// Persisted for P3; no audio is played in P2.
+    /// Of the key sounds, 0 to 1.
     pub volume: f64,
-    #[serde(default)]
+    /// Read from older files only, and ignored. They hold `false` although
+    /// nobody chose it: there was no sound yet.
+    #[serde(default, skip_serializing)]
     pub muted: bool,
+    #[serde(default)]
+    pub key_sounds: bool,
+    #[serde(default)]
+    pub sound_pack: SoundPack,
     #[serde(default = "default_true")]
     pub always_on_top: bool,
     /// Compatibility mode: send physical key codes through the OS input
@@ -309,6 +316,8 @@ impl Default for Settings {
             opacity: 1.0,
             volume: 0.5,
             muted: false,
+            key_sounds: false,
+            sound_pack: SoundPack::default(),
             always_on_top: true,
             key_code_output: false,
             physical_remap: false,

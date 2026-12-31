@@ -49,7 +49,6 @@ Accessibility list, open the app and allow it once more.
 
 - A Windows release, after runtime tests there.
 - Signed releases.
-- Jamozy keyboard sounds, once asset rights are confirmed.
 
 ## Development
 
@@ -244,10 +243,9 @@ Settings locations:
 The Chinese library keeps its state in `rime/` beside it, never typed text.
 
 Changes auto-save the layout, form factor, theme, window position/size,
-opacity, pin, mute, volume, Compatibility Mode, Physical Keyboard Remapping and
-the Japanese and Korean key choices, and word suggestions. Volume/mute are stored for
-future audio; no sounds play yet. Version 1 example (missing optional fields
-use defaults):
+opacity, pin, key sounds, volume, Compatibility Mode, Physical Keyboard Remapping and
+the Japanese and Korean key choices, and word suggestions. Version 1 example
+(missing optional fields use defaults; `muted` from older files is ignored):
 
 ```json
 {
@@ -259,7 +257,8 @@ use defaults):
   "geometry": { "x": 160, "y": 160, "width": 820, "height": 310 },
   "opacity": 1.0,
   "volume": 0.5,
-  "muted": false,
+  "key_sounds": false,
+  "sound_pack": "turquoise",
   "always_on_top": true,
   "key_code_output": false,
   "physical_remap": false,
@@ -273,6 +272,7 @@ use defaults):
 }
 ```
 
+`sound_pack` is `turquoise` (Soft), `mxblack` (Deep) or `mxblue` (Clicky).
 `key_effect` is `none`, `ripple`, `glow`, `particles` or `bounce`.
 
 Bounds: width 480–2560, height 220–1600 logical units, opacity 0.3–1.0,

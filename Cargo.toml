@@ -9,6 +9,7 @@ publish = false
 [dependencies]
 slint = { version = "=1.19.1", default-features = false, features = ["std", "renderer-software", "compat-1-2"] }
 
+cpal = { version = "=0.18.2", default-features = false }
 libloading = "=0.9.1"
 osk-core = "=0.1.1"
 serde = { version = "=1.0.229", features = ["derive"] }

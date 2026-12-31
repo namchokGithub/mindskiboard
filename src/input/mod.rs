@@ -8,6 +8,7 @@ mod shown;
 
 pub use shown::{Held, KeySet, Presses};
 
+use crate::audio::{Class, Sound, SoundSender};
 use crate::engine::Composition;
 use crate::keyboard::{Key, Modifiers};
 use std::collections::VecDeque;
@@ -143,6 +144,26 @@ struct Shown {
     held: Held,
     /// The UI thread has not seen the last change yet.
     changed: bool,
+    /// Hardware keys that made their press sound and are still down.
+    sounding: KeySet,
+    /// Only while key sounds are on.
+    sounds: Option<SoundSender>,
+}
+
+impl Shown {
+    /// Plays the press of a key once, however often it repeats, and its
+    /// release only after that.
+    fn sound(&mut self, key: Key, down: bool, allowed: bool) {
+        let Some(sounds) = &self.sounds else { return };
+        let sounding = self.sounding.contains(key);
+        if allowed && !sounding {
+            self.sounding.insert(key);
+            sounds.play(Sound::Press(Class::of(key)));
+        } else if !down && sounding {
+            self.sounding.remove(key);
+            sounds.play(Sound::Release(Class::of(key)));
+        }
+    }
 }
 
 /// Shared between the hook thread and the UI thread (`Arc<Router>`).
@@ -189,17 +210,26 @@ impl Router {
             self.release_shown();
         }
     }
-    /// Hook thread. Records a hardware key for display, whether it is typed
-    /// here or passed. Shows nothing while a protected window is active.
+    /// Where the sounds of hardware keys go, or `None` for silence.
+    pub fn set_sounds(&self, sounds: Option<SoundSender>) {
+        let mut shown = self.lock_shown();
+        if sounds.is_none() {
+            // Releases are not followed without sound.
+            shown.sounding = KeySet::default();
+        }
+        shown.sounds = sounds;
+    }
+    /// Hook thread. Records a hardware key for display and plays its sound,
+    /// whether it is typed here or passed. Does nothing for presses while a
+    /// protected window is active.
     pub fn track(&self, key: Key, down: bool) {
         let mut shown = self.lock_shown();
+        let allowed = down && self.enabled() && self.target_ok.load(Ordering::SeqCst);
+        shown.sound(key, down, allowed);
         if !down {
             shown.changed |= shown.held.down.contains(key);
             shown.held.down.remove(key);
-        } else if self.enabled()
-            && self.show_keys.load(Ordering::SeqCst)
-            && self.target_ok.load(Ordering::SeqCst)
-            && !shown.held.down.contains(key)
+        } else if allowed && self.show_keys.load(Ordering::SeqCst) && !shown.held.down.contains(key)
         {
             shown.held.down.insert(key);
             shown.held.tapped.insert(key);
@@ -212,6 +242,7 @@ impl Router {
         let mut shown = self.lock_shown();
         shown.changed |= shown.held != Held::default();
         shown.held = Held::default();
+        shown.sounding = KeySet::default();
     }
     /// UI thread. Takes the keys to show; taps are reported once.
     pub fn take_shown(&self) -> Held {
@@ -417,6 +448,7 @@ impl Router {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::audio::{Class, Sound};
     use crate::keyboard::{Key, Modifiers};
 
     fn router() -> Router {
@@ -483,6 +515,85 @@ mod tests {
         let shown = router.take_shown();
         assert!(shown.down.contains(Key::Shift) && !shown.down.contains(Key::F1));
         assert!(shown.tapped.is_empty());
+    }
+
+    #[test]
+    fn a_held_key_sounds_once() {
+        let router = router();
+        let (sender, sounds) = SoundSender::pair();
+        router.set_sounds(Some(sender));
+        for down in [true, true, true, false] {
+            router.track(Key::A, down);
+        }
+        let row = Class::of(Key::A);
+        let expected = [Sound::Press(row), Sound::Release(row)];
+        let played: Vec<_> = sounds.try_iter().map(|waiting| waiting.sound).collect();
+        assert_eq!(played, expected);
+    }
+
+    #[test]
+    fn turning_sound_off_forgets_held_keys() {
+        let router = router();
+        let (sender, sounds) = SoundSender::pair();
+        router.set_sounds(Some(sender.clone()));
+        router.track(Key::A, true);
+        router.set_sounds(None);
+        router.track(Key::A, false);
+        router.set_sounds(Some(sender));
+        router.track(Key::A, true);
+        assert_eq!(sounds.try_iter().count(), 2);
+    }
+
+    #[test]
+    fn sound_does_not_need_shown_keys() {
+        let router = router();
+        let (sender, sounds) = SoundSender::pair();
+        router.set_sounds(Some(sender));
+        router.set_show_keys(false);
+        router.track(Key::A, true);
+        assert_eq!(sounds.try_iter().count(), 1);
+        assert_eq!(router.take_shown(), Held::default());
+        assert!(!router.pending());
+    }
+
+    #[test]
+    fn no_sound_when_protected_or_off() {
+        for setting in 0..3 {
+            let router = router();
+            let (sender, sounds) = SoundSender::pair();
+            router.set_sounds(Some(sender.clone()));
+            match setting {
+                0 => router.set_enabled(false),
+                1 => router.set_target_ok(false),
+                _ => router.set_sounds(None),
+            }
+            router.track(Key::A, true);
+            router.track(Key::A, false);
+            assert_eq!(sounds.try_iter().count(), 0, "{setting}");
+        }
+    }
+
+    #[test]
+    fn a_cleared_key_makes_no_release_sound() {
+        let router = router();
+        let (sender, sounds) = SoundSender::pair();
+        router.set_sounds(Some(sender));
+        router.track(Key::A, true);
+        router.target_changed(0);
+        router.track(Key::A, false);
+        assert_eq!(sounds.try_iter().count(), 1);
+    }
+
+    #[test]
+    fn a_full_channel_drops_the_sound() {
+        let router = router();
+        let (sender, sounds) = SoundSender::pair();
+        router.set_sounds(Some(sender));
+        for _ in 0..40 {
+            router.track(Key::A, true);
+            router.track(Key::A, false);
+        }
+        assert_eq!(sounds.try_iter().count(), 32);
     }
 
     #[test]

@@ -1,16 +1,18 @@
 //! Separate Settings window: creation, callbacks and sync.
 
 use super::actions::{
-    apply_effects, cancel_ui, persist_settings, refresh_look, report, select_color_mode,
-    select_form_factor, select_key_effect, select_keys, select_layout, select_theme,
-    toggle_always_on_top, toggle_animations, toggle_key_code_output, toggle_key_presses,
-    toggle_korean_suggestions, toggle_mute, toggle_rgb_lighting,
+    apply_effects, apply_sounds, cancel_ui, persist_settings, play_sample, refresh_look, report,
+    select_color_mode, select_form_factor, select_key_effect, select_keys, select_layout,
+    select_sound_pack, select_theme, toggle_always_on_top, toggle_animations,
+    toggle_key_code_output, toggle_key_presses, toggle_korean_suggestions, toggle_rgb_lighting,
+    toggle_sound,
 };
 use super::board::{
     color, fit_strip, layout_fonts, layout_names, load_theme, luminance, pressed_text,
     rebuild_board, set_opacity, text_on,
 };
 use super::state::{AuxWindows, State};
+use crate::audio::SoundPack;
 use crate::config::{self, Settings, Theme};
 use crate::{
     BoardPreview, KeyPreview, MainWindow, SettingsPalette, SettingsWindow, ThemePreview, layout,
@@ -131,7 +133,9 @@ pub(super) fn sync_settings_window(settings_win: &SettingsWindow, state: &State)
     settings_win.set_app_version(env!("CARGO_PKG_VERSION").into());
     settings_win.set_opacity_value(state.settings.opacity as f32);
     settings_win.set_volume_value(state.settings.volume as f32);
-    settings_win.set_muted(state.settings.muted);
+    settings_win.set_sound_on(state.settings.key_sounds);
+    settings_win.set_sound_failed(state.sounds.failed());
+    settings_win.set_sound_pack(state.settings.sound_pack as i32);
     settings_win.set_pinned(state.settings.always_on_top);
     apply_palette(settings_win, &state.theme);
 }
@@ -289,7 +293,9 @@ pub(super) fn create_settings_window(
         move |value| {
             timer.stop();
             let clamped = (value as f64).clamp(0.0, 1.0);
-            state.borrow_mut().settings.volume = clamped;
+            let mut state = state.borrow_mut();
+            state.settings.volume = clamped;
+            state.sounds.set_volume(clamped);
         }
     });
     win.on_volume_committed({
@@ -302,10 +308,26 @@ pub(super) fn create_settings_window(
             let mut state = state.borrow_mut();
             let clamped = (value as f64).clamp(0.0, 1.0);
             state.settings.volume = clamped;
+            state.sounds.set_volume(clamped);
+            play_sample(&state);
             persist_settings(&ui, &mut state);
         }
     });
-    win.on_toggle_mute({
+    win.on_sound_pack_selected({
+        let main_weak = main_weak.clone();
+        let settings_ui = settings_ui.clone();
+        let state = state.clone();
+        move |index| {
+            if let Some(&pack) = usize::try_from(index)
+                .ok()
+                .and_then(|i| SoundPack::ALL.get(i))
+                && let Some(ui) = main_weak.upgrade()
+            {
+                select_sound_pack(&ui, &settings_ui, &mut state.borrow_mut(), pack);
+            }
+        }
+    });
+    win.on_toggle_sound({
         let main_weak = main_weak.clone();
         let settings_ui = settings_ui.clone();
         let state = state.clone();
@@ -313,7 +335,7 @@ pub(super) fn create_settings_window(
         move || {
             timer.stop();
             if let Some(ui) = main_weak.upgrade() {
-                toggle_mute(&ui, &settings_ui, &mut state.borrow_mut());
+                toggle_sound(&ui, &settings_ui, &mut state.borrow_mut());
             }
         }
     });
@@ -494,9 +516,9 @@ pub(super) fn create_settings_window(
             state.set_keymap(keymap);
             state.form_factor = form_factor;
             ui.set_collapsed(false);
-            ui.set_muted(defaults.muted);
             ui.set_pinned(defaults.always_on_top);
             apply_effects(&ui, &mut state);
+            apply_sounds(&ui, &mut state);
             state.router.set_show_keys(defaults.show_key_presses);
             platform::apply_settings(&defaults);
             let _ = set_opacity(&ui, defaults.opacity);

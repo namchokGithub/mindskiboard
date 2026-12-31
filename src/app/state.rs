@@ -2,6 +2,7 @@
 //! auxiliary windows created on demand.
 
 use super::bursts::Bursts;
+use crate::audio::{Class, Sounds};
 use crate::config::{self, Action, FormFactor, Keymap, MAX_HEIGHT, MIN_HEIGHT, Settings, Store};
 use crate::engine::{
     self, Composition, EngineModifiers, InputEngine, Output, PanelAction, PanelView,
@@ -81,6 +82,9 @@ pub(super) struct State {
     pub(super) posted: u64,
     pub(super) errors: u64,
     pub(super) repeat: Option<(Key, u64, Instant)>,
+    pub(super) sounds: Sounds,
+    /// Sound of the key the mouse holds down, until it is released.
+    pub(super) clicked: Option<Class>,
     /// Physical Keyboard Remapping: decisions shared with the hook thread.
     pub(super) router: Arc<Router>,
     /// Installed only while remapping is on.
@@ -204,6 +208,8 @@ impl State {
             posted: 0,
             errors: 0,
             repeat: None,
+            sounds: Sounds::default(),
+            clicked: None,
             router,
             remap_hook: None,
         };

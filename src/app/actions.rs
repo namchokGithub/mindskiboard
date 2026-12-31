@@ -6,9 +6,11 @@ use super::settings_window::{set_theme_previews, sync_settings_window};
 use super::state::{AuxWindows, State};
 use super::tray_menu::sync_tray_menu_window;
 use super::{candidate_panel, join_notices};
+use crate::audio::{Class, Sound, SoundPack};
 use crate::config::{ColorMode, KeyEffect};
 use crate::keyboard::InputError;
 use crate::{MainWindow, config, layout, platform};
+use slint::ComponentHandle;
 use std::cell::RefCell;
 
 /// Whether a dropdown selection should be applied: `requested` must be a known
@@ -217,17 +219,49 @@ pub(super) fn select_color_mode(
     persist_settings(ui, state);
 }
 
-pub(super) fn toggle_mute(ui: &MainWindow, settings_ui: &RefCell<AuxWindows>, state: &mut State) {
+pub(super) fn toggle_sound(ui: &MainWindow, settings_ui: &RefCell<AuxWindows>, state: &mut State) {
     let result = cancel_ui(ui, state);
     let failed = result.is_err();
-    report(ui, "mute", state, result);
+    report(ui, "sound", state, result);
     if failed {
         return;
     }
-    state.settings.muted = !state.settings.muted;
-    ui.set_muted(state.settings.muted);
+    state.settings.key_sounds = !state.settings.key_sounds;
+    apply_sounds(ui, state);
     persist_settings(ui, state);
     sync_if_open(settings_ui, state);
+}
+
+/// Brings the key sounds and the main window in line with the settings.
+pub(super) fn apply_sounds(ui: &MainWindow, state: &mut State) {
+    let on = state.settings.key_sounds;
+    state.sounds.set_volume(state.settings.volume);
+    state.sounds.set(on.then_some(state.settings.sound_pack), {
+        let weak = ui.as_weak();
+        move || {
+            let _ = weak.upgrade_in_event_loop(|ui| ui.invoke_sound_output_changed());
+        }
+    });
+    state.router.set_sounds(state.sounds.sender());
+    ui.set_sound_on(on);
+}
+
+pub(super) fn select_sound_pack(
+    ui: &MainWindow,
+    settings_ui: &RefCell<AuxWindows>,
+    state: &mut State,
+    pack: SoundPack,
+) {
+    state.settings.sound_pack = pack;
+    apply_sounds(ui, state);
+    play_sample(state);
+    persist_settings(ui, state);
+    sync_if_open(settings_ui, state);
+}
+
+/// Lets the user hear a sound choice, if sound is on.
+pub(super) fn play_sample(state: &State) {
+    state.sounds.play(Sound::Press(Class::Row2));
 }
 
 /// Shows the animation settings in the main window.

@@ -15,8 +15,8 @@ Shared instructions for AI coding agents working in this repository, regardless 
 
 - **Project:** MindsKiBoard.
 - **Description:** A lightweight, customizable, portable virtual keyboard for Windows and macOS.
-- **Current implementation:** Shared Rust/Slint coordinator with proportional ANSI layout engine (`compact`, `extended`, `full` form factors), five language keymaps, local modifier and Caps Lock latches, independent input engines (Unicode `Direct` for English/Thai, inline `Hangul` (2-Set) or `Romaja` composition for Korean (Romaja with word suggestions in the candidate strip), `Composer` with a candidate strip for Japanese and Chinese (Windows unverified), OS `Passthrough` for Compatibility Mode and languages without their pack), opt-in Physical Keyboard Remapping (native hooks feeding the same engine; runtime unverified), compact frameless main window with language/size dropdowns, collapse/expand and a More menu popover (`quick_settings`), separate 8-section Settings window with auto-save, System Tray (Windows) / Menu Bar (macOS) with a themed tray menu, and four built-in themes (`neutral`, `fluent`, `liquid_glass`, `mechanical`). Both macOS P1 and Windows P1 gates are closed by user decision (English/Thai).
-- **Remaining / Planned:** Windows runtime verification of the changes since 2026-12-07 (built and run by the user by 2027-01-01; single checks not reported), macOS runtime checks of the latest changes, window geometry/resizing, release-build resource benchmarks, runtime checks of the release packages, and signing. Jamozy audio is After MVP. Version 0.1.0 is a published macOS pre-release (tag `v0.1.0`). Completed work is logged in `CHANGELOG.md`.
+- **Current implementation:** Shared Rust/Slint coordinator with proportional ANSI layout engine (`compact`, `extended`, `full` form factors), five language keymaps, local modifier and Caps Lock latches, independent input engines (Unicode `Direct` for English/Thai, inline `Hangul` (2-Set) or `Romaja` composition for Korean (Romaja with word suggestions in the candidate strip), `Composer` with a candidate strip for Japanese and Chinese (Windows unverified), OS `Passthrough` for Compatibility Mode and languages without their pack), opt-in Physical Keyboard Remapping (native hooks feeding the same engine; runtime unverified), compact frameless main window with language/size dropdowns, collapse/expand and a More menu popover (`quick_settings`), separate 8-section Settings window with auto-save, System Tray (Windows) / Menu Bar (macOS) with a themed tray menu, four built-in themes (`neutral`, `fluent`, `liquid_glass`, `mechanical`), and opt-in key sounds (three packs; runtime unverified). Both macOS P1 and Windows P1 gates are closed by user decision (English/Thai).
+- **Remaining / Planned:** Windows runtime verification of the changes since 2026-12-07 (built and run by the user by 2027-01-01; single checks not reported), macOS runtime checks of the latest changes, window geometry/resizing, release-build resource benchmarks, runtime checks of the release packages, and signing. Version 0.1.0 is a published macOS pre-release (tag `v0.1.0`). Completed work is logged in `CHANGELOG.md`.
 - **Requirements:** `docs/REQUIREMENTS.md`.
 - **Plan and architecture:** `docs/PLAN.md`.
 
@@ -26,7 +26,7 @@ Shared instructions for AI coding agents working in this repository, regardless 
 - **UI:** Slint/slint-build 1.19.1, software renderer; native AppKit host on macOS, Winit with accessibility on Windows. Defaults disabled; no WebView or Electron.
 - **Platform integration:** Target-specific `windows-sys` (Win32 input, non-activating subclassing, `Shell_NotifyIconW` tray) on Windows; `objc2`/`objc2-app-kit` (`NSPanel` host, `NSStatusBar` menu bar) and `core-graphics` on macOS.
 - **Data format:** `serde`/`serde_json` typed version 1 settings, form factors, layouts/actions, and theme tokens with auto-save via guarded replacement writes. Settings live in macOS user Application Support or Windows `LOCALAPPDATA`.
-- **Audio:** Deferred to future features; no audio assets or audio dependency currently present.
+- **Audio:** `cpal` 0.18.2 without default features, with our own mixer. Sounds from kbsim (MIT) are embedded as raw samples.
 - **Distribution:** Windows portable folder and macOS (arm64) app bundle, built by `scripts/package-*.sh`; unsigned, no CI.
 - **License:** Existing project source is MIT. Slint is used under its Royalty-free License 2.0 (keep the badge on the About page); other licenses are in `THIRD_PARTY_NOTICES.md`.
 
@@ -56,12 +56,13 @@ src/layout.rs          # Proportional ANSI coordinate layout engine and Fn layer
 src/config.rs          # Versioned JSON validation, fallback, and safe persistence
 src/engine/            # Input engines (Direct: English/Thai; Hangul, Romaja + korean_words: Korean; Composer + osk-core: Japanese, + librime: Chinese; rime.rs is the only librime FFI)
 src/input/             # Physical Keyboard Remapping router shared by the native hooks and the UI thread
+src/audio/             # Key sounds: packs and key table, mixer, audio thread (output), idle and retry logic (power)
 src/log.rs             # Privacy-safe error log
 src/paths.rs           # Settings/log locations and portable mode
 src/packs.rs           # Optional language packs, checked by SHA-256
 src/platform/          # Target-specific Windows (Win32/Winit) and macOS (AppKit/CG) backends
 ui/                    # Shared Slint UI: main, keyboard, settings (+ settings_controls), quick_settings, tray_menu, icons (Icon, IconButton, tooltip; + icons/18 and icons/36, Phosphor Regular)
-assets/                # Embedded form_factors/, layouts/, and themes/ JSON assets; fonts/ (Inter, the only font Slint may embed; see build.rs)
+assets/                # Embedded form_factors/, layouts/, and themes/ JSON assets; sounds/ (raw samples); fonts/ (Inter, the only font Slint may embed; see build.rs)
 docs/REQUIREMENTS.md   # Target features and acceptance criteria
 docs/PLAN.md           # Architecture, open work, known limitations, and risks
 CHANGELOG.md           # Completed work and user-reported verification by date
@@ -70,6 +71,7 @@ scripts/bundle-macos.sh # User-run: assemble and ad-hoc sign the macOS bundle (w
 scripts/package-*.sh   # Release .zip per OS in target/package
 scripts/measure-*      # User-run: CPU and memory of the running app (macOS .sh, Windows .ps1)
 scripts/notices.py     # Rewrite the crate part of THIRD_PARTY_NOTICES.md
+scripts/sounds.sh      # Rewrite assets/sounds from the pinned kbsim commit (macOS)
 scripts/icons.sh       # Rewrite ui/icons from the pinned Phosphor package
 scripts/fetch-packs.sh # Download the pinned language packs into a build folder
 packs/chinese/         # Compiled Simplified Chinese dictionary
@@ -77,8 +79,6 @@ packs/korean/          # Korean word list for Romaja suggestions (CC BY-SA 4.0),
 tools/ime-bench/       # Standalone benchmark of Japanese/Chinese conversion libraries (own Cargo.lock)
 LICENSE                # Existing MIT license
 ```
-
-Audio (`src/audio.rs`) remains planned/future in `docs/PLAN.md`.
 
 ## Architecture Rules
 
@@ -95,7 +95,7 @@ Audio (`src/audio.rs`) remains planned/future in `docs/PLAN.md`.
 
 ### Project-Specific Rules
 
-- One Cargo package uses `build.rs` to compile the shared keyboard UI (`ui/*.slint`). The architecture in `docs/PLAN.md` separates UI presentation, Rust key/state coordination, target-specific native APIs, configuration, and planned audio.
+- One Cargo package uses `build.rs` to compile the shared keyboard UI (`ui/*.slint`). The architecture in `docs/PLAN.md` separates UI presentation, Rust key/state coordination, target-specific native APIs, configuration, and audio.
 - **Windows and macOS parity (required):** Keep user-facing behavior, UI, layouts, themes, settings, and window/tray interactions consistent across Windows and macOS.
   - Put shared logic and presentation in shared modules (`src/app/`, `src/keyboard.rs`, `src/layout.rs`, `src/config.rs`, `ui/*.slint`, `assets/`) rather than duplicating behavior per OS.
   - Whenever a change touches platform-specific code (`src/platform/windows.rs`, `src/platform/macos.rs`, `src/platform/macos/`, or `#[cfg(target_os = ...)]` branches), update both Windows and macOS implementations together so neither platform drifts behind.

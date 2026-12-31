@@ -124,7 +124,11 @@ export component SettingsWindow inherits Window {
     in property <string> app-version: "0.1.0";
     in-out property <float> opacity-value: 1.0;
     in-out property <float> volume-value: 0.5;
-    in property <bool> muted: false;
+    in property <bool> sound-on: false;
+    // Sound is on, but there is nothing to play it on.
+    in property <bool> sound-failed: false;
+    // Index in `SoundPack::ALL`.
+    in property <int> sound-pack: 0;
     in property <bool> key-code-output: false;
     in property <bool> physical-remap: false;
     in property <bool> show-key-presses: true;
@@ -157,7 +161,8 @@ export component SettingsWindow inherits Window {
     callback opacity-committed(float);
     callback volume-changed(float);
     callback volume-committed(float);
-    callback toggle-mute;
+    callback toggle-sound;
+    callback sound-pack-selected(int);
     callback toggle-key-code-output;
     callback toggle-physical-remap;
     callback toggle-key-presses;
@@ -553,16 +558,23 @@ export component SettingsWindow inherits Window {
                         Card {
                             Row {
                                 title: "Key sounds";
-                                description: "There is no sound yet. Your choices here are saved for later.";
-                                Badge { label: "Coming soon"; }
+                                description: root.sound-on && root.sound-failed ? "No sound output found."
+                                    : "Physical keys sound only while remapping is on.";
+                                Switch {
+                                    label: "Key sounds";
+                                    checked: root.sound-on;
+                                    activated => { root.toggle-sound(); }
+                                }
                             }
                             Divider { }
                             Row {
                                 title: "Sound";
-                                Switch {
-                                    label: "Sound";
-                                    checked: !root.muted;
-                                    activated => { root.toggle-mute(); }
+                                SegmentGroup {
+                                    for pack[index] in ["Soft", "Deep", "Clicky"] : Segment {
+                                        label: pack;
+                                        selected: root.sound-pack == index;
+                                        activated => { root.sound-pack-selected(index); }
+                                    }
                                 }
                             }
                             Divider { }

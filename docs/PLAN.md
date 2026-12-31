@@ -9,7 +9,7 @@ evidence are in [CHANGELOG.md](../CHANGELOG.md). Spec: [REQUIREMENTS.md](REQUIRE
 
 ## Status (2027-01-01)
 
-All planned MVP features are implemented, except sound (After MVP). Version 0.1.0 is
+All planned MVP features and key sounds are implemented. Version 0.1.0 is
 published as a macOS pre-release (2026-12-24). What is left:
 
 1. Runtime checks on both OSes (the lists below). The user built and ran the app
@@ -78,7 +78,7 @@ Installed (see `Cargo.toml`/`Cargo.lock`, use `--locked`): `slint`/`slint-build`
 `objc2-foundation` 0.3.2, `core-graphics` 0.23.2 (`elcapitan`). Japanese and
 Chinese: `osk-core` 0.1.1, `libloading` 0.9.1, `sha2` 0.11.3, the official
 `librime` 1.19.0 build and the packs pinned in `scripts/fetch-packs.sh`.
-Proposed only (approval required): an audio backend. Slint is used under its
+Key sounds: `cpal` 0.18.2 without default features. Slint is used under its
 Royalty-free License 2.0: keep its badge on the About page. The UI font is Inter
 4.1 (OFL-1.1). Run `scripts/notices.py` after a dependency change.
 
@@ -259,13 +259,28 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
 - [ ] Document permission denial/revocation and limitations.
 - [ ] Repeat input/focus/performance acceptance on packaged release builds.
 
+### Key sounds
+
+Design: [2027-01-01-key-sounds-design.md](superpowers/specs/2027-01-01-key-sounds-design.md).
+Not yet run in the app; not compiled on Windows.
+
+- [ ] Both OSes: an existing settings file starts silent. With sound on, a click on
+      any key, also Shift and Fn, sounds once when pressed and once when released.
+- [ ] Both OSes, Remap on: fast typing without a noticeable delay, one press sound for a
+      held key, silence for physical keys when Remap is off.
+- [ ] The three packs are about equally loud; volume down to 0.
+- [ ] Unplug or switch headphones while typing; sleep and wake. Typing never stops, and
+      sound returns within a few key presses.
+- [ ] Bluetooth headphones: after a pause, no burst of sounds at once.
+- [ ] Windows: sound off and on again, changing packs, and AltGr (one press sound, not two).
+- [ ] Idle CPU and memory with sound on (`scripts/measure-*`).
+- [ ] kbsim issue #44: replace the sounds if the recordings turn out not to be free.
+
 ### After MVP
 
 - [ ] **OS IME validation** for Japanese/Chinese and Compatibility Mode:
       composition, candidates, commit/cancel, backspace in native editors and
       Chrome, recording exact input-source names.
-- [ ] **Jamozy keyboard sounds:** audit assets and redistribution rights first;
-      `src/audio.rs` with bounded preloaded samples and zero idle work.
 - [ ] Custom shortcuts / global hotkey to toggle the keyboard.
 - [ ] Startup time measurement and baseline.
 
@@ -287,6 +302,11 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
 - Ad-hoc signed macOS builds lose the Accessibility grant on rebuild.
 - The macOS package is for Apple silicon only.
 - Settings are not copied between portable mode and the user's own folder.
+- Key sounds: holding a physical key while the active app changes can play its press
+  sound twice. With "Show key presses" off, a key held into a password field on macOS
+  may be silent at its next press. Dragging off an on-screen key plays its release sound
+  before the mouse button is up. On macOS, `cpal` may switch an external device that
+  offers several formats to 32-bit float.
 
 ## Risks
 
