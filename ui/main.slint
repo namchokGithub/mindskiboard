@@ -17,6 +17,7 @@ export struct KeyItem {
     modifier: int, // 1 Shift, 2 Ctrl, 3 Alt, 4 Meta, 5 Caps Lock
     group: int, // color group: 0 types a character, 1 does not, 2 Esc and Enter
     is-fn: bool,
+    homing: bool,
     icon: string, // vector icon instead of the label ("command", "windows"), or ""
     // The label before the last change, which cross-fades into the new one.
     fades: bool,
@@ -343,6 +344,7 @@ export component MainWindow inherits Window {
                     theme-style: root.current-theme;
                     font-family: root.key-font-family;
                     icon: key.icon;
+                    homing: key.homing;
                     held: root.held-keys[key.id];
                     animations: root.animations;
                     bounce: root.key-effect == 4;

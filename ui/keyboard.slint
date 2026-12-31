@@ -136,6 +136,8 @@ export component KeyCap inherits Rectangle {
     in property <string> font-family: "";
     // Vector icon drawn instead of the label (e.g. OS modifier keys); "" for text.
     in property <string> icon: "";
+    // Home-row tactile bar (F and J).
+    in property <bool> homing: false;
     // Shown as pressed without the mouse: a physical key, or the end of a tap.
     in property <bool> held: false;
     in property <bool> animations: true;
@@ -245,6 +247,17 @@ export component KeyCap inherits Rectangle {
             border-radius: self.width / 2;
             background: #ffd98a;
         }
+
+        // Tactile homing bar on F and J.
+        if root.homing : Rectangle {
+            width: clamp(root.unit-px * 0.26, 8px, 14px);
+            height: 2px;
+            x: (parent.width - self.width) / 2;
+            y: parent.height - self.height - clamp(root.unit-px * 0.07, 2px, 4px);
+            border-radius: 1px;
+            background: root.label-color;
+            opacity: 0.45;
+        }
     }
 
     // Fluent: darker lower edge, and a bar on a latched key, which has the same
@@ -275,6 +288,17 @@ export component KeyCap inherits Rectangle {
         height: 1px;
         background: #ffffff;
         opacity: 0.90 - 0.55 * root.fill;
+    }
+
+    // Tactile homing bar on F and J.
+    if !root.is-mech && root.homing : Rectangle {
+        width: clamp(root.unit-px * 0.26, 8px, 14px);
+        height: 2px;
+        x: face.x + (face.width - self.width) / 2;
+        y: face.y + face.height - self.height - clamp(root.unit-px * 0.09, 3px, 5px);
+        border-radius: 1px;
+        background: root.label-color;
+        opacity: 0.45;
     }
 
     // Never shown. Key labels come from JSON at run time, but only glyphs in

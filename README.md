@@ -111,10 +111,10 @@ Elevated (administrator) targets reject input from a non-elevated keyboard
 
 ## Release packages
 
-| OS | Command | Result in `target/package` |
-|---|---|---|
-| Windows (Git Bash) | `scripts/package-windows.sh` | `MindsKiBoard-<version>-windows-x64.zip`: a portable folder |
-| macOS (Apple silicon) | `scripts/package-macos.sh` | `MindsKiBoard-<version>-macos-arm64.zip`: `MindsKiBoard.app` |
+| OS                    | Command                      | Result in `target/package`                                   |
+| --------------------- | ---------------------------- | ------------------------------------------------------------ |
+| Windows (Git Bash)    | `scripts/package-windows.sh` | `MindsKiBoard-<version>-windows-x64.zip`: a portable folder  |
+| macOS (Apple silicon) | `scripts/package-macos.sh`   | `MindsKiBoard-<version>-macos-arm64.zip`: `MindsKiBoard.app` |
 
 Each has a `.sha256` file beside it. The version comes from `Cargo.toml`. After a
 dependency change run `python3 scripts/notices.py`, which rewrites the crate list
@@ -340,24 +340,24 @@ CHANGELOG.md           Completed work by date
 
 MindsKiBoard is built on the work of these projects. Thank you!
 
-| Project | Used for | License |
-|---|---|---|
-| [Slint](https://github.com/slint-ui/slint) | User interface | Slint Royalty-free License 2.0 |
-| [librime](https://github.com/rime/librime) (RIME) | Chinese conversion | BSD-3-Clause |
-| [rime-pinyin-simp](https://github.com/rime/rime-pinyin-simp) | Simplified Chinese dictionary | Apache-2.0 |
-| [osk-core](https://github.com/jjtc/ki-osk) | Japanese conversion | MIT |
-| [FrequencyWords](https://github.com/hermitdave/FrequencyWords) by Hermit Dave | Korean word list, counted in [OpenSubtitles 2018](http://opus.nlpl.eu/OpenSubtitles2018.php) from [OpenSubtitles](http://www.opensubtitles.org/); changed as `packs/korean/README.md` says | CC BY-SA 4.0 |
-| [mecab-ko-dic](https://bitbucket.org/eunjeon/mecab-ko-dic) | Chooses the nouns of the Korean word list | Apache-2.0 |
-| [Mozc](https://github.com/google/mozc) | Japanese dictionary data, including IPAdic (NAIST/ICOT) and the Okinawa dictionary; packaged by [ki-osk-lang-content](https://github.com/jjtc/ki-osk-lang-content) | BSD-3-Clause, NAIST/ICOT terms, public domain |
-| [Lucide](https://github.com/lucide-icons/lucide) | Icons | ISC |
-| [Inter](https://github.com/rsms/inter) | Font | OFL-1.1 |
-| [objc2](https://github.com/madsmtm/objc2) and its framework crates | macOS integration | MIT |
-| [core-graphics](https://github.com/servo/core-foundation-rs) | macOS keyboard events | MIT or Apache-2.0 |
-| [windows-sys](https://github.com/microsoft/windows-rs) | Windows integration | MIT or Apache-2.0 |
-| [raw-window-handle](https://github.com/rust-windowing/raw-window-handle) | Windows window access | MIT, Apache-2.0 or Zlib |
-| [libloading](https://github.com/nagisa/rust_libloading) | Loading librime at run time | ISC |
-| [serde](https://github.com/serde-rs/serde) and [serde_json](https://github.com/serde-rs/json) | Settings, layouts and themes | MIT or Apache-2.0 |
-| [sha2](https://github.com/RustCrypto/hashes) (RustCrypto) | Checking language packs | MIT or Apache-2.0 |
+| Project                                                                                       | Used for                                                                                                                                                                                   | License                                       |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------- |
+| [Slint](https://github.com/slint-ui/slint)                                                    | User interface                                                                                                                                                                             | Slint Royalty-free License 2.0                |
+| [librime](https://github.com/rime/librime) (RIME)                                             | Chinese conversion                                                                                                                                                                         | BSD-3-Clause                                  |
+| [rime-pinyin-simp](https://github.com/rime/rime-pinyin-simp)                                  | Simplified Chinese dictionary                                                                                                                                                              | Apache-2.0                                    |
+| [osk-core](https://github.com/jjtc/ki-osk)                                                    | Japanese conversion                                                                                                                                                                        | MIT                                           |
+| [FrequencyWords](https://github.com/hermitdave/FrequencyWords) by Hermit Dave                 | Korean word list, counted in [OpenSubtitles 2018](http://opus.nlpl.eu/OpenSubtitles2018.php) from [OpenSubtitles](http://www.opensubtitles.org/); changed as `packs/korean/README.md` says | CC BY-SA 4.0                                  |
+| [mecab-ko-dic](https://bitbucket.org/eunjeon/mecab-ko-dic)                                    | Chooses the nouns of the Korean word list                                                                                                                                                  | Apache-2.0                                    |
+| [Mozc](https://github.com/google/mozc)                                                        | Japanese dictionary data, including IPAdic (NAIST/ICOT) and the Okinawa dictionary; packaged by [ki-osk-lang-content](https://github.com/jjtc/ki-osk-lang-content)                         | BSD-3-Clause, NAIST/ICOT terms, public domain |
+| [Lucide](https://github.com/lucide-icons/lucide)                                              | Icons                                                                                                                                                                                      | ISC                                           |
+| [Inter](https://github.com/rsms/inter)                                                        | Font                                                                                                                                                                                       | OFL-1.1                                       |
+| [objc2](https://github.com/madsmtm/objc2) and its framework crates                            | macOS integration                                                                                                                                                                          | MIT                                           |
+| [core-graphics](https://github.com/servo/core-foundation-rs)                                  | macOS keyboard events                                                                                                                                                                      | MIT or Apache-2.0                             |
+| [windows-sys](https://github.com/microsoft/windows-rs)                                        | Windows integration                                                                                                                                                                        | MIT or Apache-2.0                             |
+| [raw-window-handle](https://github.com/rust-windowing/raw-window-handle)                      | Windows window access                                                                                                                                                                      | MIT, Apache-2.0 or Zlib                       |
+| [libloading](https://github.com/nagisa/rust_libloading)                                       | Loading librime at run time                                                                                                                                                                | ISC                                           |
+| [serde](https://github.com/serde-rs/serde) and [serde_json](https://github.com/serde-rs/json) | Settings, layouts and themes                                                                                                                                                               | MIT or Apache-2.0                             |
+| [sha2](https://github.com/RustCrypto/hashes) (RustCrypto)                                     | Checking language packs                                                                                                                                                                    | MIT or Apache-2.0                             |
 
 All license texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

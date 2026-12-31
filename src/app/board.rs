@@ -94,6 +94,12 @@ pub(super) fn rebuild_board(ui: &MainWindow, state: &mut State) {
                 modifier,
                 group: key_group(key.action),
                 is_fn: key.action == Action::ToggleFn,
+                homing: matches!(
+                    key.action,
+                    Action::Key {
+                        key: Key::F | Key::J
+                    }
+                ),
                 // The embedded bitmap font has no ⌘ glyph; draw the OS icon.
                 icon: if modifier == 4 {
                     platform::META_ICON.into()
