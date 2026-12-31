@@ -134,8 +134,8 @@ Settings are in the `data` folder beside the program. To update, exit the app an
 unpack the new version over the old one.
 
 > [!NOTE]
-> macOS is the primary test platform. The app was built and run on Windows by 2027-01-01,
-> but many single checks are still open; see the [plan](docs/PLAN.md).
+> macOS is the primary test platform. The 1.0.0 package was also tested on Windows, but
+> many detailed checks are still open; see the [plan](docs/PLAN.md).
 
 ## User guide
 

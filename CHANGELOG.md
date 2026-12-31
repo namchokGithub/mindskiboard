@@ -9,8 +9,11 @@ means not yet verified on that OS. Windows was not compiled or run between the
 
 First release for Windows (x64) beside macOS (Apple silicon). Neither package is
 signed by a known developer. The changes after 0.1.0 follow. The user built and ran the app on Windows by 2027-01-01, the
-first time since 2026-12-07, and fixed the Windows problems listed here. Results of
-the single checks in the plan have not been reported.
+first time since 2026-12-07, and fixed the Windows problems listed here. The user then
+tested both packages of 1.0.0 on 2027-01-01, on macOS 27.3.1 and on Windows, and
+reported that they work: on Windows they were asked to try Thai, Korean, Japanese and
+Chinese typing, Physical Keyboard Remapping, key sounds and the names on small keys.
+The detailed checks in the plan have not been reported one by one.
 
 ### 2027-01-01
 
@@ -23,15 +26,17 @@ the single checks in the plan have not been reported.
   seconds after the last sound. New dependency: `cpal` 0.18.2. Checked with unit tests
   and, silently, in a separate test program on macOS: about 0.002% CPU while paused.
   The user ran the app with sound on (macOS) and accepted the feature on 2027-01-01;
-  results of single checks and Windows: pending.
+  the Windows package was reported to work on the same day.
 
 #### Changed
+- README: new structure and screenshots, rendered from the real UI and input engines.
 - Names on small keys (Home, PrtSc, ScrLk, Pause, PgUp, PgDn, Menu) are no longer cut
   off with "…" in Extended and Full Size. Checked in rendered pictures of three themes
-  from 700 to 1200 px wide; not yet checked in the running app.
+  from 700 to 1200 px wide. User-reported: the packages work on macOS 27.3.1 and
+  Windows.
 - Messages about a missing permission name the page of System Settings that this version
   of macOS has: System & App Protection Override from 27.3, Device Control and Data
-  Access from 27.0, else Accessibility. Runtime pending.
+  Access from 27.0, else Accessibility.
 - The install steps cover macOS 27.3, where the permission is called System & App
   Protection Override and the app must be added by hand. User-reported on macOS 27.3.1
   with the packaged 1.0.0 app: on-screen typing and Physical Keyboard Remapping work

@@ -248,9 +248,8 @@ Spec: [superpowers/specs/2026-12-11-physical-remap-design.md](superpowers/specs/
       after typing, effects, a language or theme change, resizing, collapsing,
       hiding and showing, and moving to a screen with another scale; also in
       Settings, the menus and the candidate panel.
-- [ ] Windows: run `scripts/package-windows.sh` in Git Bash (so far only run with
-      stand-ins for the Windows tools); the `.exe` starts without a
-      console window and without the Visual C++ Redistributable.
+- [ ] Windows package (built in Git Bash and reported to work on 2027-01-01): it
+      starts without a console window and without the Visual C++ Redistributable.
 - [ ] Validate both packages on clean machines: moving the folder, portable mode
       on and off, a read-only data folder (a notice shows), an update over an old
       copy, all five languages.
